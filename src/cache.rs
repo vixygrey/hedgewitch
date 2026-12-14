@@ -184,6 +184,36 @@ impl Cache {
     }
 }
 
+/// Every file path on the default branch of the bare clone at `clone`, as `git ls-tree`
+/// lists them. A partial clone has every tree, so this fetches no file contents.
+pub fn files(clone: &Path) -> Result<Vec<String>, Error> {
+    let shown = "git ls-tree -r --name-only HEAD".to_string();
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(clone)
+        .args(["ls-tree", "-r", "-z", "--name-only", "HEAD"])
+        .output()
+        .map_err(|error| match error.kind() {
+            std::io::ErrorKind::NotFound => Error::NoGit,
+            _ => Error::Git {
+                command: shown.clone(),
+                detail: error.to_string(),
+            },
+        })?;
+    if !output.status.success() {
+        return Err(Error::Git {
+            command: shown,
+            detail: String::from_utf8_lossy(&output.stderr).trim().to_string(),
+        });
+    }
+    Ok(output
+        .stdout
+        .split(|byte| *byte == 0)
+        .filter(|path| !path.is_empty())
+        .map(|path| String::from_utf8_lossy(path).into_owned())
+        .collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -301,6 +331,11 @@ mod tests {
             .output()
             .unwrap();
         assert_eq!(String::from_utf8_lossy(&log.stdout), "second\nfirst\n");
+        assert_eq!(
+            files(&path).unwrap(),
+            Vec::<String>::new(),
+            "empty commits have no files"
+        );
     }
 
     #[test]
