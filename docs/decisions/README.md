@@ -10,3 +10,4 @@ To add one, copy [0000-template.md](0000-template.md) to the next number and add
 | [0001](0001-record-decisions.md) | Hedgewitch records its design decisions as numbered ADRs | Accepted |
 | [0002](0002-dependencies-and-libraries.md) | Dependencies are allowed when justified and checked by cargo deny, starting with clap and kdl | Accepted |
 | [0003](0003-reading-the-estate.md) | Hedgewitch reaches GitHub only through gh, and reads repositories from cached partial clones | Accepted |
+| [0004](0004-writing-changes.md) | Prune and press change repositories through a Writ, a pull request, and commits signed locally | Accepted |
