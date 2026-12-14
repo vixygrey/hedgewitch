@@ -114,6 +114,7 @@ With git, install the hooks once, so they scan staged changes before each commit
 - Name branches `<type>/<issue-number>-<short-slug>`, for example `feat/12-config-loader` or `docs/15-install-guide`.
 - Rebase on `main` to stay current; never merge `main` into a branch.
 - Every change lands through a pull request, without squashing, so each atomic commit reaches `main` intact.
+  The `Land` workflow lands it, never GitHub's merge button, as [Pull requests](#pull-requests) describes.
 - Every commit is signed with a key on its author's GitHub account, whichever tool makes it.
 - Unfinished capabilities stay unwired from user-facing surfaces (not registered as commands, tools, or config keys) until they are done.
 
@@ -158,6 +159,16 @@ Refs: #<issue>
 - **Title:** a Conventional Commit summary.
 - **Body:** `Closes #N`; what changed and why; the decision records affected; how it was verified (tests, lint, manual checks); any follow-up issues opened. The pull request template has a heading for each.
 - **Size:** small enough to review in one sitting.
+- **Land** with the `Land` workflow, which pushes the pull request's head commit to `main` as a fast-forward, so the commits keep their hashes and their authors' signatures:
+  1. Rebase the branch on the current `main`, and wait for every required check to pass on its head commit.
+  2. Start `Land` from `main`, in the Actions tab or with `gh workflow run land.yml --ref main -f pull-request=<number>`.
+  3. Its `check` job runs `quickening land-check <number>`, which refuses the pull request, saying what to do next, unless every rule on `main` holds for it.
+  4. The maintainer approves the `push` job, which pushes the checked commit with the `land` environment's deploy key.
+     GitHub marks the pull request merged and closes its issue.
+- **Why a workflow.** GitHub's "Rebase and merge" rewrites each commit and can't sign the result, and "Squash and merge" signs with GitHub's key and lands one commit in place of the atomic ones.
+  A fast-forward push needs a bypass, and only the deploy key holds one, because a bypass held by an account goes with every credential that acts as it.
+- **The cost.** `land-check` stands in for every rule the deploy key bypasses, so it refuses any rule or setting it can't verify, and a new rule on `main` blocks landing until `land-check` verifies it.
+  Anyone who can approve the `push` job, or add a deploy key, can still put a commit on `main`; both stay with the maintainer.
 
 ### GitHub CLI
 
