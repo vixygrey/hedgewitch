@@ -17,6 +17,7 @@ Update this section as soon as that stops being true.
 | :--- | :--- |
 | Anything | The index in [docs/decisions/](docs/decisions/) |
 | A design choice | The relevant record in [docs/decisions/](docs/decisions/) |
+| `src/grounds.rs` or the grounds file's format | [ADR-0007](docs/decisions/0007-grounds-file.md) and [ADR-0002](docs/decisions/0002-dependencies-and-libraries.md) |
 | Any user-facing text, command output, or wording a model reads | The [Theme rules](#theme-rules) below and [.assets/BRAND.md](.assets/BRAND.md) |
 
 Add a row whenever a decision record governs a specific area of the code.

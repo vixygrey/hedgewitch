@@ -8,3 +8,6 @@ license = "MIT"
 [dependencies]
 # Command-line parsing with generated help (ADR-0002).
 clap = { version = "4", features = ["derive"] }
+# Parses grounds.kdl (KDL 2.0) with source spans, for errors that name the line and column
+# (ADR-0002).
+kdl = "6"
