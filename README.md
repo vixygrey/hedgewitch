@@ -91,6 +91,22 @@ drift {
 - **Git and Jujutsu** both work as first-class citizens.
 - **Uses your existing GitHub credentials**, from the `gh` CLI or `GITHUB_TOKEN`, with the smallest scopes that work. It stores no tokens itself.
 
+## Permissions
+
+Hedgewitch reaches GitHub only through the [`gh` CLI](https://cli.github.com), so it uses whatever `gh` is logged in as (`gh auth login`), or the token in `GH_TOKEN` or `GITHUB_TOKEN`, and never reads, stores, or logs a token itself.
+Its clones authenticate through `gh` too, and live in `$XDG_CACHE_HOME/hedgewitch` or `~/.cache/hedgewitch` (or `HEDGEWITCH_CACHE`); the cache is safe to delete.
+
+What each rite needs, on the repositories in your grounds file:
+
+| Rite | Fine-grained token permissions | Classic token scopes |
+| --- | --- | --- |
+| `walk` | Metadata: read; Contents: read; Actions: read (CI timings); Administration: read (whether private vulnerability reporting is on) | `repo`, or `public_repo` if every repository is public |
+| `prune` | `walk`'s, plus Contents: write; Pull requests: write; Issues: write; Workflows: write (to remove dead CI jobs) | `repo` and `workflow` |
+| `press` | `prune`'s, plus Administration: write (to archive) | `repo` |
+
+The token `gh auth login` creates has the `repo` and `workflow` scopes, which covers all three.
+A missing or under-scoped token stops Hedgewitch with an error saying which, and pointing here.
+
 ## Planting
 
 Not yet published. When it is:

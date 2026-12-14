@@ -1,0 +1,315 @@
+//! The clone cache: one bare, partial clone of each repository, refreshed at each run and
+//! shared by every rite (ADR-0003, ADR-0008).
+
+use std::fmt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use crate::gh::Gh;
+
+/// The environment variable that names the cache directory.
+pub const ENV_VAR: &str = "HEDGEWITCH_CACHE";
+
+/// Why a clone couldn't be made or refreshed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Error {
+    /// None of `HEDGEWITCH_CACHE`, `XDG_CACHE_HOME`, and `HOME` is set.
+    NoCacheDir,
+    /// An owner or repository name that can't be used safely in a path.
+    BadName { name: String },
+    /// `git` isn't installed, or isn't on `PATH`.
+    NoGit,
+    /// A `git` command failed.
+    Git { command: String, detail: String },
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::NoCacheDir => write!(
+                f,
+                "None of {ENV_VAR}, XDG_CACHE_HOME, and HOME is set, so Hedgewitch has nowhere \
+                 to keep its clones. Set {ENV_VAR} to a directory."
+            ),
+            Error::BadName { name } => write!(
+                f,
+                "`{name}` isn't a GitHub owner or repository name, so Hedgewitch won't use it \
+                 in a path. Names use only letters, digits, `-`, `_`, and `.`."
+            ),
+            Error::NoGit => write!(
+                f,
+                "Could not run `git`: it isn't installed or isn't on PATH. Install git, then \
+                 run Hedgewitch again."
+            ),
+            Error::Git { command, detail } => write!(
+                f,
+                "`{command}` failed: {detail}. Hedgewitch's cache is safe to delete if a clone \
+                 is damaged; it clones again on the next run."
+            ),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+/// Where the cache lives: [`ENV_VAR`], then `$XDG_CACHE_HOME/hedgewitch` when that is
+/// absolute, then `~/.cache/hedgewitch`. `env` reads the environment, so tests can supply
+/// their own.
+pub fn locate(env: impl Fn(&str) -> Option<String>) -> Result<PathBuf, Error> {
+    if let Some(dir) = env(ENV_VAR).filter(|value| !value.is_empty()) {
+        return Ok(PathBuf::from(dir));
+    }
+    if let Some(xdg) = env("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+    {
+        return Ok(xdg.join("hedgewitch"));
+    }
+    env("HOME")
+        .filter(|home| !home.is_empty())
+        .map(|home| PathBuf::from(home).join(".cache").join("hedgewitch"))
+        .ok_or(Error::NoCacheDir)
+}
+
+/// Whether `name` is safe to use as one path component: non-empty, not `.` or `..`, and
+/// only the characters GitHub allows in owner and repository names.
+pub fn valid_name(name: &str) -> bool {
+    !name.is_empty()
+        && name != "."
+        && name != ".."
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+}
+
+/// The clone cache.
+#[derive(Debug, Clone)]
+pub struct Cache {
+    root: PathBuf,
+    gh: Gh,
+    remote_base: String,
+}
+
+impl Cache {
+    /// A cache in `root`, cloning from GitHub with `gh`'s credentials.
+    pub fn new(root: PathBuf, gh: Gh) -> Self {
+        Self {
+            root,
+            gh,
+            remote_base: "https://github.com".into(),
+        }
+    }
+
+    /// Where `owner/repo` is cloned, after checking both names are safe.
+    pub fn path(&self, owner: &str, repo: &str) -> Result<PathBuf, Error> {
+        for name in [owner, repo] {
+            if !valid_name(name) {
+                return Err(Error::BadName {
+                    name: name.to_string(),
+                });
+            }
+        }
+        Ok(self.root.join("clones").join(owner).join(repo))
+    }
+
+    /// Makes sure `owner/repo` is cloned and up to date, and returns where.
+    pub fn clone_or_fetch(&self, owner: &str, repo: &str) -> Result<PathBuf, Error> {
+        let path = self.path(owner, repo)?;
+        if path.join("HEAD").is_file() {
+            self.git(
+                Some(&path),
+                &[
+                    "fetch",
+                    "--prune",
+                    "--filter=blob:none",
+                    "origin",
+                    "+refs/heads/*:refs/heads/*",
+                    "+refs/tags/*:refs/tags/*",
+                ],
+            )?;
+        } else {
+            let parent = path.parent().unwrap_or(&self.root);
+            std::fs::create_dir_all(parent).map_err(|error| Error::Git {
+                command: format!("create {}", parent.display()),
+                detail: error.to_string(),
+            })?;
+            let url = format!("{}/{owner}/{repo}.git", self.remote_base);
+            let target = path.to_string_lossy();
+            self.git(
+                None,
+                &[
+                    "clone",
+                    "--bare",
+                    "--filter=blob:none",
+                    "--quiet",
+                    &url,
+                    &target,
+                ],
+            )?;
+        }
+        Ok(path)
+    }
+
+    /// Runs `git` in `dir`, authenticating through `gh auth git-credential` so no token is
+    /// stored in git's configuration (ADR-0008).
+    fn git(&self, dir: Option<&Path>, args: &[&str]) -> Result<(), Error> {
+        let helper = format!(
+            "credential.helper=!{} auth git-credential",
+            self.gh.program()
+        );
+        let mut command = Command::new("git");
+        if let Some(dir) = dir {
+            command.arg("-C").arg(dir);
+        }
+        command
+            .args(["-c", "credential.helper=", "-c", &helper])
+            .args(args)
+            .env("GIT_TERMINAL_PROMPT", "0");
+        let shown = format!("git {}", args.join(" "));
+        let output = command.output().map_err(|error| match error.kind() {
+            std::io::ErrorKind::NotFound => Error::NoGit,
+            _ => Error::Git {
+                command: shown.clone(),
+                detail: error.to_string(),
+            },
+        })?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err(Error::Git {
+                command: shown,
+                detail: String::from_utf8_lossy(&output.stderr).trim().to_string(),
+            })
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::gh::tests::temp_dir;
+
+    fn env<'a>(vars: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
+        move |name| {
+            vars.iter()
+                .find(|(key, _)| *key == name)
+                .map(|(_, value)| (*value).to_string())
+        }
+    }
+
+    #[test]
+    fn the_cache_is_found_in_order() {
+        let all = [
+            (ENV_VAR, "/c"),
+            ("XDG_CACHE_HOME", "/xdg"),
+            ("HOME", "/home/me"),
+        ];
+        assert_eq!(locate(env(&all)).unwrap(), PathBuf::from("/c"));
+        assert_eq!(
+            locate(env(&all[1..])).unwrap(),
+            PathBuf::from("/xdg/hedgewitch")
+        );
+        assert_eq!(
+            locate(env(&all[2..])).unwrap(),
+            PathBuf::from("/home/me/.cache/hedgewitch")
+        );
+        assert_eq!(
+            locate(env(&[("XDG_CACHE_HOME", "rel"), ("HOME", "/home/me")])).unwrap(),
+            PathBuf::from("/home/me/.cache/hedgewitch")
+        );
+        assert_eq!(locate(env(&[])), Err(Error::NoCacheDir));
+    }
+
+    #[test]
+    fn names_that_could_leave_the_cache_are_refused() {
+        let cache = Cache::new(PathBuf::from("/cache"), Gh::default());
+        assert_eq!(
+            cache.path("vixygrey", "hedgewitch").unwrap(),
+            PathBuf::from("/cache/clones/vixygrey/hedgewitch")
+        );
+        assert!(cache.path("vixygrey", "dot.name_ok-1").is_ok());
+        for bad in ["", ".", "..", "../x", "a/b", "a\\b", "x y", "~", "naïve"] {
+            assert_eq!(
+                cache.path("vixygrey", bad),
+                Err(Error::BadName { name: bad.into() }),
+                "{bad:?}"
+            );
+            assert!(cache.path(bad, "repo").is_err(), "{bad:?}");
+        }
+    }
+
+    fn git(dir: &Path, args: &[&str]) {
+        let status = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args([
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@example.com",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?}");
+    }
+
+    #[test]
+    fn a_repository_is_cloned_bare_then_refreshed() {
+        let dir = temp_dir("cache-clone");
+        // A local origin standing in for GitHub: remotes/<owner>/<repo>.git.
+        let origin = dir.join("remotes/owner/repo.git");
+        std::fs::create_dir_all(&origin).unwrap();
+        git(
+            &origin,
+            &["init", "--quiet", "--bare", "--initial-branch=main"],
+        );
+        let work = dir.join("work");
+        std::fs::create_dir_all(&work).unwrap();
+        git(&work, &["init", "--quiet", "--initial-branch=main"]);
+        git(
+            &work,
+            &["commit", "--quiet", "--allow-empty", "-m", "first"],
+        );
+        git(
+            &work,
+            &["push", "--quiet", origin.to_str().unwrap(), "main"],
+        );
+
+        let mut cache = Cache::new(dir.join("cache"), Gh::default());
+        cache.remote_base = format!("file://{}", dir.join("remotes").display());
+        let path = cache.clone_or_fetch("owner", "repo").unwrap();
+        assert_eq!(path, dir.join("cache/clones/owner/repo"));
+        assert!(path.join("HEAD").is_file(), "a bare clone");
+        assert!(!path.join(".git").exists(), "not a working clone");
+
+        git(
+            &work,
+            &["commit", "--quiet", "--allow-empty", "-m", "second"],
+        );
+        git(
+            &work,
+            &["push", "--quiet", origin.to_str().unwrap(), "main"],
+        );
+        assert_eq!(cache.clone_or_fetch("owner", "repo").unwrap(), path);
+        let log = Command::new("git")
+            .arg("-C")
+            .arg(&path)
+            .args(["log", "--format=%s", "main"])
+            .output()
+            .unwrap();
+        assert_eq!(String::from_utf8_lossy(&log.stdout), "second\nfirst\n");
+    }
+
+    #[test]
+    fn a_failed_clone_says_the_cache_is_safe_to_delete() {
+        let dir = temp_dir("cache-fail");
+        let mut cache = Cache::new(dir.join("cache"), Gh::default());
+        cache.remote_base = format!("file://{}", dir.join("nowhere").display());
+        let error = cache.clone_or_fetch("owner", "missing").unwrap_err();
+        assert!(matches!(error, Error::Git { .. }), "{error:?}");
+        assert!(error.to_string().contains("safe to delete"));
+    }
+}
