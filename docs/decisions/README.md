@@ -8,3 +8,4 @@ To add one, copy [0000-template.md](0000-template.md) to the next number and add
 | ADR | Decision | Status |
 | :--- | :--- | :--- |
 | [0001](0001-record-decisions.md) | Hedgewitch records its design decisions as numbered ADRs | Accepted |
+| [0002](0002-dependencies-and-libraries.md) | Dependencies are allowed when justified and checked by cargo deny, starting with clap and kdl | Accepted |
