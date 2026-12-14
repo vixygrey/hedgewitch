@@ -1,0 +1,8 @@
+#!/bin/sh
+# A stand-in for the GitHub CLI in tests. Tests link to this script rather than writing an
+# executable, which Linux can refuse to run while another thread is forking (#31). It
+# prints the files beside the link it was run through, then exits with the status there.
+dir=$(dirname "$0")
+cat "$dir/stdout"
+cat "$dir/stderr" >&2
+exit "$(cat "$dir/status")"

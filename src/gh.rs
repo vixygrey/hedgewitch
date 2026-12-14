@@ -137,19 +137,23 @@ pub(crate) mod tests {
     use super::*;
     use std::path::{Path, PathBuf};
 
-    /// Writes a fake `gh` that prints `stdout` and `stderr` and exits with `status`.
+    /// A fake `gh` in `dir` that prints `stdout` and `stderr` and exits with `status`.
+    ///
+    /// It links to the static `testdata/fake-gh` and writes only the plain files that script
+    /// reads, never an executable: Linux refuses to run a file that another thread's
+    /// freshly forked child still holds open for writing, which made tests fail now and
+    /// then (#31).
     pub(crate) fn fake_gh(dir: &Path, stdout: &str, stderr: &str, status: i32) -> PathBuf {
-        use std::os::unix::fs::PermissionsExt;
-        let path = dir.join("gh");
-        std::fs::write(
-            &path,
-            format!(
-                "#!/bin/sh\nprintf '%s' '{stdout}'\nprintf '%s' '{stderr}' >&2\nexit {status}\n"
-            ),
-        )
-        .unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-        path
+        std::fs::write(dir.join("stdout"), stdout).unwrap();
+        std::fs::write(dir.join("stderr"), stderr).unwrap();
+        std::fs::write(dir.join("status"), status.to_string()).unwrap();
+        let link = dir.join("gh");
+        if link.symlink_metadata().is_ok() {
+            std::fs::remove_file(&link).unwrap();
+        }
+        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/fake-gh");
+        std::os::unix::fs::symlink(script, &link).unwrap();
+        link
     }
 
     pub(crate) fn temp_dir(name: &str) -> PathBuf {
