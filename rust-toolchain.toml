@@ -1,0 +1,6 @@
+# The Rust release this project builds with. Dependabot moves it to each new stable
+# release (.github/dependabot.yml). Cargo.toml's rust-version, the oldest Rust the project
+# supports, moves only when the code needs a newer release.
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]
