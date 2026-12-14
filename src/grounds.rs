@@ -26,8 +26,8 @@ pub struct Grounds {
     pub owner: String,
     /// The repositories to tend, in the order the file lists them.
     pub repos: Vec<Repo>,
-    /// Path patterns that count as leavings (#4); empty when the file sets none.
-    pub leavings: Vec<String>,
+    /// Which paths count as leavings (#4).
+    pub leavings: Leavings,
     /// How drift from the house style is judged (#6).
     pub drift: Drift,
 }
@@ -38,6 +38,15 @@ pub struct Repo {
     pub name: String,
     /// The glyph its GitHub description should start with, when it has one.
     pub glyph: Option<String>,
+}
+
+/// The `leavings` patterns the grounds file sets (ADR-0009).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Leavings {
+    /// Patterns in `.gitignore` syntax.
+    pub patterns: Vec<String>,
+    /// Whether they replace the built-in patterns rather than adding to them.
+    pub replace: bool,
 }
 
 /// Where the house style is set.
@@ -197,7 +206,7 @@ impl Reader<'_> {
 
     fn grounds(&self, document: &KdlDocument) -> Result<Grounds, Error> {
         let mut grounds: Option<(&KdlNode, Grounds)> = None;
-        let mut leavings: Option<Vec<String>> = None;
+        let mut leavings: Option<Leavings> = None;
         let mut drift: Option<Drift> = None;
         for node in document.nodes() {
             match node.name().value() {
@@ -283,7 +292,7 @@ impl Reader<'_> {
         Ok(Grounds {
             owner,
             repos,
-            leavings: Vec::new(),
+            leavings: Leavings::default(),
             drift: Drift::default(),
         })
     }
@@ -304,9 +313,25 @@ impl Reader<'_> {
         Ok(Repo { name, glyph })
     }
 
-    fn leavings(&self, node: &KdlNode) -> Result<Vec<String>, Error> {
+    fn leavings(&self, node: &KdlNode) -> Result<Leavings, Error> {
         self.no_arguments(node)?;
-        self.no_properties(node)?;
+        let mut replace = false;
+        for entry in node.entries() {
+            let Some(property) = entry.name() else {
+                continue;
+            };
+            match (property.value(), entry.value()) {
+                ("replace", KdlValue::Bool(value)) => replace = *value,
+                ("replace", other) => {
+                    return Err(self.at(
+                        node,
+                        format!("`replace` must be #true or #false, not `{other}`"),
+                        None,
+                    ));
+                }
+                (other, _) => return Err(self.unknown_property(node, other, &["replace"])),
+            }
+        }
         let mut paths = Vec::new();
         for child in self.children(node) {
             match child.name().value() {
@@ -318,7 +343,10 @@ impl Reader<'_> {
                 other => return Err(self.unknown(child, other, &["path"])),
             }
         }
-        Ok(paths)
+        Ok(Leavings {
+            patterns: paths,
+            replace,
+        })
     }
 
     fn drift(&self, node: &KdlNode) -> Result<Drift, Error> {
@@ -474,7 +502,8 @@ mod tests {
             }
         );
         assert_eq!(grounds.repos[2].glyph, None);
-        assert_eq!(grounds.leavings, [".agent/", "PLAN*.md"]);
+        assert_eq!(grounds.leavings.patterns, [".agent/", "PLAN*.md"]);
+        assert!(!grounds.leavings.replace);
         assert_eq!(
             grounds.drift.brand.as_deref(),
             Some("vixygrey/vixygrey/.assets/BRAND.md")
@@ -484,7 +513,7 @@ mod tests {
     #[test]
     fn leavings_and_drift_are_optional() {
         let grounds = parse_text("grounds owner=\"o\" {\n    repo \"r\"\n}\n").unwrap();
-        assert!(grounds.leavings.is_empty());
+        assert_eq!(grounds.leavings, Leavings::default());
         assert_eq!(grounds.drift, Drift::default());
     }
 
@@ -541,6 +570,23 @@ mod tests {
             invalid("leavings {\n    path \".agent/\"\n}\n").0,
             "the file has no `grounds` node"
         );
+    }
+
+    #[test]
+    fn leavings_can_replace_the_built_in_patterns() {
+        let text = "grounds owner=\"o\" {\n    repo \"r\"\n}\nleavings replace=#true {\n    path \"tmp/\"\n}\n";
+        let grounds = parse_text(text).unwrap();
+        assert_eq!(
+            grounds.leavings,
+            Leavings {
+                patterns: vec!["tmp/".into()],
+                replace: true
+            }
+        );
+        let (problem, ..) = invalid(&text.replace("#true", "\"yes\""));
+        assert_eq!(problem, "`replace` must be #true or #false, not `yes`");
+        let (problem, ..) = invalid(&text.replace("replace=#true", "replcae=#true"));
+        assert_eq!(problem, "unknown property `replcae` on `leavings`");
     }
 
     #[test]
