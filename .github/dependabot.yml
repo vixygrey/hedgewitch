@@ -1,5 +1,6 @@
 # Dependabot keeps the Rust release in rust-toolchain.toml, the crates in Cargo.lock,
-# and the actions in .github/workflows/ current.
+# the actions in .github/workflows/, and the gitleaks revision in
+# .pre-commit-config.yaml current.
 #
 # The cooldown means a version is not adopted the day it is published.
 # Security updates ignore the cooldown.
@@ -29,3 +30,11 @@ updates:
       default-days: 7
     commit-message:
       prefix: "ci(deps)"
+  - package-ecosystem: pre-commit
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "build(deps)"

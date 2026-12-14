@@ -15,7 +15,7 @@ All of them share one palette, one type system, and one voice, set in the estate
 
 **Motif.** A briar hedge under a crescent moon, with shears resting on it and one pressed blossom.
 
-**Why.** _To be decided: why this room and motif fit what Hedgewitch does._
+**Why.** *To be decided: why this room and motif fit what Hedgewitch does.*
 
 ## Assets
 

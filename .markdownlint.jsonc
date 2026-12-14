@@ -1,0 +1,7 @@
+// Markdown lint rules, read by markdownlint and rumdl (ADR-0015 in Quickening).
+// Every rule is on except MD013 (line length): the estate writes one sentence
+// per line, so a long line is a long sentence, not a formatting mistake.
+{
+  "default": true,
+  "MD013": false
+}
