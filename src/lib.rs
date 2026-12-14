@@ -3,3 +3,4 @@
 pub mod cache;
 pub mod gh;
 pub mod grounds;
+pub mod report;

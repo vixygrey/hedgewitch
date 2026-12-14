@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/vixygrey/hedgewitch/blob/main/schema/walk-report-v1.json",
+  "title": "Hedgewitch walk report, schema version 1",
+  "description": "The output of `hedgewitch walk --json` (ADR-0006, ADR-0009). Fields may be added within a version; consumers should ignore fields they don't know.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "owner", "repos"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "owner": {
+      "type": "string",
+      "description": "The GitHub account or organization that owns the repositories."
+    },
+    "repos": {
+      "type": "array",
+      "description": "One entry per repository in the grounds file, in its order.",
+      "items": { "$ref": "#/$defs/repo" }
+    }
+  },
+  "$defs": {
+    "repo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "findings", "errors"],
+      "properties": {
+        "name": { "type": "string" },
+        "findings": { "type": "array", "items": { "$ref": "#/$defs/finding" } },
+        "errors": {
+          "type": "array",
+          "description": "Why parts of this repository couldn't be walked. Any entry makes the walk exit with status 1.",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "finding": {
+      "oneOf": [{ "$ref": "#/$defs/bare_soil" }]
+    },
+    "bare_soil": {
+      "type": "object",
+      "description": "Something every repository should have is missing (#23).",
+      "additionalProperties": false,
+      "required": ["kind", "missing", "fix"],
+      "properties": {
+        "kind": { "const": "bare_soil" },
+        "missing": {
+          "enum": ["licence", "readme", "security_policy", "private_vulnerability_reporting"]
+        },
+        "fix": { "type": "string", "description": "What to add, in plain words." }
+      }
+    }
+  }
+}

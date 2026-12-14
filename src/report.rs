@@ -1,0 +1,145 @@
+//! The walk report: what Hedgewitch found in each repository, for people and for
+//! `--json` (ADR-0006, ADR-0009).
+//!
+//! The JSON form is described by `schema/walk-report-v1.json`. Adding a field updates that
+//! file in the same change; removing, renaming, or changing what a field means increments
+//! [`SCHEMA_VERSION`] and adds a new schema file.
+
+use serde::Serialize;
+
+/// The version of the JSON report's shape (ADR-0006).
+pub const SCHEMA_VERSION: u32 = 1;
+
+/// Everything one walk found.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Report {
+    pub schema_version: u32,
+    /// The account or organization that owns the repositories.
+    pub owner: String,
+    /// One entry per repository in the grounds file, in its order.
+    pub repos: Vec<RepoReport>,
+}
+
+/// What a walk found in one repository.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RepoReport {
+    pub name: String,
+    pub findings: Vec<Finding>,
+    /// Why parts of this repository couldn't be walked, such as a missing permission.
+    pub errors: Vec<String>,
+}
+
+/// One thing that needs tending.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Finding {
+    /// Something every repository should have is missing (#23).
+    BareSoil {
+        missing: Missing,
+        /// What to add, in plain words.
+        fix: String,
+    },
+}
+
+/// What bare soil lacks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Missing {
+    Licence,
+    Readme,
+    SecurityPolicy,
+    PrivateVulnerabilityReporting,
+}
+
+impl Report {
+    /// An empty report for `owner`.
+    pub fn new(owner: impl Into<String>) -> Self {
+        Self {
+            schema_version: SCHEMA_VERSION,
+            owner: owner.into(),
+            repos: Vec::new(),
+        }
+    }
+
+    /// The report as JSON, for `--json`.
+    pub fn to_json(&self) -> String {
+        // Serializing these types can't fail: every field is a string, number, list, or
+        // one of them, with no maps keyed by anything else.
+        serde_json::to_string_pretty(self).expect("the report always serializes")
+    }
+
+    /// The exit status ADR-0009 gives a walk that produced this report: 0 when every
+    /// repository was walked, whatever was found, and 1 when any couldn't be.
+    pub fn exit_status(&self) -> u8 {
+        u8::from(self.repos.iter().any(|repo| !repo.errors.is_empty()))
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    /// A report with one of every finding kind and an error, for schema tests.
+    pub(crate) fn every_kind() -> Report {
+        let mut report = Report::new("vixygrey");
+        report.repos.push(RepoReport {
+            name: "hedgewitch".into(),
+            findings: [
+                Missing::Licence,
+                Missing::Readme,
+                Missing::SecurityPolicy,
+                Missing::PrivateVulnerabilityReporting,
+            ]
+            .into_iter()
+            .map(|missing| Finding::BareSoil {
+                missing,
+                fix: "add it".into(),
+            })
+            .collect(),
+            errors: vec![],
+        });
+        report.repos.push(RepoReport {
+            name: "gone".into(),
+            findings: vec![],
+            errors: vec!["could not read it".into()],
+        });
+        report
+    }
+
+    fn schema() -> jsonschema::Validator {
+        let schema: serde_json::Value =
+            serde_json::from_str(include_str!("../schema/walk-report-v1.json"))
+                .expect("the schema is JSON");
+        jsonschema::validator_for(&schema).expect("the schema is a valid JSON Schema")
+    }
+
+    #[test]
+    fn the_report_matches_its_schema() {
+        let report: serde_json::Value = serde_json::from_str(&every_kind().to_json()).unwrap();
+        let validator = schema();
+        let errors: Vec<String> = validator
+            .iter_errors(&report)
+            .map(|e| e.to_string())
+            .collect();
+        assert!(errors.is_empty(), "{errors:#?}");
+        assert_eq!(report["schema_version"], SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn the_schema_rejects_fields_it_doesnt_name() {
+        let mut report: serde_json::Value = serde_json::from_str(&every_kind().to_json()).unwrap();
+        report["repos"][0]["findings"][0]["surprise"] = serde_json::json!(true);
+        assert!(!schema().is_valid(&report));
+        let mut report: serde_json::Value = serde_json::from_str(&every_kind().to_json()).unwrap();
+        report["extra"] = serde_json::json!(1);
+        assert!(!schema().is_valid(&report));
+    }
+
+    #[test]
+    fn the_exit_status_is_nonzero_only_when_a_repository_couldnt_be_walked() {
+        let mut report = every_kind();
+        assert_eq!(report.exit_status(), 1);
+        report.repos.pop();
+        assert_eq!(report.exit_status(), 0, "findings alone don't fail a walk");
+    }
+}

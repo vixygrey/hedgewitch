@@ -11,3 +11,11 @@ clap = { version = "4", features = ["derive"] }
 # Parses grounds.kdl (KDL 2.0) with source spans, for errors that name the line and column
 # (ADR-0002).
 kdl = "6"
+# Serialize the walk report as JSON for agents and scripts (ADR-0006).
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+# Validates walk --json against its checked-in JSON Schema in tests, with no schema
+# fetched over the network (ADR-0009).
+jsonschema = { version = "0.66", default-features = false }
