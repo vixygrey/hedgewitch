@@ -39,6 +39,27 @@ pub enum Finding {
         /// What to add, in plain words.
         fix: String,
     },
+    /// Debris from past work, matched by a leavings pattern (#4).
+    Leaving {
+        /// The matched file, or the highest matched directory, from the repository's root.
+        path: String,
+        /// The pattern that matched, as written.
+        pattern: String,
+        /// How many files the match covers: 1 for a file.
+        files: usize,
+        /// The last commit on the default branch that touched the path.
+        last_commit: Commit,
+    },
+}
+
+/// A commit, as findings cite them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Commit {
+    pub sha: String,
+    /// The committer date, in ISO 8601.
+    pub date: String,
+    /// The first line of the message.
+    pub subject: String,
 }
 
 /// What bare soil lacks.
@@ -95,6 +116,16 @@ pub(crate) mod tests {
                 missing,
                 fix: "add it".into(),
             })
+            .chain([Finding::Leaving {
+                path: ".agent".into(),
+                pattern: ".agent/".into(),
+                files: 3,
+                last_commit: Commit {
+                    sha: "0123456789abcdef0123456789abcdef01234567".into(),
+                    date: "2026-12-13T18:00:00-06:00".into(),
+                    subject: "chore: scaffold".into(),
+                },
+            }])
             .collect(),
             errors: vec![],
         });

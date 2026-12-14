@@ -4,4 +4,5 @@ pub mod bare_soil;
 pub mod cache;
 pub mod gh;
 pub mod grounds;
+pub mod leavings;
 pub mod report;

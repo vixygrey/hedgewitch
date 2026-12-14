@@ -5,9 +5,15 @@
   "description": "The output of `hedgewitch walk --json` (ADR-0006, ADR-0009). Fields may be added within a version; consumers should ignore fields they don't know.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "owner", "repos"],
+  "required": [
+    "schema_version",
+    "owner",
+    "repos"
+  ],
   "properties": {
-    "schema_version": { "const": 1 },
+    "schema_version": {
+      "const": 1
+    },
     "owner": {
       "type": "string",
       "description": "The GitHub account or organization that owns the repositories."
@@ -15,38 +21,130 @@
     "repos": {
       "type": "array",
       "description": "One entry per repository in the grounds file, in its order.",
-      "items": { "$ref": "#/$defs/repo" }
+      "items": {
+        "$ref": "#/$defs/repo"
+      }
     }
   },
   "$defs": {
     "repo": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "findings", "errors"],
+      "required": [
+        "name",
+        "findings",
+        "errors"
+      ],
       "properties": {
-        "name": { "type": "string" },
-        "findings": { "type": "array", "items": { "$ref": "#/$defs/finding" } },
+        "name": {
+          "type": "string"
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/finding"
+          }
+        },
         "errors": {
           "type": "array",
           "description": "Why parts of this repository couldn't be walked. Any entry makes the walk exit with status 1.",
-          "items": { "type": "string" }
+          "items": {
+            "type": "string"
+          }
         }
       }
     },
     "finding": {
-      "oneOf": [{ "$ref": "#/$defs/bare_soil" }]
+      "oneOf": [
+        {
+          "$ref": "#/$defs/bare_soil"
+        },
+        {
+          "$ref": "#/$defs/leaving"
+        }
+      ]
     },
     "bare_soil": {
       "type": "object",
       "description": "Something every repository should have is missing (#23).",
       "additionalProperties": false,
-      "required": ["kind", "missing", "fix"],
+      "required": [
+        "kind",
+        "missing",
+        "fix"
+      ],
       "properties": {
-        "kind": { "const": "bare_soil" },
-        "missing": {
-          "enum": ["licence", "readme", "security_policy", "private_vulnerability_reporting"]
+        "kind": {
+          "const": "bare_soil"
         },
-        "fix": { "type": "string", "description": "What to add, in plain words." }
+        "missing": {
+          "enum": [
+            "licence",
+            "readme",
+            "security_policy",
+            "private_vulnerability_reporting"
+          ]
+        },
+        "fix": {
+          "type": "string",
+          "description": "What to add, in plain words."
+        }
+      }
+    },
+    "leaving": {
+      "type": "object",
+      "description": "Debris from past work, matched by a leavings pattern (#4).",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "path",
+        "pattern",
+        "files",
+        "last_commit"
+      ],
+      "properties": {
+        "kind": {
+          "const": "leaving"
+        },
+        "path": {
+          "type": "string",
+          "description": "The matched file, or the highest matched directory, from the repository's root."
+        },
+        "pattern": {
+          "type": "string",
+          "description": "The pattern that matched, as written."
+        },
+        "files": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "How many files the match covers: 1 for a file."
+        },
+        "last_commit": {
+          "$ref": "#/$defs/commit"
+        }
+      }
+    },
+    "commit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sha",
+        "date",
+        "subject"
+      ],
+      "properties": {
+        "sha": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "date": {
+          "type": "string",
+          "description": "The committer date, in ISO 8601."
+        },
+        "subject": {
+          "type": "string",
+          "description": "The first line of the message."
+        }
       }
     }
   }

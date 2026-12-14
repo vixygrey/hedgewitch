@@ -102,7 +102,10 @@ mod tests {
     fn missing(findings: &[Finding]) -> Vec<Missing> {
         findings
             .iter()
-            .map(|Finding::BareSoil { missing, .. }| *missing)
+            .filter_map(|finding| match finding {
+                Finding::BareSoil { missing, .. } => Some(*missing),
+                _ => None,
+            })
             .collect()
     }
 
@@ -124,7 +127,10 @@ mod tests {
                 Missing::PrivateVulnerabilityReporting
             ]
         );
-        for Finding::BareSoil { fix, .. } in &findings {
+        for finding in &findings {
+            let Finding::BareSoil { fix, .. } = finding else {
+                panic!("bare soil reports only bare soil: {finding:?}");
+            };
             assert!(
                 fix.starts_with("Add") || fix.starts_with("Turn on"),
                 "{fix}"
