@@ -112,4 +112,4 @@ Hedgewitch keeps the grounds. Elsewhere on the estate: [Gildframe](https://githu
 
 ## Licence
 
-TBD.
+[MIT](LICENSE).
