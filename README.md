@@ -1,3 +1,5 @@
+<!-- markdownlint-disable MD033 MD041 -->
+<!-- MD033 and MD041 are off: the masthead and title are centered with HTML, which Markdown can't do, so the file starts with a <div>, not a heading. -->
 <div align="center">
 
 <!-- masthead: painted by Gildframe once it can hold a brush -->
@@ -98,6 +100,11 @@ Not yet published. When it is:
 - `cargo install hedgewitch`
 
 No curl-pipe-to-shell installer.
+
+## Contributing
+
+Start with [CONTRIBUTING.md](CONTRIBUTING.md).
+[AGENTS.md](AGENTS.md) has the full rules and the checks, and the decision records in [docs/decisions/](docs/decisions/) say why Hedgewitch works the way it does.
 
 ## Part of the estate
 
