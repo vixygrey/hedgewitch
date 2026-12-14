@@ -38,5 +38,4 @@ Out of scope: vulnerabilities in `gh`, `git`, `jj`, or Cargo themselves, which g
 
 ## Dependencies
 
-Dependencies are allowed only when justified, and Dependabot keeps them current after a 7-day cooldown.
-`cargo deny` is to check their licences and advisories in CI, once #1 adds it.
+Dependencies are allowed only when justified, `cargo deny` checks their licences, advisories, and sources in CI, and Dependabot keeps them current after a 7-day cooldown.

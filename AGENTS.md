@@ -187,10 +187,12 @@ Say what the command will do and wait for a yes; approval for one command never 
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
+cargo deny check
 ```
 
-Run all three before every pull request; the CI workflow in `.github/workflows/ci.yml` runs the same commands on every pull request and every push to `main`.
+Run all four before every pull request; the CI workflow in `.github/workflows/ci.yml` runs the same commands on every pull request and every push to `main`.
 
+- Dependencies are allowed when justified, with the reason beside each in `Cargo.toml` or in an ADR, and `cargo deny check` enforces `deny.toml`: allowed licences, no advisories or yanked crates, no duplicate versions, crates.io only ([ADR-0002](docs/decisions/0002-dependencies-and-libraries.md)).
 - Rust 2024 edition. `rust-toolchain.toml` pins the Rust release the project builds with, and Dependabot moves it to each new stable release. `Cargo.toml`'s `rust-version` is the oldest Rust the project supports; raise it only when the code needs a newer release.
 - Every error is typed and carries what happened, why, and what to do next.
 - No `unwrap()` or `expect()` outside tests, except for invariants documented in a comment.
