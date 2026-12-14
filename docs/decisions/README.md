@@ -14,3 +14,4 @@ To add one, copy [0000-template.md](0000-template.md) to the next number and add
 | [0005](0005-detecting-overgrowth.md) | Overgrowth comes from cargo update --dry-run and a static scan, with the compiler opt-in | Accepted |
 | [0006](0006-json-report-schema.md) | The JSON report carries an integer schema_version and a JSON Schema for each version | Accepted |
 | [0007](0007-grounds-file.md) | The grounds file lives in the user's config directory, and anything Hedgewitch doesn't know in it is an error | Accepted |
+| [0008](0008-clone-cache.md) | Clones are bare, kept in the XDG cache directory, and checked out only into temporary worktrees | Accepted |
