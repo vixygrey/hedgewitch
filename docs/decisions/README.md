@@ -15,3 +15,4 @@ To add one, copy [0000-template.md](0000-template.md) to the next number and add
 | [0006](0006-json-report-schema.md) | The JSON report carries an integer schema_version and a JSON Schema for each version | Accepted |
 | [0007](0007-grounds-file.md) | The grounds file lives in the user's config directory, and anything Hedgewitch doesn't know in it is an error | Accepted |
 | [0008](0008-clone-cache.md) | Clones are bare, kept in the XDG cache directory, and checked out only into temporary worktrees | Accepted |
+| [0009](0009-what-walk-reports.md) | Walk matches leavings like .gitignore, judges mastheads by a template, and exits 0 whenever it completes | Accepted |
