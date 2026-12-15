@@ -19,7 +19,7 @@ Every estate has a hedgewitch. She walks the grounds at dusk, notices what has g
 
 Hedgewitch does the same for a garden of repositories. It walks every repo you own, tells you what has withered — stale dependencies, leftovers from old experiments, descriptions that have drifted from the house style — and offers to cut it back. When a project's season is over, it **presses** it: a final release, a pinned version, an honest note about why it was kept, and an archive that reads as a choice, not an abandonment.
 
-> **Status: seedling.** `walk` works, with all five of its checks (overgrowth only for Cargo dependencies, so far), and `prune` can cut leavings; `press` is still the planting plan, and the issues are the beds.
+> **Status: seedling.** `walk` works, with all five of its checks (overgrowth only for Cargo dependencies, so far); `prune` cuts leavings; and `press` retires a repository. The issues are the beds.
 > Nothing is released yet: build it from source with `cargo build --release`.
 
 ## The three rites
@@ -70,18 +70,23 @@ Hedgewitch never handles a key: jj and git sign with whatever the person running
 
 ### `hedgewitch press` — keep it, deliberately
 
-Retiring a project is not the same as abandoning it. `press` does the whole ceremony:
-
-1. Tags and publishes a final release at the version you choose
-2. Adds a **Pressed** note to the top of the README: when, at which version, and why
-3. Points readers to whatever grew in its place
-4. Archives the repository
+Retiring a project is not the same as abandoning it.
+`press` does the whole ceremony, in two runs ([ADR-0013](docs/decisions/0013-press-mechanics.md)):
 
 ```sh
-hedgewitch press truenorth-mcp --at 2.0.1 --successor malefica-mcp
+hedgewitch press truenorth-mcp --at 2.0.1 --reason "Its ideas live on in malefica-mcp." --successor malefica-mcp
 ```
 
-Archiving is the one step that changes how a repo appears to the world, so `press` always shows the full plan and asks before it acts.
+1. **First run:** it makes the release's tag, if it doesn't exist, signed with your own signing setup and checked, and publishes the GitHub release.
+   Then it files an issue (a Writ) and opens a pull request adding a **Pressed** note to the top of the README: when, at which release, why, and what grew in its place.
+   The note's commit is made, signed, and pushed exactly as prune's are.
+2. You land that pull request as the repository lands changes.
+3. **Second run:** it puts the glyph and "Pressed at 2.0.1." at the start of the repository's description, and archives the repository.
+
+Press presses only a default branch whose files match the release, the note aside: if the branch has moved past the release, roll it back through a pull request first, and press names the files that differ.
+It shows its whole plan and asks before each stage, only ever at a terminal; `--dry-run` shows the plan and changes nothing.
+Each run reads what is already done, such as a tag or a release that exists, and does only the rest.
+Archiving makes a repository read-only, and only its Settings on GitHub can undo it.
 
 ## The grounds file
 

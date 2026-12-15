@@ -8,7 +8,7 @@ People should start with the [README](README.md), [CONTRIBUTING.md](CONTRIBUTING
 Hedgewitch is a Rust command-line tool that checks every repository you own for stale dependencies, leftover files, and descriptions that have drifted from the house style, and turns what it finds into pull requests for you to review. It can also retire a project on purpose: a final release, a note saying why, and an archive.
 
 **Current status: early development.**
-`hedgewitch walk` works, reporting leavings, drift, overgrowth in Cargo projects, slow roots, and bare soil, and `hedgewitch prune` cuts leavings; `walk --build`, npm and Nix overgrowth, other kinds of cut, and `press` are specified in the README and the issues, and not built yet.
+`hedgewitch walk` works, reporting leavings, drift, overgrowth in Cargo projects, slow roots, and bare soil, `hedgewitch prune` cuts leavings, and `hedgewitch press` retires a repository; `walk --build`, npm and Nix overgrowth, and other kinds of cut are specified in the README and the issues, and not built yet.
 The accepted decisions are in [docs/decisions/](docs/decisions/).
 Update this section as soon as that stops being true.
 

@@ -21,7 +21,7 @@ fn version_names_the_crate_version() {
 }
 
 #[test]
-fn help_offers_walk_and_prune_and_no_unfinished_rite() {
+fn help_offers_every_rite() {
     let output = hedgewitch(&["--help"]);
     assert!(output.status.success());
     let help = String::from_utf8_lossy(&output.stdout);
@@ -29,17 +29,50 @@ fn help_offers_walk_and_prune_and_no_unfinished_rite() {
     assert!(help.contains("walk"), "{help}");
     // Unfinished capabilities stay unwired (AGENTS.md): each rite appears only once it works.
     assert!(help.contains("prune"), "{help}");
-    assert!(
-        !help.contains("press"),
-        "`press` is offered before it works: {help}"
-    );
+    assert!(help.contains("press"), "{help}");
 }
 
 #[test]
 fn unknown_rites_are_refused() {
-    let output = hedgewitch(&["press"]);
+    let output = hedgewitch(&["harvest"]);
     assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("press"));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("harvest"));
+}
+
+#[test]
+fn press_needs_a_version_and_a_reason() {
+    let output = hedgewitch(&["press", "garden"]);
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("--at") && stderr.contains("--reason"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn press_refuses_a_repository_outside_the_grounds() {
+    let grounds = Grounds::new("press-unknown", &["garden"], "", 0);
+    let output = Command::new(env!("CARGO_BIN_EXE_hedgewitch"))
+        .args([
+            "press",
+            "elsewhere",
+            "--at",
+            "1.0.0",
+            "--reason",
+            "done",
+            "--grounds",
+        ])
+        .arg(grounds.dir.join("grounds.kdl"))
+        .env("HEDGEWITCH_CACHE", grounds.dir.join("cache"))
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.starts_with("hedgewitch press: `elsewhere` isn't in the grounds file"),
+        "{stderr}"
+    );
 }
 
 #[test]
