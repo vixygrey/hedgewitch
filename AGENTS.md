@@ -23,7 +23,7 @@ Update this section as soon as that stops being true.
 | `src/walk.rs`, `src/report.rs`, `src/terminal.rs`, or `schema/` | [ADR-0006](docs/decisions/0006-json-report-schema.md) and [ADR-0009](docs/decisions/0009-what-walk-reports.md) |
 | `src/slow_roots.rs` | [ADR-0010](docs/decisions/0010-slow-roots.md) |
 | `src/overgrowth.rs` | [ADR-0005](docs/decisions/0005-detecting-overgrowth.md) and [ADR-0011](docs/decisions/0011-overgrowth-scope.md) |
-| `src/vcs.rs`, `src/prune.rs`, or anything that writes to a repository | [ADR-0004](docs/decisions/0004-writing-changes.md), [ADR-0012](docs/decisions/0012-prune-mechanics.md), and the scope in [SECURITY.md](SECURITY.md) |
+| `src/vcs.rs`, `src/prune.rs`, `src/press.rs`, or anything that writes to a repository | [ADR-0004](docs/decisions/0004-writing-changes.md), [ADR-0012](docs/decisions/0012-prune-mechanics.md), [ADR-0013](docs/decisions/0013-press-mechanics.md), and the scope in [SECURITY.md](SECURITY.md) |
 | Any user-facing text, command output, or wording a model reads | The [Theme rules](#theme-rules) below and [.assets/BRAND.md](.assets/BRAND.md) |
 
 Add a row whenever a decision record governs a specific area of the code.
