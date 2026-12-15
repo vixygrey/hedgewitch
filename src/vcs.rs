@@ -118,37 +118,54 @@ pub fn choose(dir: &Path, env: &[(String, String)], has_hook_config: bool) -> Re
     Err(Error::NoScannedPush { jj, git })
 }
 
-/// A commit to make: the files to remove, its message, and the branch it goes on.
+/// One change to a file, from the repository's root.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Cut<'a> {
-    /// Files and directories to remove, from the repository's root.
-    pub remove: &'a [String],
+pub enum Edit {
+    /// Remove a file, or a directory and everything in it.
+    Remove(String),
+    /// Write a file, replacing it if it exists.
+    Write { path: String, contents: String },
+}
+
+impl Edit {
+    fn path(&self) -> &str {
+        match self {
+            Edit::Remove(path) | Edit::Write { path, .. } => path,
+        }
+    }
+}
+
+/// A commit to make: its edits, its message, and the branch it goes on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Change<'a> {
+    pub edits: &'a [Edit],
     pub message: &'a str,
     pub branch: &'a str,
 }
 
-/// Makes `cut` as a signed commit on top of `default` (the default branch's name) in the
+/// Makes `change` as a signed commit on top of `default` (the default branch's name) in the
 /// checkout at `checkout`, and returns the commit's id. Stops if the commit isn't signed.
 pub fn commit(
     tool: Tool,
     checkout: &Path,
     env: &[(String, String)],
     default: &str,
-    cut: &Cut<'_>,
+    change: &Change<'_>,
 ) -> Result<String, Error> {
+    let cut = change;
     if cut.branch == default {
         return Err(Error::Failed {
             command: "prune".into(),
             detail: format!("refusing to commit to the default branch `{default}`"),
         });
     }
-    for path in cut.remove {
+    for path in cut.edits.iter().map(Edit::path) {
         let inside = !path.is_empty()
             && Path::new(path)
                 .components()
                 .all(|c| matches!(c, Component::Normal(_)));
         if !inside {
-            return Err(Error::BadPath { path: path.clone() });
+            return Err(Error::BadPath { path: path.into() });
         }
     }
     let id = match tool {
@@ -156,7 +173,7 @@ pub fn commit(
             let jj = |args: &[&str]| run(checkout, env, "jj", args);
             jj(&["git", "init", "--colocate"])?;
             jj(&["new", &format!("{default}@origin")])?;
-            remove(checkout, cut.remove)?;
+            apply(checkout, cut.edits)?;
             jj(&["describe", "--message", cut.message])?;
             // A rerun replaces the branch an earlier run pushed. jj pushes a bookmark only
             // when it tracks the remote one, and tracking must come before moving it, or
@@ -202,9 +219,10 @@ pub fn commit(
                 cut.branch,
                 &format!("origin/{default}"),
             ])?;
-            let mut rm = vec!["rm", "-r", "--quiet", "--"];
-            rm.extend(cut.remove.iter().map(String::as_str));
-            git(&rm)?;
+            apply(checkout, cut.edits)?;
+            let mut add = vec!["add", "--all", "--"];
+            add.extend(cut.edits.iter().map(Edit::path));
+            git(&add)?;
             git(&["commit", "--quiet", "--gpg-sign", "--message", cut.message])?;
             git(&["rev-parse", "HEAD"])?
         }
@@ -216,17 +234,20 @@ pub fn commit(
     Ok(id)
 }
 
-/// Removes `paths` from the checkout, for jj to record.
-fn remove(checkout: &Path, paths: &[String]) -> Result<(), Error> {
-    for path in paths {
-        let full = checkout.join(path);
-        let removed = if full.is_dir() {
-            std::fs::remove_dir_all(&full)
-        } else {
-            std::fs::remove_file(&full)
+/// Makes `edits` in the checkout's files, for jj to record or git to stage.
+fn apply(checkout: &Path, edits: &[Edit]) -> Result<(), Error> {
+    for edit in edits {
+        let full = checkout.join(edit.path());
+        let done = match edit {
+            Edit::Remove(_) if full.is_dir() => std::fs::remove_dir_all(&full),
+            Edit::Remove(_) => std::fs::remove_file(&full),
+            Edit::Write { contents, .. } => full
+                .parent()
+                .map_or(Ok(()), std::fs::create_dir_all)
+                .and_then(|()| std::fs::write(&full, contents)),
         };
-        removed.map_err(|error| Error::Failed {
-            command: format!("remove {path}"),
+        done.map_err(|error| Error::Failed {
+            command: format!("edit {}", edit.path()),
             detail: error.to_string(),
         })?;
     }
@@ -459,9 +480,16 @@ pub(crate) mod tests {
         ),
     ];
 
-    fn cut<'a>(remove: &'a [String]) -> Cut<'a> {
-        Cut {
-            remove,
+    fn removals(paths: &[&str]) -> Vec<Edit> {
+        paths
+            .iter()
+            .map(|p| Edit::Remove((*p).to_string()))
+            .collect()
+    }
+
+    fn cut(edits: &[Edit]) -> Change<'_> {
+        Change {
+            edits,
             message: "chore: remove leftover files\n\nRefs: #7\n",
             branch: "chore/7-prune-leavings",
         }
@@ -471,7 +499,7 @@ pub(crate) mod tests {
     fn jj_makes_signs_and_pushes_the_cut() {
         let setup = Setup::new("vcs-jj", true, true);
         let (origin, checkout) = setup.origin_and_checkout(PLANTED);
-        let remove = vec![".agent".to_string(), "logs/build.log".to_string()];
+        let remove = removals(&[".agent", "logs/build.log"]);
         let id = commit(Tool::Jj, &checkout, &setup.env, "main", &cut(&remove)).unwrap();
         push(
             Tool::Jj,
@@ -501,7 +529,7 @@ pub(crate) mod tests {
     fn git_makes_signs_runs_the_hooks_and_pushes_the_cut() {
         let setup = Setup::new("vcs-git", true, false);
         let (origin, checkout) = setup.origin_and_checkout(PLANTED);
-        let remove = vec![".agent".to_string()];
+        let remove = removals(&[".agent"]);
         let id = commit(Tool::Git, &checkout, &setup.env, "main", &cut(&remove)).unwrap();
         push(
             Tool::Git,
@@ -527,7 +555,7 @@ pub(crate) mod tests {
             .map(|(p, t)| if *p == ".pre-commit-config.yaml" { (*p, "repos:\n  - repo: local\n    hooks:\n      - id: no\n        name: no\n        entry: \"false\"\n        language: system\n        stages: [pre-push]\n        always_run: true\n") } else { (*p, *t) })
             .collect();
         let (origin, checkout) = setup.origin_and_checkout(&failing);
-        let remove = vec![".agent".to_string()];
+        let remove = removals(&[".agent"]);
         let id = commit(Tool::Git, &checkout, &setup.env, "main", &cut(&remove)).unwrap();
         assert!(
             push(
@@ -557,7 +585,7 @@ pub(crate) mod tests {
         for tool in [Tool::Jj, Tool::Git] {
             let setup = Setup::new(&format!("vcs-unsigned-{tool:?}"), false, true);
             let (_, checkout) = setup.origin_and_checkout(PLANTED);
-            let remove = vec![".agent".to_string()];
+            let remove = removals(&[".agent"]);
             let error = commit(tool, &checkout, &setup.env, "main", &cut(&remove)).unwrap_err();
             assert!(
                 error.to_string().contains("sign"),
@@ -572,7 +600,7 @@ pub(crate) mod tests {
         let (_, checkout) = setup.origin_and_checkout(PLANTED);
         let unsigned = setup.run(&checkout, "git", &["rev-parse", "HEAD"]);
         assert!(!signed(&checkout, &setup.env, unsigned.trim()).unwrap());
-        let remove = vec![".agent".to_string()];
+        let remove = removals(&[".agent"]);
         let id = commit(Tool::Git, &checkout, &setup.env, "main", &cut(&remove)).unwrap();
         assert!(signed(&checkout, &setup.env, &id).unwrap());
     }
@@ -581,7 +609,7 @@ pub(crate) mod tests {
     fn a_rerun_replaces_the_earlier_cut() {
         let setup = Setup::new("vcs-rerun", true, true);
         let (origin, checkout) = setup.origin_and_checkout(PLANTED);
-        let first = vec![".agent".to_string()];
+        let first = removals(&[".agent"]);
         let id = commit(Tool::Jj, &checkout, &setup.env, "main", &cut(&first)).unwrap();
         push(
             Tool::Jj,
@@ -623,7 +651,7 @@ pub(crate) mod tests {
                 "main",
             ],
         );
-        let second = vec![".agent".to_string(), "logs".to_string()];
+        let second = removals(&[".agent", "logs"]);
         let id = commit(Tool::Jj, &again, &setup.env, "main", &cut(&second)).unwrap();
         push(
             Tool::Jj,
@@ -641,10 +669,58 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn edits_can_write_files_as_well_as_remove_them() {
+        for tool in [Tool::Jj, Tool::Git] {
+            let setup = Setup::new(&format!("vcs-write-{tool:?}"), true, true);
+            let (origin, checkout) = setup.origin_and_checkout(PLANTED);
+            let edits = vec![
+                Edit::Write {
+                    path: "README.md".into(),
+                    contents: "> noted\n\nr\n".into(),
+                },
+                Edit::Write {
+                    path: "docs/new.md".into(),
+                    contents: "new\n".into(),
+                },
+                Edit::Remove(".agent".into()),
+            ];
+            let id = commit(tool, &checkout, &setup.env, "main", &cut(&edits)).unwrap();
+            push(
+                tool,
+                &checkout,
+                &setup.env,
+                "main",
+                "chore/7-prune-leavings",
+                &id,
+            )
+            .unwrap();
+            assert_eq!(
+                setup.run(
+                    &origin,
+                    "git",
+                    &["show", "chore/7-prune-leavings:README.md"]
+                ),
+                "> noted\n\nr\n",
+                "{tool:?}"
+            );
+            assert_eq!(
+                setup.run(
+                    &origin,
+                    "git",
+                    &["show", "chore/7-prune-leavings:docs/new.md"]
+                ),
+                "new\n",
+                "{tool:?}"
+            );
+            assert!(!files_on(&origin, &setup, "chore/7-prune-leavings").contains(".agent"));
+        }
+    }
+
+    #[test]
     fn paths_outside_the_checkout_and_the_default_branch_are_refused() {
         let dir = temp_dir("vcs-refuse");
         for bad in ["../x", "/etc", "", "a/../../b"] {
-            let remove = vec![bad.to_string()];
+            let remove = removals(&[bad]);
             assert!(
                 matches!(
                     commit(Tool::Git, &dir, &[], "main", &cut(&remove)),
@@ -653,8 +729,8 @@ pub(crate) mod tests {
                 "{bad:?}"
             );
         }
-        let remove = vec!["x".to_string()];
-        let main = Cut {
+        let remove = removals(&["x"]);
+        let main = Change {
             branch: "main",
             ..cut(&remove)
         };

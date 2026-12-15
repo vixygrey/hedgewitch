@@ -2,6 +2,7 @@
 
 pub mod bare_soil;
 pub mod cache;
+pub mod change;
 pub mod drift;
 pub mod gh;
 pub mod github;

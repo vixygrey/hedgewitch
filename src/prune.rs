@@ -6,14 +6,13 @@
 use std::fmt;
 use std::path::Path;
 
-use serde::Deserialize;
-
 use crate::cache::{self, Cache};
+use crate::change;
 use crate::gh::{self, Gh};
 use crate::github;
 use crate::grounds::Grounds;
 use crate::leavings::{self, Match};
-use crate::vcs::{self, Cut};
+use crate::vcs::{self, Edit};
 
 /// Hidden in every Writ and pull request prune writes, so a rerun finds them.
 pub const MARKER: &str = "<!-- hedgewitch:prune:leavings -->";
@@ -71,6 +70,16 @@ impl From<vcs::Error> for Error {
     }
 }
 
+impl From<change::Error> for Error {
+    fn from(error: change::Error) -> Self {
+        match error {
+            change::Error::Gh(error) => Error::Gh(error),
+            change::Error::Cache(error) => Error::Cache(error),
+            change::Error::Vcs(error) => Error::Vcs(error),
+        }
+    }
+}
+
 /// What prune would do to one repository.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Plan {
@@ -112,9 +121,9 @@ pub fn plan(
     let clone = cache.clone_or_fetch(owner, repo)?;
     let files = cache::files(&clone)?;
     let cuts = leavings::find(&matcher, &files);
-    let writ = find_writ(gh, owner, repo)?;
+    let writ = change::find_writ(gh, owner, repo, MARKER)?;
     let pull_request = match writ {
-        Some(writ) => find_pull_request(gh, owner, repo, &Plan::branch(writ))?,
+        Some(writ) => change::find_pull_request(gh, owner, repo, &Plan::branch(writ))?,
         None => None,
     };
     Ok((
@@ -129,74 +138,6 @@ pub fn plan(
         },
         clone,
     ))
-}
-
-/// The open Writ an earlier run filed, found by its marker among the open issues the
-/// account running prune opened.
-fn find_writ(gh: &Gh, owner: &str, repo: &str) -> Result<Option<u64>, Error> {
-    #[derive(Deserialize)]
-    struct Issue {
-        number: u64,
-        body: String,
-    }
-    let full = format!("{owner}/{repo}");
-    let text = gh.run(&[
-        "issue",
-        "list",
-        "--repo",
-        &full,
-        "--state",
-        "open",
-        "--author",
-        "@me",
-        "--limit",
-        "100",
-        "--json",
-        "number,body",
-    ])?;
-    let issues: Vec<Issue> = parse(&text, "gh issue list")?;
-    Ok(issues
-        .into_iter()
-        .filter(|issue| issue.body.contains(MARKER))
-        .map(|issue| issue.number)
-        .min())
-}
-
-/// The open pull request from `branch`.
-fn find_pull_request(gh: &Gh, owner: &str, repo: &str, branch: &str) -> Result<Option<u64>, Error> {
-    #[derive(Deserialize)]
-    struct PullRequest {
-        number: u64,
-    }
-    let full = format!("{owner}/{repo}");
-    let text = gh.run(&[
-        "pr", "list", "--repo", &full, "--head", branch, "--state", "open", "--json", "number",
-    ])?;
-    let found: Vec<PullRequest> = parse(&text, "gh pr list")?;
-    Ok(found.first().map(|pr| pr.number))
-}
-
-fn parse<T: for<'de> Deserialize<'de>>(text: &str, request: &str) -> Result<T, Error> {
-    serde_json::from_str(text).map_err(|error| {
-        Error::Gh(gh::Error::Failed {
-            request: request.into(),
-            detail: format!("its answer wasn't the expected shape: {error}"),
-        })
-    })
-}
-
-/// The number at the end of an issue or pull request URL that `gh ... create` printed.
-fn number_from_url(text: &str, request: &str) -> Result<u64, Error> {
-    text.trim()
-        .rsplit('/')
-        .next()
-        .and_then(|n| n.parse().ok())
-        .ok_or_else(|| {
-            Error::Gh(gh::Error::Failed {
-                request: request.into(),
-                detail: format!("it printed `{}`, not the URL it made", text.trim()),
-            })
-        })
 }
 
 /// One line per cut, as the Writ, pull request, and commit list them.
@@ -306,12 +247,7 @@ pub fn describe(plan: &Plan) -> String {
 }
 
 /// What a cut did.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Done {
-    pub writ: u64,
-    pub branch: String,
-    pub pull_request: u64,
-}
+pub type Done = change::Done;
 
 /// Carries out `plan`, whose clone is at `clone`: files or updates the Writ, makes and
 /// pushes the signed commit, and opens or updates the pull request. `env` is added to
@@ -326,83 +262,27 @@ pub fn cut(
     if plan.cuts.is_empty() {
         return Ok(None);
     }
-    let mut env_all = cache.git_env();
-    env_all.extend_from_slice(env);
-    // Before anything changes, make sure the push can be scanned.
-    let tool = vcs::choose(cache.root(), &env_all, plan.hook_config)?;
-    let full = format!("{}/{}", plan.owner, plan.repo);
-
-    let writ = match plan.writ {
-        Some(writ) => {
-            let number = writ.to_string();
-            gh.run(&[
-                "issue",
-                "edit",
-                &number,
-                "--repo",
-                &full,
-                "--body",
-                &writ_body(plan),
-            ])?;
-            writ
-        }
-        None => number_from_url(
-            &gh.run(&[
-                "issue",
-                "create",
-                "--repo",
-                &full,
-                "--title",
-                WRIT_TITLE,
-                "--body",
-                &writ_body(plan),
-            ])?,
-            "gh issue create",
-        )?,
+    let edits: Vec<Edit> = plan
+        .cuts
+        .iter()
+        .map(|m| Edit::Remove(m.path.clone()))
+        .collect();
+    let request = change::Request {
+        owner: &plan.owner,
+        repo: &plan.repo,
+        default_branch: &plan.default_branch,
+        writ: plan.writ,
+        pull_request: plan.pull_request,
+        writ_title: WRIT_TITLE,
+        writ_body: &writ_body(plan),
+        title: TITLE,
+        branch: &Plan::branch,
+        message: &|writ| commit_message(plan, writ),
+        pull_request_body: &|writ| pull_request_body(plan, writ),
+        edits: &edits,
+        hook_config: plan.hook_config,
     };
-    let branch = Plan::branch(writ);
-    let remove: Vec<String> = plan.cuts.iter().map(|m| m.path.clone()).collect();
-    let message = commit_message(plan, writ);
-    let cut = Cut {
-        remove: &remove,
-        message: &message,
-        branch: &branch,
-    };
-    cache.with_checkout(clone, |checkout| -> Result<(), vcs::Error> {
-        let id = vcs::commit(tool, checkout, &env_all, &plan.default_branch, &cut)?;
-        vcs::push(tool, checkout, &env_all, &plan.default_branch, &branch, &id)
-    })??;
-
-    let body = pull_request_body(plan, writ);
-    let pull_request = match plan.pull_request {
-        Some(pr) => {
-            let number = pr.to_string();
-            gh.run(&["pr", "edit", &number, "--repo", &full, "--body", &body])?;
-            pr
-        }
-        None => number_from_url(
-            &gh.run(&[
-                "pr",
-                "create",
-                "--repo",
-                &full,
-                "--base",
-                &plan.default_branch,
-                "--head",
-                &branch,
-                "--title",
-                TITLE,
-                "--body",
-                &body,
-            ])?,
-            "gh pr create",
-        )?,
-    };
-    Ok(Some(Done {
-        writ,
-        branch,
-        pull_request,
-    }))
+    Ok(Some(change::submit(&request, clone, gh, cache, env)?))
 }
 
 #[cfg(test)]
@@ -636,10 +516,5 @@ mod tests {
             "chore: remove leftover files\n\nRemove files left over from past work that \
              Hedgewitch's walk found:\n\n- scratch\n\nRefs: #4\n"
         );
-        assert_eq!(
-            number_from_url("https://github.com/o/r/issues/12\n", "x").unwrap(),
-            12
-        );
-        assert!(number_from_url("oops", "x").is_err());
     }
 }
