@@ -22,3 +22,4 @@ To add one, copy [0000-template.md](0000-template.md) to the next number and add
 | [0013](0013-press-mechanics.md) | Press presses only a default branch that matches its release, signs the tag it makes, and asks before each stage | Accepted |
 | [0014](0014-stale-flake-inputs.md) | A flake input is stale when the revision its flake.lock pins is older than 90 days | Accepted |
 | [0015](0015-javascript-overgrowth.md) | JavaScript overgrowth reads each committed lockfile through pnpm or npm, asks the registry for the newest releases, and scans leniently for unused packages | Accepted |
+| [0016](0016-walk-build.md) | walk --build finds unused crates with the compiler's lint, counting a crate unused only where every unit that receives it says so | Accepted |
