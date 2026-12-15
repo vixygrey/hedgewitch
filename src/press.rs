@@ -346,10 +346,11 @@ fn release_url(gh: &Gh, owner: &str, repo: &str, tag: &str) -> Result<Option<Str
     }
 }
 
-/// The Pressed note, with its marker.
+/// The Pressed note, with its marker. A blank line separates the marker from the quote,
+/// as Prettier and markdownlint format Markdown, so the note passes their checks.
 pub fn note_text(owner: &str, request: &Request, tag: &str, release: &str, today: &str) -> String {
     let mut note = format!(
-        "{MARKER}\n> **Pressed** (retired on purpose, and archived) on {today}, at [{tag}]({release}).\n> {}\n",
+        "{MARKER}\n\n> **Pressed** (retired on purpose, and archived) on {today}, at [{tag}]({release}).\n> {}\n",
         request.reason.trim()
     );
     if let Some(successor) = &request.successor {
@@ -378,11 +379,19 @@ pub fn insert_note(readme: &str, note: &str) -> String {
     text
 }
 
-/// `readme` without the Pressed note, or `None` when it has none.
+/// `readme` without the Pressed note, or `None` when it has none. The marker may be
+/// followed by a blank line before the quote, as press writes it, or not, as press wrote
+/// it before.
 pub fn remove_note(readme: &str) -> Option<String> {
     let lines: Vec<&str> = readme.split_inclusive('\n').collect();
     let start = lines.iter().position(|line| line.trim_end() == MARKER)?;
     let mut end = start + 1;
+    if end < lines.len()
+        && lines[end].trim().is_empty()
+        && lines.get(end + 1).is_some_and(|line| line.starts_with('>'))
+    {
+        end += 1;
+    }
     while end < lines.len() && lines[end].starts_with('>') {
         end += 1;
     }
@@ -659,7 +668,7 @@ mod tests {
         let note = note_text("o", &request(), "v1.0.0", "https://r", "2026-12-20");
         assert_eq!(
             note,
-            "<!-- hedgewitch:pressed -->\n> **Pressed** (retired on purpose, and archived) on \
+            "<!-- hedgewitch:pressed -->\n\n> **Pressed** (retired on purpose, and archived) on \
              2026-12-20, at [v1.0.0](https://r).\n> Its ideas live on elsewhere.\n> Its \
              successor is [orchard](https://github.com/o/orchard).\n"
         );
@@ -674,6 +683,29 @@ mod tests {
             remove_note(&insert_note("# Plain\n", &note)).as_deref(),
             Some("# Plain\n")
         );
+    }
+
+    #[test]
+    fn a_note_without_the_blank_line_comes_out_too() {
+        // Press wrote the note this way before #50, and a repository may hold it so.
+        let note = note_text("o", &request(), "v1.0.0", "https://r", "2026-12-20")
+            .replacen("-->\n\n>", "-->\n>", 1);
+        assert!(note.starts_with("<!-- hedgewitch:pressed -->\n> **Pressed**"));
+        assert_eq!(
+            remove_note(&insert_note(README, &note)).as_deref(),
+            Some(README)
+        );
+        assert_eq!(
+            remove_note(&insert_note("# Plain\n", &note)).as_deref(),
+            Some("# Plain\n")
+        );
+    }
+
+    #[test]
+    fn a_marker_with_no_quote_after_it_comes_out_with_its_blank_line() {
+        // Only a quote is the note's; the text after the blank line is the README's own.
+        let readme = "<!-- hedgewitch:pressed -->\n\n# Title\n";
+        assert_eq!(remove_note(readme).as_deref(), Some("# Title\n"));
     }
 
     #[test]
