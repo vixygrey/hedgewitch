@@ -17,3 +17,4 @@ To add one, copy [0000-template.md](0000-template.md) to the next number and add
 | [0008](0008-clone-cache.md) | Clones are bare, kept in the XDG cache directory, and checked out only into temporary worktrees | Accepted |
 | [0009](0009-what-walk-reports.md) | Walk matches leavings like .gitignore, judges mastheads by a template, and exits 0 whenever it completes | Accepted |
 | [0010](0010-slow-roots.md) | A slow root is a job three times slower than its workflow's other jobs and over two minutes, over the last ten successful runs | Accepted |
+| [0011](0011-overgrowth-scope.md) | Overgrowth checks each committed Cargo.lock's project, reports direct dependencies, and runs Cargo from outside the checkout | Accepted |
