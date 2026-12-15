@@ -178,12 +178,12 @@ impl Plan {
         }
         if !self.differing.is_empty() {
             return Next::Blocked(format!(
-                "`{}` differs from {} in: {}. Press only a default branch whose files match \
+                "`{}` differs from {} in {}. Press only a default branch whose files match \
                  the release: roll the branch back through a pull request, or press a newer \
                  release.",
                 self.default_branch,
                 self.tag,
-                self.differing.join(", ")
+                some_of(&self.differing)
             ));
         }
         if self.note_landed {
@@ -193,6 +193,22 @@ impl Plan {
             (true, Some(pr)) => Next::Waiting(pr),
             _ => Next::First,
         }
+    }
+}
+
+/// How many differing paths a refusal names; the rest are counted.
+const NAMED: usize = 10;
+
+/// `paths`, all of them when there are few, or the first few and how many more.
+fn some_of(paths: &[String]) -> String {
+    match paths.len() {
+        1 => format!("1 file: {}", paths[0]),
+        n if n <= NAMED => format!("{n} files: {}", paths.join(", ")),
+        n => format!(
+            "{n} files, such as {}, and {} more",
+            paths[..NAMED].join(", "),
+            n - NAMED
+        ),
     }
 }
 
@@ -704,6 +720,16 @@ mod tests {
     }
 
     #[test]
+    fn long_lists_of_differing_files_are_cut_short() {
+        let paths: Vec<String> = (0..12).map(|i| format!("f{i}")).collect();
+        assert_eq!(
+            some_of(&paths),
+            "12 files, such as f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, and 2 more"
+        );
+        assert_eq!(some_of(&paths[..2]), "2 files: f0, f1");
+    }
+
+    #[test]
     fn dates_are_utc_days() {
         assert_eq!(civil(0), "1970-01-01");
         assert_eq!(civil(11_016), "2000-02-29");
@@ -875,7 +901,10 @@ mod tests {
         let Next::Blocked(why) = plan.next() else {
             panic!("{:?}", plan.next());
         };
-        assert!(why.contains("differs from v1.0.0 in: later.rs"), "{why}");
+        assert!(
+            why.contains("differs from v1.0.0 in 1 file: later.rs."),
+            "{why}"
+        );
     }
 
     #[test]
