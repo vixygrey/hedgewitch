@@ -3,7 +3,7 @@
 <div align="center">
 
 <!-- masthead: painted by Gildframe once it can hold a brush -->
-<!-- <img src=".assets/masthead.svg" alt="Hedgewitch — the grounds" width="100%" /> -->
+<!-- <img src=".assets/hedgewitch-masthead.png" alt="Hedgewitch — the grounds" width="100%" /> -->
 
 # 🌿 Hedgewitch
 
@@ -19,7 +19,8 @@ Every estate has a hedgewitch. She walks the grounds at dusk, notices what has g
 
 Hedgewitch does the same for a garden of repositories. It walks every repo you own, tells you what has withered — stale dependencies, leftovers from old experiments, descriptions that have drifted from the house style — and offers to cut it back. When a project's season is over, it **presses** it: a final release, a pinned version, an honest note about why it was kept, and an archive that reads as a choice, not an abandonment.
 
-> **Status: seedling.** Nothing here runs yet. This README is the planting plan; the issues are the beds.
+> **Status: seedling.** `walk` works, with three of its five checks; `prune` and `press` are still the planting plan, and the issues are the beds.
+> Nothing is released yet: build it from source with `cargo build --release`.
 
 ## The three rites
 
@@ -27,13 +28,19 @@ Hedgewitch does the same for a garden of repositories. It walks every repo you o
 
 Walks every repository listed in your `grounds.kdl` and reports, without touching anything:
 
-- **Overgrowth** — outdated dependencies, and dependencies nothing uses anymore
-- **Leavings** — debris from past work: agent scratch folders (`.agent/`, stray plans and logs), orphaned scripts, dead CI jobs
-- **Drift** — repo descriptions whose glyph or voice has wandered, missing mastheads, a `BRAND.md` the art no longer matches
-- **Slow roots** — CI jobs that take far longer than their siblings
-- **Bare soil** — missing licence, README, or security policy
+- **Leavings**: files left over from past work on the default branch, matched by `.gitignore`-style patterns; built in are `.agent/`, `PLAN*.md`, `*.log`, and `scratch/`
+- **Drift**: a description that doesn't start with the repository's glyph, and a missing masthead
+- **Bare soil**: a missing licence, README, or security policy, or private vulnerability reporting turned off
 
-The report is plain text in the terminal, or JSON with `--json` for agents and scripts.
+```sh
+hedgewitch walk                       # read ~/.config/hedgewitch/grounds.kdl
+hedgewitch walk --grounds garden.kdl  # or another grounds file
+hedgewitch walk --json                # for agents and scripts
+```
+
+The report is plain text in the terminal, coloured only when the output is a terminal and `NO_COLOR` isn't set, or JSON with `--json`, described by [`schema/walk-report-v1.json`](schema/walk-report-v1.json).
+`walk` exits with status 0 when it walked every repository, whatever it found, and 1 when it couldn't read a repository (the report says why) or couldn't start at all ([ADR-0009](docs/decisions/0009-what-walk-reports.md)).
+It reads each repository through a cached partial clone, which holds file names and history but no file contents, and never runs a repository's code.
 
 ### `hedgewitch prune` — cut it back
 
@@ -61,7 +68,7 @@ Archiving is the one step that changes how a repo appears to the world, so `pres
 
 ## The grounds file
 
-Hedgewitch is configured in [KDL](https://kdl.dev):
+Hedgewitch is configured in [KDL](https://kdl.dev), in the file `--grounds` names, else `$HEDGEWITCH_GROUNDS`, else `$XDG_CONFIG_HOME/hedgewitch/grounds.kdl`, else `~/.config/hedgewitch/grounds.kdl`:
 
 ```kdl
 grounds owner="vixygrey" {
@@ -83,6 +90,11 @@ drift {
 }
 ```
 
+`leavings` patterns add to the built-in ones; `leavings replace=#true { … }` replaces them.
+A repository's description is checked for its `glyph` only where one is given.
+`masthead` is where each repository's masthead should be, with `{repo}` standing for its name; this is the default.
+`brand` is read but not yet used: checking the art against it comes later.
+
 ## What it will and won't do
 
 - **Reads widely, writes narrowly.** Walking needs read access. Pruning and pressing need write access only to the repos you name.
@@ -100,12 +112,14 @@ What each rite needs, on the repositories in your grounds file:
 
 | Rite | Fine-grained token permissions | Classic token scopes |
 | --- | --- | --- |
-| `walk` | Metadata: read; Contents: read; Actions: read (CI timings); Administration: read (whether private vulnerability reporting is on) | `repo`, or `public_repo` if every repository is public |
+| `walk` | Metadata: read; Contents: read; Administration: read (whether private vulnerability reporting is on) | `repo`, or `public_repo` if every repository is public |
 | `prune` | `walk`'s, plus Contents: write; Pull requests: write; Issues: write; Workflows: write (to remove dead CI jobs) | `repo` and `workflow` |
 | `press` | `prune`'s, plus Administration: write (to archive) | `repo` |
 
 The token `gh auth login` creates has the `repo` and `workflow` scopes, which covers all three.
-A missing or under-scoped token stops Hedgewitch with an error saying which, and pointing here.
+A missing token stops Hedgewitch with an error saying so.
+An under-scoped one is reported against each repository it can't read, with an error pointing here, and `walk` goes on with the rest.
+`walk` will need Actions: read too once it times CI jobs.
 
 ## Planting
 

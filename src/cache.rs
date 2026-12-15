@@ -100,6 +100,16 @@ impl Cache {
         }
     }
 
+    /// A cache in `root` that clones from `remote_base` instead of GitHub, for tests.
+    #[cfg(test)]
+    pub(crate) fn with_remote(root: PathBuf, gh: Gh, remote_base: String) -> Self {
+        Self {
+            root,
+            gh,
+            remote_base,
+        }
+    }
+
     /// Where `owner/repo` is cloned, after checking both names are safe.
     pub fn path(&self, owner: &str, repo: &str) -> Result<PathBuf, Error> {
         for name in [owner, repo] {

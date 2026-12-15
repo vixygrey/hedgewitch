@@ -1,5 +1,6 @@
-//! The command line before any rite is wired in (#1).
+//! The command line: help, the version, and `walk` as scripts and people see it.
 
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 fn hedgewitch(args: &[&str]) -> Output {
@@ -20,13 +21,14 @@ fn version_names_the_crate_version() {
 }
 
 #[test]
-fn help_describes_hedgewitch_and_offers_no_unfinished_rite() {
+fn help_offers_walk_and_no_unfinished_rite() {
     let output = hedgewitch(&["--help"]);
     assert!(output.status.success());
     let help = String::from_utf8_lossy(&output.stdout);
     assert!(help.contains("stale dependencies"), "{help}");
+    assert!(help.contains("walk"), "{help}");
     // Unfinished capabilities stay unwired (AGENTS.md): each rite appears only once it works.
-    for rite in ["walk", "prune", "press"] {
+    for rite in ["prune", "press"] {
         assert!(
             !help.contains(rite),
             "`{rite}` is offered before it works: {help}"
@@ -35,8 +37,130 @@ fn help_describes_hedgewitch_and_offers_no_unfinished_rite() {
 }
 
 #[test]
-fn unknown_arguments_are_refused() {
-    let output = hedgewitch(&["walk"]);
+fn unknown_rites_are_refused() {
+    let output = hedgewitch(&["prune"]);
     assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("walk"));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("prune"));
+}
+
+/// A directory for one test, with a grounds file naming `repos`, a cache, and a fake `gh`
+/// that answers every request with `stderr` and `status`.
+struct Grounds {
+    dir: PathBuf,
+}
+
+impl Grounds {
+    fn new(name: &str, repos: &[&str], stderr: &str, status: i32) -> Self {
+        let dir =
+            std::env::temp_dir().join(format!("hedgewitch-cli-{name}-{}", std::process::id()));
+        if dir.exists() {
+            std::fs::remove_dir_all(&dir).unwrap();
+        }
+        let bin = dir.join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let mut kdl = String::from("grounds owner=\"o\" {\n");
+        for repo in repos {
+            kdl.push_str(&format!("    repo \"{repo}\"\n"));
+        }
+        kdl.push_str("}\n");
+        std::fs::write(dir.join("grounds.kdl"), kdl).unwrap();
+        // The fake gh is the tracked script testdata/fake-gh, linked so that no test writes
+        // an executable (#31).
+        std::fs::write(bin.join("stdout"), "").unwrap();
+        std::fs::write(bin.join("stderr"), stderr).unwrap();
+        std::fs::write(bin.join("status"), status.to_string()).unwrap();
+        std::os::unix::fs::symlink(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/fake-gh"),
+            bin.join("gh"),
+        )
+        .unwrap();
+        Self { dir }
+    }
+
+    fn walk(&self, args: &[&str], env: &[(&str, &str)]) -> Output {
+        let path = format!(
+            "{}:{}",
+            self.dir.join("bin").display(),
+            std::env::var("PATH").expect("PATH is set")
+        );
+        Command::new(env!("CARGO_BIN_EXE_hedgewitch"))
+            .arg("walk")
+            .arg("--grounds")
+            .arg(self.dir.join("grounds.kdl"))
+            .args(args)
+            .env("PATH", path)
+            .env("HEDGEWITCH_CACHE", self.dir.join("cache"))
+            .env_remove("NO_COLOR")
+            .envs(env.iter().copied())
+            .output()
+            .expect("hedgewitch should run")
+    }
+}
+
+#[test]
+fn walk_json_matches_its_schema_and_unreadable_repositories_exit_1() {
+    let grounds = Grounds::new(
+        "json",
+        &["gone", "also-gone"],
+        "gh: Not Found (HTTP 404)",
+        1,
+    );
+    let output = grounds.walk(&["--json"], &[]);
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "a repository couldn't be read"
+    );
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let schema: serde_json::Value =
+        serde_json::from_str(include_str!("../schema/walk-report-v1.json")).unwrap();
+    let validator = jsonschema::validator_for(&schema).unwrap();
+    let errors: Vec<String> = validator
+        .iter_errors(&report)
+        .map(|e| e.to_string())
+        .collect();
+    assert!(errors.is_empty(), "{errors:#?}");
+    assert_eq!(report["repos"].as_array().unwrap().len(), 2);
+    assert!(
+        report["repos"][0]["errors"][0]
+            .as_str()
+            .unwrap()
+            .contains("found nothing")
+    );
+}
+
+#[test]
+fn walk_output_that_isnt_a_terminal_has_no_colour() {
+    let grounds = Grounds::new("plain", &["gone"], "gh: Not Found (HTTP 404)", 1);
+    let output = grounds.walk(&[], &[("COLORTERM", "truecolor")]);
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        text.starts_with("Walked 1 repository owned by o: 0 findings, 1 error."),
+        "{text}"
+    );
+    assert!(!text.contains('\x1b'), "{text:?}");
+}
+
+#[test]
+fn walk_stops_when_gh_has_no_credentials() {
+    let grounds = Grounds::new(
+        "unauthenticated",
+        &["garden"],
+        "please run:  gh auth login",
+        4,
+    );
+    let output = grounds.walk(&[], &[]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.starts_with("hedgewitch walk: "), "{stderr}");
+    assert!(stderr.contains("gh auth login"), "{stderr}");
+}
+
+#[test]
+fn walk_stops_when_the_grounds_file_is_missing() {
+    let output = hedgewitch(&["walk", "--grounds", "/nonexistent/grounds.kdl"]);
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("/nonexistent/grounds.kdl"), "{stderr}");
 }

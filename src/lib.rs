@@ -7,3 +7,5 @@ pub mod gh;
 pub mod grounds;
 pub mod leavings;
 pub mod report;
+pub mod terminal;
+pub mod walk;
