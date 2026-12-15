@@ -120,6 +120,12 @@
         },
         {
           "$ref": "#/$defs/slow_root"
+        },
+        {
+          "$ref": "#/$defs/outdated"
+        },
+        {
+          "$ref": "#/$defs/possibly_unused"
         }
       ]
     },
@@ -260,6 +266,94 @@
           "type": "integer",
           "minimum": 1,
           "description": "How many successful runs the job's median covers."
+        }
+      }
+    },
+    "outdated": {
+      "type": "object",
+      "description": "A direct dependency behind its newest release (#5, ADR-0011).",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "project",
+        "dependency",
+        "current",
+        "update",
+        "newest"
+      ],
+      "properties": {
+        "kind": {
+          "const": "outdated"
+        },
+        "project": {
+          "type": "string",
+          "description": "The Cargo project's directory, from the repository's root: . for the root."
+        },
+        "dependency": {
+          "type": "string",
+          "description": "The crate, as Cargo.toml names it."
+        },
+        "current": {
+          "type": "string",
+          "description": "The version in Cargo.lock."
+        },
+        "update": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The version `cargo update` would move it to, or null when it wouldn't move."
+        },
+        "newest": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The newest release, when `cargo update` can't reach it without a change to Cargo.toml; otherwise null."
+        }
+      }
+    },
+    "possibly_unused": {
+      "type": "object",
+      "description": "A direct dependency no Rust file in its package names (#5, ADR-0011).",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "project",
+        "package",
+        "dependency",
+        "dependency_kind",
+        "method"
+      ],
+      "properties": {
+        "kind": {
+          "const": "possibly_unused"
+        },
+        "project": {
+          "type": "string",
+          "description": "The Cargo project's directory, from the repository's root: . for the root."
+        },
+        "package": {
+          "type": "string",
+          "description": "The package that depends on it."
+        },
+        "dependency": {
+          "type": "string",
+          "description": "The dependency, as the package's Cargo.toml names it."
+        },
+        "dependency_kind": {
+          "enum": [
+            "normal",
+            "dev",
+            "build"
+          ],
+          "description": "Which table of Cargo.toml it is in."
+        },
+        "method": {
+          "enum": [
+            "static_scan"
+          ],
+          "description": "How it was found. static_scan: its name appears as a whole word in none of the package's .rs files, so a crate used under another library name, or only through a re-export, is flagged although it is used."
         }
       }
     },

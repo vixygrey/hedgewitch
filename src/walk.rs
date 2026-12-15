@@ -1,5 +1,6 @@
 //! `walk` (#7): visits every repository in the grounds file and reports its leavings (#4),
-//! drift (#6), slow roots (#22), and bare soil (#23), touching nothing (ADR-0009).
+//! drift (#6), overgrowth (#5), slow roots (#22), and bare soil (#23), touching nothing
+//! (ADR-0009).
 
 use std::fmt;
 
@@ -10,6 +11,7 @@ use crate::gh::{self, Gh};
 use crate::github;
 use crate::grounds::{Grounds, Repo};
 use crate::leavings;
+use crate::overgrowth;
 use crate::report::{RepoReport, Report, Settings};
 use crate::slow_roots;
 
@@ -82,6 +84,13 @@ fn walk_repo(grounds: &Grounds, repo: &Repo, gh: &Gh, cache: &Cache) -> Result<R
             return Ok(report);
         }
     };
+    match overgrowth::check(cache, &clone, &files) {
+        Ok((findings, notes)) => {
+            report.findings.extend(findings);
+            report.notes.extend(notes);
+        }
+        Err(error) => report.errors.push(error.to_string()),
+    }
     match leavings::check(&clone, &files, &grounds.leavings) {
         Ok(found) => report.findings.extend(found),
         Err(error) => report.errors.push(error.to_string()),
@@ -232,6 +241,8 @@ mod tests {
                 Finding::Drift { drift, .. } => format!("drift {drift:?}"),
                 Finding::BareSoil { missing, .. } => format!("bare soil {missing:?}"),
                 Finding::SlowRoot { job, .. } => format!("slow root {job}"),
+                Finding::Outdated { dependency, .. } => format!("outdated {dependency}"),
+                Finding::PossiblyUnused { dependency, .. } => format!("unused {dependency}"),
             })
             .collect();
         assert_eq!(

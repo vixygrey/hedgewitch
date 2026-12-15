@@ -160,6 +160,43 @@ impl Cache {
         Ok(path)
     }
 
+    /// The cache's directory: a working directory no repository controls, for tools such as
+    /// Cargo that read configuration from where they run (ADR-0011).
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Runs `work` on a temporary checkout of the default branch of the clone at `clone`,
+    /// then removes the checkout (ADR-0008). Checking out fetches the contents of files the
+    /// partial clone doesn't have yet.
+    pub fn with_checkout<T>(
+        &self,
+        clone: &Path,
+        work: impl FnOnce(&Path) -> T,
+    ) -> Result<T, Error> {
+        let name = clone
+            .file_name()
+            .map_or_else(|| "repo".into(), |n| n.to_string_lossy().into_owned());
+        let checkout =
+            std::env::temp_dir().join(format!("hedgewitch-{}-{name}", std::process::id()));
+        if checkout.exists() {
+            std::fs::remove_dir_all(&checkout).map_err(|error| Error::Git {
+                command: format!("remove the stale checkout {}", checkout.display()),
+                detail: error.to_string(),
+            })?;
+        }
+        // Forget checkouts whose directories are gone, such as one from a run that crashed.
+        self.git(Some(clone), &["worktree", "prune"])?;
+        let target = checkout.to_string_lossy();
+        self.git(
+            Some(clone),
+            &["worktree", "add", "--detach", "--quiet", &target, "HEAD"],
+        )?;
+        let result = work(&checkout);
+        self.git(Some(clone), &["worktree", "remove", "--force", &target])?;
+        Ok(result)
+    }
+
     /// Runs `git` in `dir`, authenticating through `gh auth git-credential` so no token is
     /// stored in git's configuration (ADR-0008).
     fn git(&self, dir: Option<&Path>, args: &[&str]) -> Result<(), Error> {
@@ -174,7 +211,10 @@ impl Cache {
         command
             .args(["-c", "credential.helper=", "-c", &helper])
             .args(args)
-            .env("GIT_TERMINAL_PROMPT", "0");
+            .env("GIT_TERMINAL_PROMPT", "0")
+            // Checkouts are read, never built, so large files stored with Git LFS stay as
+            // their small pointer files.
+            .env("GIT_LFS_SKIP_SMUDGE", "1");
         let shown = format!("git {}", args.join(" "));
         let output = command.output().map_err(|error| match error.kind() {
             std::io::ErrorKind::NotFound => Error::NoGit,
@@ -345,6 +385,48 @@ mod tests {
             files(&path).unwrap(),
             Vec::<String>::new(),
             "empty commits have no files"
+        );
+    }
+
+    #[test]
+    fn a_checkout_holds_the_default_branch_and_is_removed_after() {
+        let dir = temp_dir("cache-checkout");
+        let work = dir.join("work");
+        std::fs::create_dir_all(work.join("src")).unwrap();
+        git(&work, &["init", "--quiet", "--initial-branch=main"]);
+        std::fs::write(work.join("src/lib.rs"), "pub fn x() {}\n").unwrap();
+        git(&work, &["add", "--all"]);
+        git(&work, &["commit", "--quiet", "-m", "first"]);
+        let origin = dir.join("remotes/owner/repo.git");
+        let status = Command::new("git")
+            .args(["clone", "--quiet", "--bare"])
+            .arg(&work)
+            .arg(&origin)
+            .status()
+            .unwrap();
+        assert!(status.success());
+
+        let cache = Cache::with_remote(
+            dir.join("cache"),
+            Gh::default(),
+            format!("file://{}", dir.join("remotes").display()),
+        );
+        let clone = cache.clone_or_fetch("owner", "repo").unwrap();
+        let (checkout, text) = cache
+            .with_checkout(&clone, |checkout| {
+                (
+                    checkout.to_path_buf(),
+                    std::fs::read_to_string(checkout.join("src/lib.rs")).unwrap(),
+                )
+            })
+            .unwrap();
+        assert_eq!(text, "pub fn x() {}\n");
+        assert!(!checkout.exists(), "the checkout is removed");
+        // A second checkout works after the first is gone.
+        assert!(
+            cache
+                .with_checkout(&clone, |c| c.join("src").is_dir())
+                .unwrap()
         );
     }
 

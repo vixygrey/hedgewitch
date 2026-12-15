@@ -7,6 +7,7 @@ pub mod gh;
 pub mod github;
 pub mod grounds;
 pub mod leavings;
+pub mod overgrowth;
 pub mod report;
 pub mod slow_roots;
 pub mod terminal;

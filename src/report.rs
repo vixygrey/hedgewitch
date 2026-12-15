@@ -86,6 +86,54 @@ pub enum Finding {
         /// How many successful runs the job's median covers.
         runs: usize,
     },
+    /// A direct dependency behind its newest release (#5, ADR-0011).
+    Outdated {
+        /// The Cargo project's directory, from the repository's root: `.` for the root.
+        project: String,
+        /// The crate, as Cargo.toml names it.
+        dependency: String,
+        /// The version in Cargo.lock.
+        current: String,
+        /// The version `cargo update` would move it to, when it would move.
+        update: Option<String>,
+        /// The newest release, when `cargo update` can't reach it without a change to
+        /// Cargo.toml.
+        newest: Option<String>,
+    },
+    /// A direct dependency no Rust file in its package names (#5, ADR-0011).
+    PossiblyUnused {
+        /// The Cargo project's directory, from the repository's root: `.` for the root.
+        project: String,
+        /// The package that depends on it.
+        package: String,
+        /// The dependency, as the package's Cargo.toml names it.
+        dependency: String,
+        dependency_kind: DependencyKind,
+        /// How it was found, so false positives can be judged.
+        method: UnusedMethod,
+    },
+}
+
+/// Which table of Cargo.toml a dependency is in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DependencyKind {
+    /// `[dependencies]`.
+    Normal,
+    /// `[dev-dependencies]`.
+    Dev,
+    /// `[build-dependencies]`.
+    Build,
+}
+
+/// How a possibly unused dependency was found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UnusedMethod {
+    /// Its name, as Rust writes it, appears as a whole word in none of the package's `.rs`
+    /// files. A crate used under another library name, or only through a re-export, is
+    /// flagged although it is used.
+    StaticScan,
 }
 
 /// A commit, as findings cite them.
@@ -197,6 +245,27 @@ pub(crate) mod tests {
                     median_seconds: 750,
                     siblings_median_seconds: 180,
                     runs: 10,
+                },
+                Finding::Outdated {
+                    project: ".".into(),
+                    dependency: "clap".into(),
+                    current: "4.5.0".into(),
+                    update: Some("4.5.20".into()),
+                    newest: None,
+                },
+                Finding::Outdated {
+                    project: "runtime".into(),
+                    dependency: "sha2".into(),
+                    current: "0.10.9".into(),
+                    update: None,
+                    newest: Some("0.11.3".into()),
+                },
+                Finding::PossiblyUnused {
+                    project: ".".into(),
+                    package: "hedgewitch".into(),
+                    dependency: "tempfile".into(),
+                    dependency_kind: DependencyKind::Dev,
+                    method: UnusedMethod::StaticScan,
                 },
             ])
             .collect(),

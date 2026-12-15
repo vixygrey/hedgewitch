@@ -8,7 +8,7 @@
 
 use std::fmt;
 
-use crate::report::{Commit, DriftKind, Finding, Missing, Report};
+use crate::report::{Commit, DependencyKind, DriftKind, Finding, Missing, Report, UnusedMethod};
 
 /// The estate palette's Crimson, `#C2185B`.
 const CRIMSON_RGB: (u8, u8, u8) = (0xC2, 0x18, 0x5B);
@@ -73,7 +73,8 @@ impl fmt::Display for Rendered<'_> {
             writeln!(
                 f,
                 "Leavings are files left over from past work, drift is a departure from the \
-                 house style, slow roots are CI jobs whose median time over the last {} \
+                 house style, overgrowth is dependencies that are behind or possibly unused, \
+                 slow roots are CI jobs whose median time over the last {} \
                  successful runs is at least {} times their workflow's other jobs' and at \
                  least {}, and bare soil is something every repository should have that's \
                  missing.",
@@ -186,6 +187,61 @@ fn describe(finding: &Finding) -> (&'static str, Vec<String>) {
                 )],
             )
         }
+        Finding::Outdated {
+            project,
+            dependency,
+            current,
+            update,
+            newest,
+        } => {
+            let place = in_project(project);
+            let line = match (update, newest) {
+                (Some(update), None) => format!(
+                    "{place}{dependency} {current} can be updated to {update} with `cargo update`."
+                ),
+                (Some(update), Some(newest)) => format!(
+                    "{place}{dependency} {current} can be updated to {update} with `cargo \
+                     update`; {newest}, the newest, needs a change to Cargo.toml."
+                ),
+                (None, Some(newest)) => format!(
+                    "{place}{dependency} {current} is behind {newest}, which needs a change to \
+                     Cargo.toml."
+                ),
+                (None, None) => format!("{place}{dependency} {current} is behind."),
+            };
+            ("overgrowth", vec![line])
+        }
+        Finding::PossiblyUnused {
+            project,
+            package,
+            dependency,
+            dependency_kind,
+            method: UnusedMethod::StaticScan,
+        } => {
+            let table = match dependency_kind {
+                DependencyKind::Normal => "dependency",
+                DependencyKind::Dev => "dev-dependency",
+                DependencyKind::Build => "build-dependency",
+            };
+            (
+                "overgrowth",
+                vec![format!(
+                    "{}{package}'s {table} {dependency} is possibly unused: no Rust file in the \
+                     package names `{}`.",
+                    in_project(project),
+                    dependency.replace('-', "_"),
+                )],
+            )
+        }
+    }
+}
+
+/// `In <project>: ` for a project below the repository's root, or nothing for the root.
+fn in_project(project: &str) -> String {
+    if project == "." {
+        String::new()
+    } else {
+        format!("In {project}: ")
     }
 }
 
@@ -271,8 +327,8 @@ mod tests {
         assert_eq!(
             text,
             "\
-Walked 2 repositories owned by vixygrey: 8 findings, 1 error.
-Leavings are files left over from past work, drift is a departure from the house style, slow roots are CI jobs whose median time over the last 10 successful runs is at least 3 times their workflow's other jobs' and at least 2m 0s, and bare soil is something every repository should have that's missing.
+Walked 2 repositories owned by vixygrey: 11 findings, 1 error.
+Leavings are files left over from past work, drift is a departure from the house style, overgrowth is dependencies that are behind or possibly unused, slow roots are CI jobs whose median time over the last 10 successful runs is at least 3 times their workflow's other jobs' and at least 2m 0s, and bare soil is something every repository should have that's missing.
 
 hedgewitch
   bare soil   No licence.
@@ -289,6 +345,9 @@ hedgewitch
   drift       No masthead.
               add it
   slow roots  .github/workflows/ci.yml: `test (ubuntu-latest)` takes 12m 30s (median of 10 runs), 4.2 times its other jobs' 3m 0s.
+  overgrowth  clap 4.5.0 can be updated to 4.5.20 with `cargo update`.
+  overgrowth  In runtime: sha2 0.10.9 is behind 0.11.3, which needs a change to Cargo.toml.
+  overgrowth  hedgewitch's dev-dependency tempfile is possibly unused: no Rust file in the package names `tempfile`.
   note        a workflow had too few runs
 
 gone

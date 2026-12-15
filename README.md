@@ -19,7 +19,7 @@ Every estate has a hedgewitch. She walks the grounds at dusk, notices what has g
 
 Hedgewitch does the same for a garden of repositories. It walks every repo you own, tells you what has withered — stale dependencies, leftovers from old experiments, descriptions that have drifted from the house style — and offers to cut it back. When a project's season is over, it **presses** it: a final release, a pinned version, an honest note about why it was kept, and an archive that reads as a choice, not an abandonment.
 
-> **Status: seedling.** `walk` works, with four of its five checks; `prune` and `press` are still the planting plan, and the issues are the beds.
+> **Status: seedling.** `walk` works, with all five of its checks (overgrowth only for Cargo dependencies, so far); `prune` and `press` are still the planting plan, and the issues are the beds.
 > Nothing is released yet: build it from source with `cargo build --release`.
 
 ## The three rites
@@ -28,6 +28,7 @@ Hedgewitch does the same for a garden of repositories. It walks every repo you o
 
 Walks every repository listed in your `grounds.kdl` and reports, without touching anything:
 
+- **Overgrowth**: direct Cargo dependencies behind their newest release, and ones no Rust file in their package names, reported as possibly unused ([ADR-0011](docs/decisions/0011-overgrowth-scope.md)); npm and Nix flake dependencies are noted as not checked yet
 - **Leavings**: files left over from past work on the default branch, matched by `.gitignore`-style patterns; built in are `.agent/`, `PLAN*.md`, `*.log`, and `scratch/`
 - **Drift**: a description that doesn't start with the repository's glyph, and a missing masthead
 - **Slow roots**: CI jobs whose median time over the last 10 successful runs of the default branch is at least 3 times their workflow's other jobs' and at least 2 minutes ([ADR-0010](docs/decisions/0010-slow-roots.md))
@@ -42,6 +43,7 @@ hedgewitch walk --json                # for agents and scripts
 The report is plain text in the terminal, coloured only when the output is a terminal and `NO_COLOR` isn't set, or JSON with `--json`, described by [`schema/walk-report-v1.json`](schema/walk-report-v1.json).
 `walk` exits with status 0 when it walked every repository, whatever it found, and 1 when it couldn't read a repository (the report says why) or couldn't start at all ([ADR-0009](docs/decisions/0009-what-walk-reports.md)).
 It reads each repository through a cached partial clone, which holds file names and history but no file contents, and never runs a repository's code.
+For a repository with a committed `Cargo.lock`, it checks the files out into a temporary directory and runs `cargo metadata` and `cargo update --dry-run` there, which read the crates.io index over the network; Cargo must be installed, and runs with your default toolchain and configuration, not the repository's.
 
 ### `hedgewitch prune` — cut it back
 
