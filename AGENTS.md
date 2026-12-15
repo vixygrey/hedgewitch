@@ -20,6 +20,9 @@ Update this section as soon as that stops being true.
 | A design choice | The relevant record in [docs/decisions/](docs/decisions/) |
 | `src/gh.rs`, `src/cache.rs`, or how Hedgewitch reaches GitHub and repositories | [ADR-0003](docs/decisions/0003-reading-the-estate.md) and [ADR-0008](docs/decisions/0008-clone-cache.md) |
 | `src/grounds.rs` or the grounds file's format | [ADR-0007](docs/decisions/0007-grounds-file.md) and [ADR-0002](docs/decisions/0002-dependencies-and-libraries.md) |
+| `src/walk.rs`, `src/report.rs`, `src/terminal.rs`, or `schema/` | [ADR-0006](docs/decisions/0006-json-report-schema.md) and [ADR-0009](docs/decisions/0009-what-walk-reports.md) |
+| `src/slow_roots.rs` | [ADR-0010](docs/decisions/0010-slow-roots.md) |
+| `src/overgrowth.rs` | [ADR-0005](docs/decisions/0005-detecting-overgrowth.md) and [ADR-0011](docs/decisions/0011-overgrowth-scope.md) |
 | `src/vcs.rs`, `src/prune.rs`, or anything that writes to a repository | [ADR-0004](docs/decisions/0004-writing-changes.md), [ADR-0012](docs/decisions/0012-prune-mechanics.md), and the scope in [SECURITY.md](SECURITY.md) |
 | Any user-facing text, command output, or wording a model reads | The [Theme rules](#theme-rules) below and [.assets/BRAND.md](.assets/BRAND.md) |
 
