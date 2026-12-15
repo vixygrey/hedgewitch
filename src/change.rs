@@ -247,9 +247,41 @@ pub fn submit(
     })
 }
 
+/// `text` wrapped at word boundaries to 72 columns, as commit message bodies are. A
+/// word longer than that, such as a URL, gets a line of its own.
+pub fn wrap(text: &str) -> String {
+    const WIDTH: usize = 72;
+    let mut lines: Vec<String> = Vec::new();
+    let mut line = String::new();
+    for word in text.split_whitespace() {
+        if !line.is_empty() && line.chars().count() + 1 + word.chars().count() > WIDTH {
+            lines.push(std::mem::take(&mut line));
+        }
+        if !line.is_empty() {
+            line.push(' ');
+        }
+        line.push_str(word);
+    }
+    if !line.is_empty() {
+        lines.push(line);
+    }
+    lines.join("\n")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn text_wraps_at_72_columns_by_words() {
+        let text = "word ".repeat(40);
+        let wrapped = wrap(&text);
+        assert!(wrapped.lines().all(|l| l.len() <= 72), "{wrapped}");
+        assert_eq!(wrapped.split_whitespace().count(), 40);
+        let long = "x".repeat(80);
+        assert_eq!(wrap(&format!("a {long} b")), format!("a\n{long}\nb"));
+        assert_eq!(wrap(""), "");
+    }
 
     #[test]
     fn numbers_are_read_from_the_urls_gh_prints() {

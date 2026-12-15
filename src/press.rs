@@ -628,11 +628,12 @@ fn pull_request_body(plan: &Plan, writ: u64) -> String {
 }
 
 fn commit_message(plan: &Plan, writ: u64) -> String {
-    format!(
-        "{TITLE}\n\nSay at the top of the README that {} is pressed at {}: retired\non \
-         purpose, and to be archived.\n\nRefs: #{writ}\n",
+    let body = change::wrap(&format!(
+        "Say at the top of the README that {} is pressed at {}: retired on purpose, and \
+         to be archived.",
         plan.request.repo, plan.tag
-    )
+    ));
+    format!("{TITLE}\n\n{body}\n\nRefs: #{writ}\n")
 }
 
 /// Today's date in UTC, as `YYYY-MM-DD`.
@@ -727,6 +728,37 @@ mod tests {
             "12 files, such as f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, and 2 more"
         );
         assert_eq!(some_of(&paths[..2]), "2 files: f0, f1");
+    }
+
+    #[test]
+    fn commit_messages_wrap_at_72_columns() {
+        let plan = Plan {
+            owner: "o".into(),
+            request: Request {
+                repo: "a-repository-with-a-rather-long-name".into(),
+                ..request()
+            },
+            default_branch: "main".into(),
+            tag: "v10.20.30".into(),
+            tag_commit: String::new(),
+            tag_exists: true,
+            release: None,
+            readme: None,
+            noted_readme: None,
+            note_landed: false,
+            differing: vec![],
+            writ: None,
+            pull_request: None,
+            hook_config: false,
+            new_description: None,
+            archived: false,
+        };
+        let message = commit_message(&plan, 1);
+        assert!(
+            message.lines().all(|line| line.chars().count() <= 72),
+            "{message}"
+        );
+        assert!(message.ends_with("\n\nRefs: #1\n"), "{message}");
     }
 
     #[test]
