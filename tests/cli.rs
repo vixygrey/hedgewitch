@@ -21,26 +21,50 @@ fn version_names_the_crate_version() {
 }
 
 #[test]
-fn help_offers_walk_and_no_unfinished_rite() {
+fn help_offers_walk_and_prune_and_no_unfinished_rite() {
     let output = hedgewitch(&["--help"]);
     assert!(output.status.success());
     let help = String::from_utf8_lossy(&output.stdout);
     assert!(help.contains("stale dependencies"), "{help}");
     assert!(help.contains("walk"), "{help}");
     // Unfinished capabilities stay unwired (AGENTS.md): each rite appears only once it works.
-    for rite in ["prune", "press"] {
-        assert!(
-            !help.contains(rite),
-            "`{rite}` is offered before it works: {help}"
-        );
-    }
+    assert!(help.contains("prune"), "{help}");
+    assert!(
+        !help.contains("press"),
+        "`press` is offered before it works: {help}"
+    );
 }
 
 #[test]
 fn unknown_rites_are_refused() {
-    let output = hedgewitch(&["prune"]);
+    let output = hedgewitch(&["press"]);
     assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("prune"));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("press"));
+}
+
+#[test]
+fn prune_cuts_only_leavings_so_far() {
+    let output = hedgewitch(&["prune", "garden", "--only", "overgrowth"]);
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("possible values: leavings"), "{stderr}");
+}
+
+#[test]
+fn prune_refuses_a_repository_outside_the_grounds() {
+    let grounds = Grounds::new("prune-unknown", &["garden"], "", 0);
+    let output = Command::new(env!("CARGO_BIN_EXE_hedgewitch"))
+        .args(["prune", "elsewhere", "--grounds"])
+        .arg(grounds.dir.join("grounds.kdl"))
+        .env("HEDGEWITCH_CACHE", grounds.dir.join("cache"))
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.starts_with("hedgewitch prune: `elsewhere` isn't in the grounds file"),
+        "{stderr}"
+    );
 }
 
 /// A directory for one test, with a grounds file naming `repos`, a cache, and a fake `gh`

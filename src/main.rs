@@ -12,7 +12,7 @@ use clap::{Parser, Subcommand};
 
 use hedgewitch::cache::{self, Cache};
 use hedgewitch::gh::Gh;
-use hedgewitch::{grounds, terminal, walk};
+use hedgewitch::{grounds, prune, terminal, walk};
 
 /// Checks your repositories for stale dependencies, leftover files, and drift from the
 /// house style.
@@ -36,11 +36,83 @@ enum Rite {
         #[arg(long)]
         json: bool,
     },
+    /// Show what would be cut from a repository, or with --cut, file an issue for it and open
+    /// a pull request that cuts it. Never pushes to the default branch.
+    Prune {
+        /// The repository, as the grounds file names it.
+        repo: String,
+        /// Which findings to cut. Only leavings can be cut so far.
+        #[arg(long, value_enum, default_value_t = Kind::Leavings)]
+        only: Kind,
+        /// Make the change: file an issue (a Writ, the estate's planned-work issue), push a
+        /// signed commit to a new branch, and open a pull request. Without it, prune only
+        /// shows what it would do.
+        #[arg(long)]
+        cut: bool,
+        /// The grounds file to read, instead of $HEDGEWITCH_GROUNDS or
+        /// ~/.config/hedgewitch/grounds.kdl.
+        #[arg(long, value_name = "PATH")]
+        grounds: Option<PathBuf>,
+    },
+}
+
+/// The kinds of finding prune can cut (ADR-0012).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+enum Kind {
+    /// Files left over from past work.
+    Leavings,
 }
 
 fn main() -> ExitCode {
     match Cli::parse().rite {
         Rite::Walk { grounds, json } => run_walk(grounds, json),
+        Rite::Prune {
+            repo,
+            only: Kind::Leavings,
+            cut,
+            grounds,
+        } => run_prune(&repo, cut, grounds),
+    }
+}
+
+/// Runs `prune`, printing what it would do, or did, on stdout and anything that stopped it
+/// on stderr.
+fn run_prune(repo: &str, cut: bool, grounds: Option<PathBuf>) -> ExitCode {
+    let env = |name: &str| std::env::var(name).ok();
+    let outcome = (|| -> Result<String, String> {
+        let path = grounds::locate(grounds.as_deref(), env).map_err(|e| e.to_string())?;
+        let grounds = grounds::load(&path).map_err(|e| e.to_string())?;
+        let gh = Gh::default();
+        let root = cache::locate(env).map_err(|e| e.to_string())?;
+        let cache = Cache::new(root, gh.clone());
+        let (plan, clone) = prune::plan(&grounds, repo, &gh, &cache).map_err(|e| e.to_string())?;
+        let mut text = prune::describe(&plan);
+        if plan.cuts.is_empty() {
+            return Ok(text);
+        }
+        if !cut {
+            text.push_str("Dry run: nothing was changed. Run again with --cut to do this.\n");
+            return Ok(text);
+        }
+        match prune::cut(&plan, &clone, &gh, &cache, &[]).map_err(|e| e.to_string())? {
+            Some(done) => text.push_str(&format!(
+                "Done: issue #{}, branch {}, and pull request #{}, \
+                 https://github.com/{}/{}/pull/{}\n",
+                done.writ, done.branch, done.pull_request, plan.owner, plan.repo, done.pull_request
+            )),
+            None => text.push_str("Nothing was cut.\n"),
+        }
+        Ok(text)
+    })();
+    match outcome {
+        Ok(text) => {
+            print!("{text}");
+            ExitCode::SUCCESS
+        }
+        Err(message) => {
+            eprintln!("hedgewitch prune: {message}");
+            ExitCode::FAILURE
+        }
     }
 }
 

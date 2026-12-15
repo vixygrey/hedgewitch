@@ -257,8 +257,8 @@ pub fn describe(plan: &Plan) -> String {
     if plan.cuts.is_empty() {
         return match plan.writ {
             Some(writ) => format!(
-                "{full} has no leftover files to remove. Writ #{writ}, from an earlier prune, \
-                 is still open: close it if the files are gone.\n"
+                "{full} has no leftover files to remove. Issue #{writ}, filed by an earlier \
+                 prune, is still open: close it if the files are gone.\n"
             ),
             None => format!("{full} has no leftover files to remove.\n"),
         };
@@ -280,11 +280,15 @@ pub fn describe(plan: &Plan) -> String {
     }
     let branch = match plan.writ {
         Some(writ) => {
-            text.push_str(&format!("  update Writ #{writ}\n"));
+            text.push_str(&format!(
+                "  update issue #{writ}, the Writ an earlier prune filed\n"
+            ));
             Plan::branch(writ)
         }
         None => {
-            text.push_str(&format!("  file a Writ titled \"{WRIT_TITLE}\"\n"));
+            text.push_str(&format!(
+                "  file an issue (a Writ, the estate's planned-work issue) titled \"{WRIT_TITLE}\"\n"
+            ));
             "chore/<writ>-prune-leavings".to_string()
         }
     };
@@ -469,7 +473,7 @@ mod tests {
             "Prune o/garden: remove leftover files from `main`.
   remove .agent (2 files, matched by `.agent/`)
   remove build.log (matched by `*.log`)
-  file a Writ titled \"writ: remove leftover files\"
+  file an issue (a Writ, the estate's planned-work issue) titled \"writ: remove leftover files\"
   push one signed commit, \"chore: remove leftover files\", to the branch chore/<writ>-prune-leavings
   open a pull request into main titled \"chore: remove leftover files\"
 "
@@ -555,7 +559,7 @@ mod tests {
         );
         let (plan, clone) = plan(&grounds(), "garden", &gh, &cache).unwrap();
         assert_eq!((plan.writ, plan.pull_request), (Some(7), Some(8)));
-        assert!(describe(&plan).contains("update Writ #7"));
+        assert!(describe(&plan).contains("update issue #7"));
         assert!(describe(&plan).contains("update pull request #8"));
         let done = cut(&plan, &clone, &gh, &cache, &setup.env)
             .unwrap()

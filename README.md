@@ -19,7 +19,7 @@ Every estate has a hedgewitch. She walks the grounds at dusk, notices what has g
 
 Hedgewitch does the same for a garden of repositories. It walks every repo you own, tells you what has withered — stale dependencies, leftovers from old experiments, descriptions that have drifted from the house style — and offers to cut it back. When a project's season is over, it **presses** it: a final release, a pinned version, an honest note about why it was kept, and an archive that reads as a choice, not an abandonment.
 
-> **Status: seedling.** `walk` works, with all five of its checks (overgrowth only for Cargo dependencies, so far); `prune` and `press` are still the planting plan, and the issues are the beds.
+> **Status: seedling.** `walk` works, with all five of its checks (overgrowth only for Cargo dependencies, so far), and `prune` can cut leavings; `press` is still the planting plan, and the issues are the beds.
 > Nothing is released yet: build it from source with `cargo build --release`.
 
 ## The three rites
@@ -47,12 +47,26 @@ For a repository with a committed `Cargo.lock`, it checks the files out into a t
 
 ### `hedgewitch prune` — cut it back
 
-Turns a walk's findings into changes. Pruning is **dry-run by default** and never pushes to your default branch: every cut lands as a branch (or a jj change) and a pull request for you to review.
+Turns a walk's findings into changes, for one repository in your grounds file at a time.
+Only leavings can be cut so far ([ADR-0012](docs/decisions/0012-prune-mechanics.md)).
+Pruning is **dry-run by default** and never pushes to your default branch.
 
 ```sh
 hedgewitch prune malefica-mcp --only leavings      # show what would go
 hedgewitch prune malefica-mcp --only leavings --cut # open the PR
 ```
+
+`--cut` works as any estate change does ([ADR-0004](docs/decisions/0004-writing-changes.md)):
+
+1. It files an issue, a Writ (the estate's planned-work issue), listing the files to remove.
+2. It removes them in a temporary checkout of the cached clone, as one commit on `chore/<issue>-prune-leavings`.
+3. It signs the commit with your own signing setup, checks that the signature is there, and stops before pushing if it isn't.
+4. It pushes through the estate's secret scan: with Jujutsu, through the `jj push` alias from Hallow's `estate.toml`; without it, with git, after `pre-commit` runs the repository's pre-push hooks. With neither set up, `--cut` stops before changing anything.
+5. It opens a pull request that closes the issue, for you to review and land as that repository lands changes.
+
+Run it again and it reuses its open issue and pull request rather than filing new ones.
+Hedgewitch never handles a key: jj and git sign with whatever the person running it has configured.
+`--cut` runs the tools the repository's `.pre-commit-config.yaml` names, as every push in the estate does.
 
 ### `hedgewitch press` — keep it, deliberately
 
@@ -124,7 +138,7 @@ What each rite needs, on the repositories in your grounds file:
 | Rite | Fine-grained token permissions | Classic token scopes |
 | --- | --- | --- |
 | `walk` | Metadata: read; Contents: read; Actions: read (CI timings); Administration: read (whether private vulnerability reporting is on) | `repo`, or `public_repo` if every repository is public |
-| `prune` | `walk`'s, plus Contents: write; Pull requests: write; Issues: write; Workflows: write (to remove dead CI jobs) | `repo` and `workflow` |
+| `prune` | `walk`'s, plus Contents: write; Pull requests: write; Issues: write; Workflows: write (only when a cut removes a workflow file) | `repo`, and `workflow` when a cut removes a workflow file |
 | `press` | `prune`'s, plus Administration: write (to archive) | `repo` |
 
 The token `gh auth login` creates has the `repo` and `workflow` scopes, which covers all three.
