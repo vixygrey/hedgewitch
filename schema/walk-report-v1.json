@@ -290,10 +290,11 @@
     },
     "outdated": {
       "type": "object",
-      "description": "A direct dependency behind its newest release (#5, ADR-0011).",
+      "description": "A direct dependency behind its newest release (#5, #35, ADR-0011, ADR-0015).",
       "additionalProperties": false,
       "required": [
         "kind",
+        "ecosystem",
         "project",
         "dependency",
         "current",
@@ -303,6 +304,13 @@
       "properties": {
         "kind": {
           "const": "outdated"
+        },
+        "ecosystem": {
+          "enum": [
+            "cargo",
+            "npm"
+          ],
+          "description": "Which registry the dependency comes from: cargo for crates.io, npm for the npm registry through pnpm or npm."
         },
         "project": {
           "type": "string",
@@ -334,10 +342,11 @@
     },
     "possibly_unused": {
       "type": "object",
-      "description": "A direct dependency no Rust file in its package names (#5, ADR-0011).",
+      "description": "A direct dependency no Rust file in its package names (#5, #35, ADR-0011, ADR-0015).",
       "additionalProperties": false,
       "required": [
         "kind",
+        "ecosystem",
         "project",
         "package",
         "dependency",
@@ -347,6 +356,13 @@
       "properties": {
         "kind": {
           "const": "possibly_unused"
+        },
+        "ecosystem": {
+          "enum": [
+            "cargo",
+            "npm"
+          ],
+          "description": "Which registry the dependency comes from: cargo for crates.io, npm for the npm registry through pnpm or npm."
         },
         "project": {
           "type": "string",
@@ -364,15 +380,17 @@
           "enum": [
             "normal",
             "dev",
-            "build"
+            "build",
+            "optional"
           ],
-          "description": "Which table of Cargo.toml it is in."
+          "description": "Which list of its manifest it is in: Cargo.toml's tables, or package.json's (optional)."
         },
         "method": {
           "enum": [
-            "static_scan"
+            "static_scan",
+            "name_scan"
           ],
-          "description": "How it was found. static_scan: its name appears as a whole word in none of the package's .rs files, so a crate used under another library name, or only through a re-export, is flagged although it is used."
+          "description": "How it was found. static_scan: its name appears as a whole word in none of the package's .rs files, so a crate used under another library name, or only through a re-export, is flagged although it is used. name_scan: its name appears in none of its JavaScript project's text files or file names, other than package.json's dependency lists and the lockfiles."
         }
       }
     },

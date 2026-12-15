@@ -87,8 +87,9 @@ pub enum Finding {
         /// How many successful runs the job's median covers.
         runs: usize,
     },
-    /// A direct dependency behind its newest release (#5, ADR-0011).
+    /// A direct dependency behind its newest release (#5, #35, ADR-0011, ADR-0015).
     Outdated {
+        ecosystem: Ecosystem,
         /// The Cargo project's directory, from the repository's root: `.` for the root.
         project: String,
         /// The crate, as Cargo.toml names it.
@@ -117,8 +118,9 @@ pub enum Finding {
         /// How many days before the walk that was.
         age_days: u64,
     },
-    /// A direct dependency no Rust file in its package names (#5, ADR-0011).
+    /// A direct dependency its package's files don't name (#5, #35, ADR-0011, ADR-0015).
     PossiblyUnused {
+        ecosystem: Ecosystem,
         /// The Cargo project's directory, from the repository's root: `.` for the root.
         project: String,
         /// The package that depends on it.
@@ -131,7 +133,17 @@ pub enum Finding {
     },
 }
 
-/// Which table of Cargo.toml a dependency is in.
+/// Which package registry a dependency comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Ecosystem {
+    /// Cargo and crates.io.
+    Cargo,
+    /// The npm registry, through pnpm or npm.
+    Npm,
+}
+
+/// Which list of a manifest a dependency is in: Cargo.toml's tables, or package.json's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DependencyKind {
@@ -141,6 +153,8 @@ pub enum DependencyKind {
     Dev,
     /// `[build-dependencies]`.
     Build,
+    /// package.json's `optionalDependencies`.
+    Optional,
 }
 
 /// How a possibly unused dependency was found.
@@ -151,6 +165,9 @@ pub enum UnusedMethod {
     /// files. A crate used under another library name, or only through a re-export, is
     /// flagged although it is used.
     StaticScan,
+    /// Its name appears in none of its JavaScript project's text files or file names,
+    /// other than package.json's dependency lists and the lockfiles (ADR-0015).
+    NameScan,
 }
 
 /// A commit, as findings cite them.
@@ -265,6 +282,7 @@ pub(crate) mod tests {
                     runs: 10,
                 },
                 Finding::Outdated {
+                    ecosystem: Ecosystem::Cargo,
                     project: ".".into(),
                     dependency: "clap".into(),
                     current: "4.5.0".into(),
@@ -272,6 +290,7 @@ pub(crate) mod tests {
                     newest: None,
                 },
                 Finding::Outdated {
+                    ecosystem: Ecosystem::Cargo,
                     project: "runtime".into(),
                     dependency: "sha2".into(),
                     current: "0.10.9".into(),
@@ -287,11 +306,28 @@ pub(crate) mod tests {
                     age_days: 136,
                 },
                 Finding::PossiblyUnused {
+                    ecosystem: Ecosystem::Cargo,
                     project: ".".into(),
                     package: "hedgewitch".into(),
                     dependency: "tempfile".into(),
                     dependency_kind: DependencyKind::Dev,
                     method: UnusedMethod::StaticScan,
+                },
+                Finding::Outdated {
+                    ecosystem: Ecosystem::Npm,
+                    project: "site".into(),
+                    dependency: "astro".into(),
+                    current: "5.1.0".into(),
+                    update: None,
+                    newest: Some("5.2.0".into()),
+                },
+                Finding::PossiblyUnused {
+                    ecosystem: Ecosystem::Npm,
+                    project: "site".into(),
+                    package: "site".into(),
+                    dependency: "left-pad".into(),
+                    dependency_kind: DependencyKind::Optional,
+                    method: UnusedMethod::NameScan,
                 },
             ])
             .collect(),

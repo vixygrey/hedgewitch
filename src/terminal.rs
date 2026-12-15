@@ -8,7 +8,9 @@
 
 use std::fmt;
 
-use crate::report::{Commit, DependencyKind, DriftKind, Finding, Missing, Report, UnusedMethod};
+use crate::report::{
+    Commit, DependencyKind, DriftKind, Ecosystem, Finding, Missing, Report, UnusedMethod,
+};
 
 /// The estate palette's Crimson, `#C2185B`.
 const CRIMSON_RGB: (u8, u8, u8) = (0xC2, 0x18, 0x5B);
@@ -188,6 +190,22 @@ fn describe(finding: &Finding) -> (&'static str, Vec<String>) {
             )
         }
         Finding::Outdated {
+            ecosystem: Ecosystem::Npm,
+            project,
+            dependency,
+            current,
+            newest,
+            ..
+        } => {
+            let place = in_project(project);
+            let line = match newest {
+                Some(newest) => format!("{place}{dependency} {current} is behind {newest}."),
+                None => format!("{place}{dependency} {current} is behind."),
+            };
+            ("overgrowth", vec![line])
+        }
+        Finding::Outdated {
+            ecosystem: Ecosystem::Cargo,
             project,
             dependency,
             current,
@@ -239,10 +257,33 @@ fn describe(finding: &Finding) -> (&'static str, Vec<String>) {
             package,
             dependency,
             dependency_kind,
+            method: UnusedMethod::NameScan,
+            ..
+        } => {
+            let list = match dependency_kind {
+                DependencyKind::Dev => "devDependency",
+                DependencyKind::Optional => "optionalDependency",
+                DependencyKind::Normal | DependencyKind::Build => "dependency",
+            };
+            (
+                "overgrowth",
+                vec![format!(
+                    "{}{package}'s {list} {dependency} is possibly unused: no file in the project \
+                     names it.",
+                    in_project(project),
+                )],
+            )
+        }
+        Finding::PossiblyUnused {
+            project,
+            package,
+            dependency,
+            dependency_kind,
             method: UnusedMethod::StaticScan,
+            ..
         } => {
             let table = match dependency_kind {
-                DependencyKind::Normal => "dependency",
+                DependencyKind::Normal | DependencyKind::Optional => "dependency",
                 DependencyKind::Dev => "dev-dependency",
                 DependencyKind::Build => "build-dependency",
             };
@@ -350,7 +391,7 @@ mod tests {
         assert_eq!(
             text,
             "\
-Walked 2 repositories owned by vixygrey: 12 findings, 1 error.
+Walked 2 repositories owned by vixygrey: 14 findings, 1 error.
 Leavings are files left over from past work, drift is a departure from the house style, overgrowth is dependencies that are behind or possibly unused, slow roots are CI jobs whose median time over the last 10 successful runs is at least 3 times their workflow's other jobs' and at least 2m 0s, and bare soil is something every repository should have that's missing.
 
 hedgewitch
@@ -373,6 +414,8 @@ hedgewitch
   overgrowth  flake input `nixpkgs` is locked to github:NixOS/nixpkgs at ff8c1669a92f from 2026-08-01, 136 days ago.
               Update it with `nix flake update nixpkgs`.
   overgrowth  hedgewitch's dev-dependency tempfile is possibly unused: no Rust file in the package names `tempfile`.
+  overgrowth  In site: astro 5.1.0 is behind 5.2.0.
+  overgrowth  In site: site's optionalDependency left-pad is possibly unused: no file in the project names it.
   note        a workflow had too few runs
 
 gone

@@ -19,7 +19,7 @@ Every estate has a hedgewitch. She walks the grounds at dusk, notices what has g
 
 Hedgewitch does the same for a garden of repositories. It walks every repo you own, tells you what has withered — stale dependencies, leftovers from old experiments, descriptions that have drifted from the house style — and offers to cut it back. When a project's season is over, it **presses** it: a final release, a pinned version, an honest note about why it was kept, and an archive that reads as a choice, not an abandonment.
 
-> **Status: seedling.** `walk` works, with all five of its checks (overgrowth for Cargo dependencies and flake inputs, so far); `prune` cuts leavings; and `press` retires a repository. The issues are the beds.
+> **Status: seedling.** `walk` works, with all five of its checks (overgrowth for Cargo, pnpm, and npm dependencies and flake inputs); `prune` cuts leavings; and `press` retires a repository. The issues are the beds.
 > Nothing is released yet: build it from source with `cargo build --release`.
 
 ## The three rites
@@ -28,7 +28,7 @@ Hedgewitch does the same for a garden of repositories. It walks every repo you o
 
 Walks every repository listed in your `grounds.kdl` and reports, without touching anything:
 
-- **Overgrowth**: direct Cargo dependencies behind their newest release, and ones no Rust file in their package names, reported as possibly unused ([ADR-0011](docs/decisions/0011-overgrowth-scope.md)); and flake inputs whose `flake.lock` pins a revision more than 90 days old ([ADR-0014](docs/decisions/0014-stale-flake-inputs.md)); npm dependencies are noted as not checked yet
+- **Overgrowth**: direct Cargo dependencies behind their newest release, and ones no Rust file in their package names, reported as possibly unused ([ADR-0011](docs/decisions/0011-overgrowth-scope.md)); direct pnpm and npm dependencies behind their newest release, and ones no file in their project names ([ADR-0015](docs/decisions/0015-javascript-overgrowth.md)); and flake inputs whose `flake.lock` pins a revision more than 90 days old ([ADR-0014](docs/decisions/0014-stale-flake-inputs.md))
 - **Leavings**: files left over from past work on the default branch, matched by `.gitignore`-style patterns; built in are `.agent/`, `PLAN*.md`, `*.log`, and `scratch/`
 - **Drift**: a description that doesn't start with the repository's glyph, and a missing masthead
 - **Slow roots**: CI jobs whose median time over the last 10 successful runs of the default branch is at least 3 times their workflow's other jobs' and at least 2 minutes ([ADR-0010](docs/decisions/0010-slow-roots.md))
@@ -44,6 +44,7 @@ The report is plain text in the terminal, coloured only when the output is a ter
 `walk` exits with status 0 when it walked every repository, whatever it found, and 1 when it couldn't read a repository (the report says why) or couldn't start at all ([ADR-0009](docs/decisions/0009-what-walk-reports.md)).
 It reads each repository through a cached partial clone, which holds file names and history but no file contents, and never runs a repository's code.
 For a repository with a committed `Cargo.lock`, it checks the files out into a temporary directory and runs `cargo metadata` and `cargo update --dry-run` there, which read the crates.io index over the network; Cargo must be installed, and runs with your default toolchain and configuration, not the repository's.
+For a JavaScript project with a committed pnpm or npm lockfile, it reads the locked versions with pnpm or npm in the same kind of checkout, installing nothing and running no scripts, and asks the npm registry for each direct dependency's newest release; pnpm or npm must be installed.
 
 ### `hedgewitch prune` — cut it back
 

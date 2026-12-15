@@ -13,7 +13,7 @@ use std::process::Command;
 use serde::Deserialize;
 
 use crate::cache::{self, Cache};
-use crate::report::{DependencyKind, Finding};
+use crate::report::{DependencyKind, Ecosystem, Finding};
 
 /// Why a repository's Cargo projects couldn't be checked.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -90,8 +90,7 @@ fn projects(files: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// Notes on what isn't checked: manifests with no lockfile beside or above them, and other
-/// ecosystems' dependencies.
+/// A note on Cargo manifests with no lockfile beside or above them, which aren't checked.
 fn unchecked(files: &[String]) -> Vec<String> {
     let locked: Vec<&str> = files
         .iter()
@@ -112,22 +111,6 @@ fn unchecked(files: &[String]) -> Vec<String> {
         notes.push(format!(
             "Overgrowth: not checked, with no Cargo.lock beside or above them: {}.",
             unlocked.join(", ")
-        ));
-    }
-    let has = |name: &str| {
-        files
-            .iter()
-            .any(|path| file_name(path) == name && !path.split('/').any(|p| p == "node_modules"))
-    };
-    let others: Vec<&str> = [("package.json", "npm dependencies (package.json)")]
-        .into_iter()
-        .filter(|(file, _)| has(file))
-        .map(|(_, what)| what)
-        .collect();
-    if !others.is_empty() {
-        notes.push(format!(
-            "Overgrowth: {} aren't checked yet; only Cargo's are.",
-            others.join(" and ")
         ));
     }
     notes
@@ -179,6 +162,7 @@ fn check_project(
     for update in &updates {
         if direct.contains(update.name.as_str()) {
             findings.push(Finding::Outdated {
+                ecosystem: Ecosystem::Cargo,
                 project: shown.to_string(),
                 dependency: update.name.clone(),
                 current: update.current.clone(),
@@ -368,6 +352,7 @@ fn unused(
             let ident = written.replace('-', "_");
             if !names(&text, &ident) {
                 findings.push(Finding::PossiblyUnused {
+                    ecosystem: Ecosystem::Cargo,
                     project: project.to_string(),
                     package: package.name.clone(),
                     dependency: written.to_string(),
@@ -417,42 +402,30 @@ mod tests {
     }
 
     #[test]
-    fn unlocked_manifests_and_other_ecosystems_are_noted() {
+    fn manifests_without_a_lockfile_are_noted() {
         let files = strings(&[
             "Cargo.toml",
             "Cargo.lock",
             "crates/a/Cargo.toml",
             "templates/rust/Cargo.toml",
             "templates/web/package.json",
-            "web/node_modules/x/package.json",
         ]);
-        let files_without_root_lock: Vec<String> = files
+        assert_eq!(
+            unchecked(&files),
+            Vec::<String>::new(),
+            "the root lockfile covers every manifest below it, and package.json is npm's"
+        );
+        let without_root_lock: Vec<String> = files
             .iter()
             .filter(|f| *f != "Cargo.lock")
             .cloned()
             .collect();
         assert_eq!(
-            unchecked(&files),
+            unchecked(&without_root_lock),
             [
-                "Overgrowth: npm dependencies (package.json) aren't checked yet; only Cargo's \
-                 are."
-            ],
-            "the root lockfile covers every manifest below it"
-        );
-        assert_eq!(
-            unchecked(&files_without_root_lock)[0],
-            "Overgrowth: not checked, with no Cargo.lock beside or above them: Cargo.toml, \
-             crates/a/Cargo.toml, templates/rust/Cargo.toml."
-        );
-        assert_eq!(
-            unchecked(&strings(&["flake.lock", "package.json"])),
-            ["Overgrowth: npm dependencies (package.json) aren't checked yet; only Cargo's are."],
-            "flake inputs are checked on their own (ADR-0014)"
-        );
-        assert_eq!(
-            unchecked(&strings(&["node_modules/a/package.json"])),
-            Vec::<String>::new(),
-            "installed packages aren't the repository's own"
+                "Overgrowth: not checked, with no Cargo.lock beside or above them: Cargo.toml, \
+              crates/a/Cargo.toml, templates/rust/Cargo.toml."
+            ]
         );
     }
 
@@ -643,6 +616,7 @@ note: to see how you depend on a package, run `cargo tree --invert <dep>@<ver>`
         assert_eq!(
             findings,
             [Finding::PossiblyUnused {
+                ecosystem: Ecosystem::Cargo,
                 project: ".".into(),
                 package: "outer".into(),
                 dependency: "inner".into(),
@@ -650,9 +624,6 @@ note: to see how you depend on a package, run `cargo tree --invert <dep>@<ver>`
                 method: crate::report::UnusedMethod::StaticScan,
             }]
         );
-        assert_eq!(
-            notes,
-            ["Overgrowth: npm dependencies (package.json) aren't checked yet; only Cargo's are."]
-        );
+        assert_eq!(notes, Vec::<String>::new(), "package.json is npm's to note");
     }
 }

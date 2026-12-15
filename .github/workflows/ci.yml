@@ -27,8 +27,9 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # Prune's tests make, sign, and push commits with jj and git, and run pre-commit's
-      # pre-push hooks (ADR-0012). jj is pinned by version and checksum; move both by hand.
-      - name: Install jj and pre-commit for prune's tests
+      # pre-push hooks (ADR-0012); overgrowth's read a pnpm lockfile (ADR-0015). jj is
+      # pinned by version and checksum; move all three by hand.
+      - name: Install jj, pre-commit, and pnpm for the tests
         env:
           JJ_VERSION: 0.48.0
           JJ_SHA256: 8b9f6a597d9c06a6e12cc4462438ce0b19c8bf493344423f8d66a099601ffd2e
@@ -40,6 +41,8 @@ jobs:
           tar --extract --gzip --file "$RUNNER_TEMP/jj.tar.gz" --directory "$HOME/.local/bin" ./jj
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           pipx install pre-commit==4.7.0
+          # pnpm's own install script fetches its native binary, so it must run.
+          npm install --global pnpm@12.3.4
       - run: cargo test --workspace --locked
       - name: Check dependencies' licences, advisories, and sources
         uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
