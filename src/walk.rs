@@ -1,5 +1,5 @@
 //! `walk` (#7): visits every repository in the grounds file and reports its leavings (#4),
-//! drift (#6), and bare soil (#23), touching nothing (ADR-0009).
+//! drift (#6), slow roots (#22), and bare soil (#23), touching nothing (ADR-0009).
 
 use std::fmt;
 
@@ -7,9 +7,11 @@ use crate::bare_soil;
 use crate::cache::{self, Cache};
 use crate::drift;
 use crate::gh::{self, Gh};
+use crate::github;
 use crate::grounds::{Grounds, Repo};
 use crate::leavings;
-use crate::report::{RepoReport, Report};
+use crate::report::{RepoReport, Report, Settings};
+use crate::slow_roots;
 
 /// Why a walk stopped before visiting every repository. A problem with one repository
 /// doesn't stop the walk: it goes in that repository's report instead.
@@ -41,7 +43,10 @@ pub fn walk(grounds: &Grounds, gh: &Gh, cache: &Cache) -> Result<Report, Error> 
     // A bad pattern is a mistake in the grounds file, so it stops the walk before any
     // repository is read, rather than being reported against each one.
     leavings::matcher(&leavings::patterns(&grounds.leavings)).map_err(Error::Leavings)?;
-    let mut report = Report::new(&grounds.owner);
+    let settings = Settings {
+        slow_roots: grounds.slow_roots,
+    };
+    let mut report = Report::new(&grounds.owner, settings);
     for repo in &grounds.repos {
         report.repos.push(walk_repo(grounds, repo, gh, cache)?);
     }
@@ -57,11 +62,11 @@ fn walk_repo(grounds: &Grounds, repo: &Repo, gh: &Gh, cache: &Cache) -> Result<R
         name: repo.name.clone(),
         findings: Vec::new(),
         errors: Vec::new(),
+        notes: Vec::new(),
     };
-    // Reading the description first finds a missing or unreadable repository before
-    // cloning it.
-    let description = match drift::description(gh, owner, &repo.name) {
-        Ok(description) => description,
+    // Reading the repository first finds a missing or unreadable one before cloning it.
+    let github = match github::repository(gh, owner, &repo.name) {
+        Ok(github) => github,
         Err(error) => {
             report.errors.push(stop_on_gh(error)?);
             return Ok(report);
@@ -84,9 +89,23 @@ fn walk_repo(grounds: &Grounds, repo: &Repo, gh: &Gh, cache: &Cache) -> Result<R
     report.findings.extend(drift::check(
         repo,
         &grounds.drift,
-        description.as_deref(),
+        github.description.as_deref(),
         &files,
     ));
+    let settings = &grounds.slow_roots;
+    match slow_roots::read(gh, owner, &repo.name, &github.default_branch, settings) {
+        Ok(workflows) => {
+            let (findings, notes) = slow_roots::judge(&workflows, settings, &github.default_branch);
+            report.findings.extend(findings);
+            report.notes.extend(notes);
+        }
+        Err(error) => {
+            let error = stop_on_gh(error)?;
+            report
+                .errors
+                .push(format!("Couldn't read CI runs for slow roots: {error}"));
+        }
+    }
     let reporting = match bare_soil::private_reporting(gh, owner, &repo.name) {
         Ok(enabled) => Some(enabled),
         Err(error) => {
@@ -125,7 +144,7 @@ fn stop_on_cache(error: cache::Error) -> Result<String, Error> {
 mod tests {
     use super::*;
     use crate::gh::tests::{fake_gh, temp_dir};
-    use crate::grounds::{Drift, Leavings};
+    use crate::grounds::{Drift, Leavings, SlowRoots};
     use crate::report::{DriftKind, Finding, Missing};
     use std::path::Path;
     use std::process::Command;
@@ -177,6 +196,7 @@ mod tests {
                 .collect(),
             leavings: Leavings::default(),
             drift: Drift::default(),
+            slow_roots: SlowRoots::default(),
         }
     }
 
@@ -191,7 +211,7 @@ mod tests {
         );
         // The fake answers every request alike: the description, then reporting.
         let gh = Gh::new(
-            fake_gh(&dir, r#"{"description":"A garden","enabled":false}"#, "", 0).to_string_lossy(),
+            fake_gh(&dir, r#"{"description":"A garden","default_branch":"main","enabled":false,"workflows":[]}"#, "", 0).to_string_lossy(),
         );
         let cache = Cache::with_remote(
             dir.join("cache"),
@@ -211,6 +231,7 @@ mod tests {
                 Finding::Leaving { path, .. } => format!("leaving {path}"),
                 Finding::Drift { drift, .. } => format!("drift {drift:?}"),
                 Finding::BareSoil { missing, .. } => format!("bare soil {missing:?}"),
+                Finding::SlowRoot { job, .. } => format!("slow root {job}"),
             })
             .collect();
         assert_eq!(

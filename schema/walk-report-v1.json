@@ -8,6 +8,7 @@
   "required": [
     "schema_version",
     "owner",
+    "settings",
     "repos"
   ],
   "properties": {
@@ -17,6 +18,50 @@
     "owner": {
       "type": "string",
       "description": "The GitHub account or organization that owns the repositories."
+    },
+    "settings": {
+      "type": "object",
+      "description": "The thresholds the walk judged by.",
+      "additionalProperties": false,
+      "required": [
+        "slow_roots"
+      ],
+      "properties": {
+        "slow_roots": {
+          "type": "object",
+          "description": "How slow roots were judged (ADR-0010).",
+          "additionalProperties": false,
+          "required": [
+            "runs",
+            "needed",
+            "ratio",
+            "floor_seconds"
+          ],
+          "properties": {
+            "runs": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "description": "How many of each workflow's latest successful runs were read."
+            },
+            "needed": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "How many successful runs a workflow, or a job, needed to be judged."
+            },
+            "ratio": {
+              "type": "number",
+              "exclusiveMinimum": 1,
+              "description": "How many times its siblings' median a job's median had to be."
+            },
+            "floor_seconds": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "The shortest median, in seconds, that could be slow."
+            }
+          }
+        }
+      }
     },
     "repos": {
       "type": "array",
@@ -33,7 +78,8 @@
       "required": [
         "name",
         "findings",
-        "errors"
+        "errors",
+        "notes"
       ],
       "properties": {
         "name": {
@@ -51,6 +97,13 @@
           "items": {
             "type": "string"
           }
+        },
+        "notes": {
+          "type": "array",
+          "description": "What wasn't judged and why, such as a workflow with too few runs. Notes don't change the exit status.",
+          "items": {
+            "type": "string"
+          }
         }
       }
     },
@@ -64,6 +117,9 @@
         },
         {
           "$ref": "#/$defs/drift"
+        },
+        {
+          "$ref": "#/$defs/slow_root"
         }
       ]
     },
@@ -163,6 +219,47 @@
         "fix": {
           "type": "string",
           "description": "What to change, in plain words."
+        }
+      }
+    },
+    "slow_root": {
+      "type": "object",
+      "description": "A CI job far slower than the other jobs of its workflow (#22, ADR-0010).",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "workflow",
+        "job",
+        "median_seconds",
+        "siblings_median_seconds",
+        "runs"
+      ],
+      "properties": {
+        "kind": {
+          "const": "slow_root"
+        },
+        "workflow": {
+          "type": "string",
+          "description": "The workflow file, such as .github/workflows/ci.yml."
+        },
+        "job": {
+          "type": "string",
+          "description": "The job's name, as GitHub shows it."
+        },
+        "median_seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The job's median duration over `runs` successful runs, in seconds."
+        },
+        "siblings_median_seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The median of the workflow's other jobs' medians, in seconds."
+        },
+        "runs": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "How many successful runs the job's median covers."
         }
       }
     },

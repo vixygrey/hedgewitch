@@ -7,17 +7,27 @@
 
 use serde::Serialize;
 
+use crate::grounds::SlowRoots;
+
 /// The version of the JSON report's shape (ADR-0006).
 pub const SCHEMA_VERSION: u32 = 1;
 
 /// Everything one walk found.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Report {
     pub schema_version: u32,
     /// The account or organization that owns the repositories.
     pub owner: String,
+    /// The thresholds the walk judged by.
+    pub settings: Settings,
     /// One entry per repository in the grounds file, in its order.
     pub repos: Vec<RepoReport>,
+}
+
+/// The thresholds a walk judged by, so a reader knows what produced each finding.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Settings {
+    pub slow_roots: SlowRoots,
 }
 
 /// What a walk found in one repository.
@@ -27,6 +37,9 @@ pub struct RepoReport {
     pub findings: Vec<Finding>,
     /// Why parts of this repository couldn't be walked, such as a missing permission.
     pub errors: Vec<String>,
+    /// What wasn't judged and why, such as a workflow with too few runs. Notes aren't
+    /// errors: they don't change the exit status.
+    pub notes: Vec<String>,
 }
 
 /// One thing that needs tending.
@@ -59,6 +72,19 @@ pub enum Finding {
         found: Option<String>,
         /// What to change, in plain words.
         fix: String,
+    },
+    /// A CI job far slower than the other jobs of its workflow (#22, ADR-0010).
+    SlowRoot {
+        /// The workflow file, such as `.github/workflows/ci.yml`.
+        workflow: String,
+        /// The job's name, as GitHub shows it.
+        job: String,
+        /// The job's median duration over `runs` successful runs, in seconds.
+        median_seconds: u64,
+        /// The median of the workflow's other jobs' medians, in seconds.
+        siblings_median_seconds: u64,
+        /// How many successful runs the job's median covers.
+        runs: usize,
     },
 }
 
@@ -93,11 +119,12 @@ pub enum Missing {
 }
 
 impl Report {
-    /// An empty report for `owner`.
-    pub fn new(owner: impl Into<String>) -> Self {
+    /// An empty report for `owner`, judged by `settings`.
+    pub fn new(owner: impl Into<String>, settings: Settings) -> Self {
         Self {
             schema_version: SCHEMA_VERSION,
             owner: owner.into(),
+            settings,
             repos: Vec::new(),
         }
     }
@@ -122,7 +149,12 @@ pub(crate) mod tests {
 
     /// A report with one of every finding kind and an error, for schema tests.
     pub(crate) fn every_kind() -> Report {
-        let mut report = Report::new("vixygrey");
+        let mut report = Report::new(
+            "vixygrey",
+            Settings {
+                slow_roots: SlowRoots::default(),
+            },
+        );
         report.repos.push(RepoReport {
             name: "hedgewitch".into(),
             findings: [
@@ -159,14 +191,23 @@ pub(crate) mod tests {
                     found: None,
                     fix: "add it".into(),
                 },
+                Finding::SlowRoot {
+                    workflow: ".github/workflows/ci.yml".into(),
+                    job: "test (ubuntu-latest)".into(),
+                    median_seconds: 750,
+                    siblings_median_seconds: 180,
+                    runs: 10,
+                },
             ])
             .collect(),
             errors: vec![],
+            notes: vec!["a workflow had too few runs".into()],
         });
         report.repos.push(RepoReport {
             name: "gone".into(),
             findings: vec![],
             errors: vec!["could not read it".into()],
+            notes: vec![],
         });
         report
     }

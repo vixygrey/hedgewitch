@@ -9,6 +9,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use kdl::{KdlDocument, KdlNode, KdlValue};
+use serde::Serialize;
 
 /// The environment variable that names the grounds file.
 pub const ENV_VAR: &str = "HEDGEWITCH_GROUNDS";
@@ -20,7 +21,7 @@ pub const EXAMPLE: &str = r#"grounds owner="your-github-login" {
 "#;
 
 /// The estate Hedgewitch tends.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Grounds {
     /// The GitHub account or organization that owns every repository.
     pub owner: String,
@@ -30,6 +31,8 @@ pub struct Grounds {
     pub leavings: Leavings,
     /// How drift from the house style is judged (#6).
     pub drift: Drift,
+    /// How slow roots are judged (#22).
+    pub slow_roots: SlowRoots,
 }
 
 /// One repository on the grounds.
@@ -56,6 +59,30 @@ pub struct Drift {
     pub brand: Option<String>,
     /// Where each repository's masthead should be.
     pub masthead: Option<String>,
+}
+
+/// How slow roots are judged (ADR-0010).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct SlowRoots {
+    /// How many of each workflow's latest successful runs to read: 1 to 100.
+    pub runs: u32,
+    /// How many successful runs a workflow, or a job, needs to be judged: 1 to `runs`.
+    pub needed: u32,
+    /// How many times its siblings' median a job's median must be to be slow: above 1.
+    pub ratio: f64,
+    /// The shortest median, in seconds, that can be slow.
+    pub floor_seconds: u64,
+}
+
+impl Default for SlowRoots {
+    fn default() -> Self {
+        Self {
+            runs: 10,
+            needed: 5,
+            ratio: 3.0,
+            floor_seconds: 120,
+        }
+    }
 }
 
 /// Why the grounds file couldn't be found or read.
@@ -208,6 +235,7 @@ impl Reader<'_> {
         let mut grounds: Option<(&KdlNode, Grounds)> = None;
         let mut leavings: Option<Leavings> = None;
         let mut drift: Option<Drift> = None;
+        let mut slow_roots: Option<SlowRoots> = None;
         for node in document.nodes() {
             match node.name().value() {
                 "grounds" => {
@@ -228,8 +256,18 @@ impl Reader<'_> {
                     }
                     drift = Some(self.drift(node)?);
                 }
+                "slow-roots" => {
+                    if slow_roots.is_some() {
+                        return Err(self.at(node, "`slow-roots` appears twice".into(), None));
+                    }
+                    slow_roots = Some(self.slow_roots(node)?);
+                }
                 other => {
-                    return Err(self.unknown(node, other, &["grounds", "leavings", "drift"]));
+                    return Err(self.unknown(
+                        node,
+                        other,
+                        &["grounds", "leavings", "drift", "slow-roots"],
+                    ));
                 }
             }
         }
@@ -242,6 +280,7 @@ impl Reader<'_> {
         };
         grounds.leavings = leavings.unwrap_or_default();
         grounds.drift = drift.unwrap_or_default();
+        grounds.slow_roots = slow_roots.unwrap_or_default();
         Ok(grounds)
     }
 
@@ -294,6 +333,7 @@ impl Reader<'_> {
             repos,
             leavings: Leavings::default(),
             drift: Drift::default(),
+            slow_roots: SlowRoots::default(),
         })
     }
 
@@ -373,11 +413,110 @@ impl Reader<'_> {
         Ok(drift)
     }
 
+    fn slow_roots(&self, node: &KdlNode) -> Result<SlowRoots, Error> {
+        self.no_arguments(node)?;
+        self.no_properties(node)?;
+        let mut settings = SlowRoots::default();
+        let mut seen: Vec<&str> = Vec::new();
+        for child in self.children(node) {
+            let name = child.name().value();
+            if seen.contains(&name) {
+                return Err(self.at(
+                    child,
+                    format!("`{name}` appears twice in `slow-roots`"),
+                    None,
+                ));
+            }
+            self.no_children(child)?;
+            self.no_properties(child)?;
+            let value = self.one_value(child)?;
+            match name {
+                "runs" => settings.runs = self.whole(child, value, 1, 100)?,
+                "needed" => settings.needed = self.whole(child, value, 1, 100)?,
+                "floor-seconds" => {
+                    settings.floor_seconds = self.whole(child, value, 0, u64::MAX)?
+                }
+                "ratio" => {
+                    settings.ratio = match value {
+                        KdlValue::Integer(n) => *n as f64,
+                        KdlValue::Float(x) => *x,
+                        other => {
+                            return Err(self.at(
+                                child,
+                                format!("`ratio` must be a number, not `{other}`"),
+                                None,
+                            ));
+                        }
+                    };
+                    if !(settings.ratio.is_finite() && settings.ratio > 1.0) {
+                        return Err(self.at(
+                            child,
+                            format!("`ratio` must be above 1, not {value}"),
+                            Some("a job is slow at `ratio` times its siblings' median".into()),
+                        ));
+                    }
+                }
+                other => {
+                    return Err(self.unknown(
+                        child,
+                        other,
+                        &["runs", "needed", "ratio", "floor-seconds"],
+                    ));
+                }
+            }
+            seen.push(name);
+        }
+        if settings.needed > settings.runs {
+            return Err(self.at(
+                node,
+                format!(
+                    "`needed` is {}, more than the {} `runs` read",
+                    settings.needed, settings.runs
+                ),
+                Some("`needed` must be at most `runs`".into()),
+            ));
+        }
+        Ok(settings)
+    }
+
+    /// A whole number from `min` to `max`.
+    fn whole<T: TryFrom<i128> + fmt::Display + Copy + Into<u64>>(
+        &self,
+        node: &KdlNode,
+        value: &KdlValue,
+        min: T,
+        max: T,
+    ) -> Result<T, Error> {
+        let name = node.name().value();
+        let KdlValue::Integer(n) = value else {
+            return Err(self.at(
+                node,
+                format!("`{name}` must be a whole number, not `{value}`"),
+                None,
+            ));
+        };
+        T::try_from(*n)
+            .ok()
+            .filter(|v| (min.into()..=max.into()).contains(&(*v).into()))
+            .ok_or_else(|| {
+                self.at(
+                    node,
+                    format!("`{name}` must be from {min} to {max}, not {n}"),
+                    None,
+                )
+            })
+    }
+
     fn children<'n>(&self, node: &'n KdlNode) -> &'n [KdlNode] {
         node.children().map_or(&[], KdlDocument::nodes)
     }
 
     fn one_argument(&self, node: &KdlNode) -> Result<String, Error> {
+        let name = node.name().value();
+        self.string(node, name, self.one_value(node)?)
+    }
+
+    fn one_value<'n>(&self, node: &'n KdlNode) -> Result<&'n KdlValue, Error> {
         let name = node.name().value();
         let arguments: Vec<&KdlValue> = node
             .entries()
@@ -386,7 +525,7 @@ impl Reader<'_> {
             .map(|entry| entry.value())
             .collect();
         match arguments.as_slice() {
-            [value] => self.string(node, name, value),
+            [value] => Ok(value),
             [] => Err(self.at(node, format!("`{name}` needs a value"), None)),
             _ => Err(self.at(
                 node,
@@ -511,10 +650,65 @@ mod tests {
     }
 
     #[test]
-    fn leavings_and_drift_are_optional() {
+    fn leavings_drift_and_slow_roots_are_optional() {
         let grounds = parse_text("grounds owner=\"o\" {\n    repo \"r\"\n}\n").unwrap();
         assert_eq!(grounds.leavings, Leavings::default());
         assert_eq!(grounds.drift, Drift::default());
+        assert_eq!(grounds.slow_roots, SlowRoots::default());
+    }
+
+    const REPO: &str = "grounds owner=\"o\" {\n    repo \"r\"\n}\n";
+
+    #[test]
+    fn slow_roots_settings_are_read() {
+        let grounds = parse_text(&format!(
+            "{REPO}slow-roots {{\n    runs 20\n    needed 8\n    ratio 2.5\n    floor-seconds 0\n}}\n"
+        ))
+        .unwrap();
+        assert_eq!(
+            grounds.slow_roots,
+            SlowRoots {
+                runs: 20,
+                needed: 8,
+                ratio: 2.5,
+                floor_seconds: 0
+            }
+        );
+        let partial = parse_text(&format!("{REPO}slow-roots {{\n    ratio 4\n}}\n")).unwrap();
+        assert_eq!(partial.slow_roots.ratio, 4.0);
+        assert_eq!(
+            partial.slow_roots.runs, 10,
+            "unset settings keep their defaults"
+        );
+    }
+
+    #[test]
+    fn slow_roots_settings_out_of_range_are_errors() {
+        let problem = |body: &str| invalid(&format!("{REPO}slow-roots {{\n    {body}\n}}\n")).0;
+        assert_eq!(problem("runs 0"), "`runs` must be from 1 to 100, not 0");
+        assert_eq!(problem("runs 101"), "`runs` must be from 1 to 100, not 101");
+        assert_eq!(
+            problem("runs 2.5"),
+            "`runs` must be a whole number, not `2.5`"
+        );
+        assert_eq!(problem("ratio 1"), "`ratio` must be above 1, not 1");
+        assert_eq!(
+            problem("ratio \"3\""),
+            "`ratio` must be a number, not `\"3\"`"
+        );
+        assert_eq!(
+            problem("floor-seconds -1"),
+            "`floor-seconds` must be from 0 to 18446744073709551615, not -1"
+        );
+        assert_eq!(
+            problem("runs 4\n    needed 5"),
+            "`needed` is 5, more than the 4 `runs` read"
+        );
+        assert_eq!(
+            problem("runs 4\n    runs 5"),
+            "`runs` appears twice in `slow-roots`"
+        );
+        assert_eq!(problem("speed 5"), "unknown node `speed`");
     }
 
     #[test]
@@ -534,7 +728,7 @@ mod tests {
         assert_eq!(line, 4);
         assert_eq!(
             help.as_deref(),
-            Some("allowed here: `grounds`, `leavings`, `drift`")
+            Some("allowed here: `grounds`, `leavings`, `drift`, `slow-roots`")
         );
         let (problem, ..) = invalid("grounds owner=\"o\" {\n    repository \"r\"\n}\n");
         assert_eq!(problem, "unknown node `repository`");

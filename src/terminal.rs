@@ -69,11 +69,17 @@ impl fmt::Display for Rendered<'_> {
             count(errors, "error", "errors"),
         )?;
         if findings > 0 {
+            let slow = &report.settings.slow_roots;
             writeln!(
                 f,
                 "Leavings are files left over from past work, drift is a departure from the \
-                 house style, and bare soil is something every repository should have that's \
-                 missing."
+                 house style, slow roots are CI jobs whose median time over the last {} \
+                 successful runs is at least {} times their workflow's other jobs' and at \
+                 least {}, and bare soil is something every repository should have that's \
+                 missing.",
+                slow.runs,
+                slow.ratio,
+                duration(slow.floor_seconds),
             )?;
         }
         for repo in &report.repos {
@@ -88,13 +94,16 @@ impl fmt::Display for Rendered<'_> {
             for error in &repo.errors {
                 self.entry(f, "error", std::slice::from_ref(error))?;
             }
+            for note in &repo.notes {
+                self.entry(f, "note", std::slice::from_ref(note))?;
+            }
         }
         Ok(())
     }
 }
 
 /// The width labels are padded to, so findings line up.
-const LABEL_WIDTH: usize = "bare soil".len();
+const LABEL_WIDTH: usize = "slow roots".len();
 
 impl Rendered<'_> {
     fn entry(&self, f: &mut fmt::Formatter<'_>, label: &str, lines: &[String]) -> fmt::Result {
@@ -153,6 +162,40 @@ fn describe(finding: &Finding) -> (&'static str, Vec<String>) {
             };
             ("bare soil", vec![problem.to_string(), fix.clone()])
         }
+        Finding::SlowRoot {
+            workflow,
+            job,
+            median_seconds,
+            siblings_median_seconds,
+            runs,
+        } => {
+            let compared = if *siblings_median_seconds == 0 {
+                "while its other jobs take 0s".to_string()
+            } else {
+                format!(
+                    "{:.1} times its other jobs' {}",
+                    *median_seconds as f64 / *siblings_median_seconds as f64,
+                    duration(*siblings_median_seconds)
+                )
+            };
+            (
+                "slow roots",
+                vec![format!(
+                    "{workflow}: `{job}` takes {} (median of {runs} runs), {compared}.",
+                    duration(*median_seconds)
+                )],
+            )
+        }
+    }
+}
+
+/// A duration as hours, minutes, and seconds, such as `1h 2m 5s` or `45s`.
+fn duration(seconds: u64) -> String {
+    let (h, m, s) = (seconds / 3_600, seconds % 3_600 / 60, seconds % 60);
+    match (h, m) {
+        (0, 0) => format!("{s}s"),
+        (0, _) => format!("{m}m {s}s"),
+        _ => format!("{h}h {m}m {s}s"),
     }
 }
 
@@ -190,8 +233,9 @@ impl Style {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::report::RepoReport;
+    use crate::grounds::SlowRoots;
     use crate::report::tests::every_kind;
+    use crate::report::{RepoReport, Settings};
 
     fn env<'a>(vars: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
         move |name| {
@@ -227,42 +271,57 @@ mod tests {
         assert_eq!(
             text,
             "\
-Walked 2 repositories owned by vixygrey: 7 findings, 1 error.
-Leavings are files left over from past work, drift is a departure from the house style, and bare soil is something every repository should have that's missing.
+Walked 2 repositories owned by vixygrey: 8 findings, 1 error.
+Leavings are files left over from past work, drift is a departure from the house style, slow roots are CI jobs whose median time over the last 10 successful runs is at least 3 times their workflow's other jobs' and at least 2m 0s, and bare soil is something every repository should have that's missing.
 
 hedgewitch
-  bare soil  No licence.
-             add it
-  bare soil  No README.
-             add it
-  bare soil  No security policy.
-             add it
-  bare soil  Private vulnerability reporting is off.
-             add it
-  leavings   .agent: 3 files matching `.agent/`, last changed 2026-12-13 in 0123456 (chore: scaffold).
-  drift      The description doesn't start with 🌿: \"A walker of grounds\".
-             start the description with it
-  drift      No masthead.
-             add it
+  bare soil   No licence.
+              add it
+  bare soil   No README.
+              add it
+  bare soil   No security policy.
+              add it
+  bare soil   Private vulnerability reporting is off.
+              add it
+  leavings    .agent: 3 files matching `.agent/`, last changed 2026-12-13 in 0123456 (chore: scaffold).
+  drift       The description doesn't start with 🌿: \"A walker of grounds\".
+              start the description with it
+  drift       No masthead.
+              add it
+  slow roots  .github/workflows/ci.yml: `test (ubuntu-latest)` takes 12m 30s (median of 10 runs), 4.2 times its other jobs' 3m 0s.
+  note        a workflow had too few runs
 
 gone
-  error      could not read it
+  error       could not read it
 "
         );
     }
 
     #[test]
     fn a_tended_repository_says_so_and_the_legend_appears_only_with_findings() {
-        let mut report = Report::new("o");
+        let mut report = Report::new(
+            "o",
+            Settings {
+                slow_roots: SlowRoots::default(),
+            },
+        );
         report.repos.push(RepoReport {
             name: "tidy".into(),
             findings: vec![],
             errors: vec![],
+            notes: vec![],
         });
         assert_eq!(
             render(&report, Colour::None),
             "Walked 1 repository owned by o: 0 findings, 0 errors.\n\ntidy\n  Nothing to tend.\n"
         );
+    }
+
+    #[test]
+    fn durations_read_as_hours_minutes_and_seconds() {
+        assert_eq!(duration(45), "45s");
+        assert_eq!(duration(120), "2m 0s");
+        assert_eq!(duration(3_725), "1h 2m 5s");
     }
 
     #[test]

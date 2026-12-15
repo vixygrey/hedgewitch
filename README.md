@@ -19,7 +19,7 @@ Every estate has a hedgewitch. She walks the grounds at dusk, notices what has g
 
 Hedgewitch does the same for a garden of repositories. It walks every repo you own, tells you what has withered — stale dependencies, leftovers from old experiments, descriptions that have drifted from the house style — and offers to cut it back. When a project's season is over, it **presses** it: a final release, a pinned version, an honest note about why it was kept, and an archive that reads as a choice, not an abandonment.
 
-> **Status: seedling.** `walk` works, with three of its five checks; `prune` and `press` are still the planting plan, and the issues are the beds.
+> **Status: seedling.** `walk` works, with four of its five checks; `prune` and `press` are still the planting plan, and the issues are the beds.
 > Nothing is released yet: build it from source with `cargo build --release`.
 
 ## The three rites
@@ -30,6 +30,7 @@ Walks every repository listed in your `grounds.kdl` and reports, without touchin
 
 - **Leavings**: files left over from past work on the default branch, matched by `.gitignore`-style patterns; built in are `.agent/`, `PLAN*.md`, `*.log`, and `scratch/`
 - **Drift**: a description that doesn't start with the repository's glyph, and a missing masthead
+- **Slow roots**: CI jobs whose median time over the last 10 successful runs of the default branch is at least 3 times their workflow's other jobs' and at least 2 minutes ([ADR-0010](docs/decisions/0010-slow-roots.md))
 - **Bare soil**: a missing licence, README, or security policy, or private vulnerability reporting turned off
 
 ```sh
@@ -88,12 +89,20 @@ drift {
     brand "vixygrey/vixygrey/.assets/BRAND.md"
     masthead ".assets/{repo}-masthead.png"
 }
+
+slow-roots {
+    runs 10
+    needed 5
+    ratio 3
+    floor-seconds 120
+}
 ```
 
 `leavings` patterns add to the built-in ones; `leavings replace=#true { … }` replaces them.
 A repository's description is checked for its `glyph` only where one is given.
 `masthead` is where each repository's masthead should be, with `{repo}` standing for its name; this is the default.
 `brand` is read but not yet used: checking the art against it comes later.
+`slow-roots` sets how many successful runs of each workflow are read, how many it needs to be judged, and how many times slower than its workflow's other jobs, and how many seconds at least, a job must be; these are the defaults.
 
 ## What it will and won't do
 
@@ -112,14 +121,13 @@ What each rite needs, on the repositories in your grounds file:
 
 | Rite | Fine-grained token permissions | Classic token scopes |
 | --- | --- | --- |
-| `walk` | Metadata: read; Contents: read; Administration: read (whether private vulnerability reporting is on) | `repo`, or `public_repo` if every repository is public |
+| `walk` | Metadata: read; Contents: read; Actions: read (CI timings); Administration: read (whether private vulnerability reporting is on) | `repo`, or `public_repo` if every repository is public |
 | `prune` | `walk`'s, plus Contents: write; Pull requests: write; Issues: write; Workflows: write (to remove dead CI jobs) | `repo` and `workflow` |
 | `press` | `prune`'s, plus Administration: write (to archive) | `repo` |
 
 The token `gh auth login` creates has the `repo` and `workflow` scopes, which covers all three.
 A missing token stops Hedgewitch with an error saying so.
 An under-scoped one is reported against each repository it can't read, with an error pointing here, and `walk` goes on with the rest.
-`walk` will need Actions: read too once it times CI jobs.
 
 ## Planting
 

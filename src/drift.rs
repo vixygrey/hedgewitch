@@ -4,7 +4,6 @@
 //!
 //! Reading `BRAND.md` and Gildframe's palette to judge the art itself comes later.
 
-use crate::gh::{self, Gh};
 use crate::grounds::{Drift, Repo};
 use crate::report::{DriftKind, Finding};
 
@@ -68,22 +67,6 @@ fn starts_with_glyph(description: &str, glyph: &str) -> bool {
     };
     let glyph = plain(glyph);
     !glyph.is_empty() && plain(description.trim_start()).starts_with(&glyph)
-}
-
-/// The GitHub description of `owner/repo`, read through `gh`, or `None` when it has none.
-pub fn description(gh: &Gh, owner: &str, repo: &str) -> Result<Option<String>, gh::Error> {
-    let endpoint = format!("repos/{owner}/{repo}");
-    let text = gh.api(&[&endpoint])?;
-    #[derive(serde::Deserialize)]
-    struct Repository {
-        description: Option<String>,
-    }
-    serde_json::from_str::<Repository>(&text)
-        .map(|r| r.description.filter(|d| !d.trim().is_empty()))
-        .map_err(|error| gh::Error::Failed {
-            request: format!("gh api {endpoint}"),
-            detail: format!("GitHub's answer wasn't the expected shape: {error}"),
-        })
 }
 
 #[cfg(test)]
@@ -217,34 +200,5 @@ mod tests {
             masthead_path(&Drift::default(), "wychhollow"),
             ".assets/wychhollow-masthead.png"
         );
-    }
-
-    #[test]
-    fn descriptions_are_read_through_gh() {
-        use crate::gh::tests::{fake_gh, temp_dir};
-        let dir = temp_dir("drift-description");
-        let gh = |stdout: &str, stderr: &str, status: i32| {
-            Gh::new(fake_gh(&dir, stdout, stderr, status).to_string_lossy())
-        };
-        assert_eq!(
-            description(&gh(r#"{"description":"🔮 Wards"}"#, "", 0), "o", "r").unwrap(),
-            Some("🔮 Wards".into())
-        );
-        assert_eq!(
-            description(&gh(r#"{"description":null}"#, "", 0), "o", "r").unwrap(),
-            None
-        );
-        assert_eq!(
-            description(&gh(r#"{"description":"  "}"#, "", 0), "o", "r").unwrap(),
-            None
-        );
-        assert!(matches!(
-            description(&gh("", "gh: Not Found (HTTP 404)", 1), "o", "r"),
-            Err(gh::Error::NotFound { .. })
-        ));
-        assert!(matches!(
-            description(&gh("[]", "", 0), "o", "r"),
-            Err(gh::Error::Failed { .. })
-        ));
     }
 }
