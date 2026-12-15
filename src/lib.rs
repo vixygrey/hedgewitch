@@ -2,6 +2,7 @@
 
 pub mod bare_soil;
 pub mod cache;
+pub mod drift;
 pub mod gh;
 pub mod grounds;
 pub mod leavings;

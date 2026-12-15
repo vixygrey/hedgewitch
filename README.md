@@ -79,7 +79,7 @@ leavings {
 
 drift {
     brand "vixygrey/vixygrey/.assets/BRAND.md"
-    masthead ".assets/masthead.svg"
+    masthead ".assets/{repo}-masthead.png"
 }
 ```
 

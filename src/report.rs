@@ -50,6 +50,16 @@ pub enum Finding {
         /// The last commit on the default branch that touched the path.
         last_commit: Commit,
     },
+    /// Something has wandered from the house style the grounds file sets (#6).
+    Drift {
+        drift: DriftKind,
+        /// What the grounds file asks for: the glyph, or the masthead's path.
+        expected: String,
+        /// What the repository has instead: its description, or nothing.
+        found: Option<String>,
+        /// What to change, in plain words.
+        fix: String,
+    },
 }
 
 /// A commit, as findings cite them.
@@ -60,6 +70,16 @@ pub struct Commit {
     pub date: String,
     /// The first line of the message.
     pub subject: String,
+}
+
+/// What has drifted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DriftKind {
+    /// The description doesn't start with the repository's glyph.
+    Glyph,
+    /// There's no masthead where the grounds file says mastheads go.
+    Masthead,
 }
 
 /// What bare soil lacks.
@@ -126,6 +146,20 @@ pub(crate) mod tests {
                     subject: "chore: scaffold".into(),
                 },
             }])
+            .chain([
+                Finding::Drift {
+                    drift: DriftKind::Glyph,
+                    expected: "🌿".into(),
+                    found: Some("A walker of grounds".into()),
+                    fix: "start the description with it".into(),
+                },
+                Finding::Drift {
+                    drift: DriftKind::Masthead,
+                    expected: ".assets/hedgewitch-masthead.png".into(),
+                    found: None,
+                    fix: "add it".into(),
+                },
+            ])
             .collect(),
             errors: vec![],
         });

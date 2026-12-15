@@ -61,6 +61,9 @@
         },
         {
           "$ref": "#/$defs/leaving"
+        },
+        {
+          "$ref": "#/$defs/drift"
         }
       ]
     },
@@ -121,6 +124,45 @@
         },
         "last_commit": {
           "$ref": "#/$defs/commit"
+        }
+      }
+    },
+    "drift": {
+      "type": "object",
+      "description": "Something has wandered from the house style the grounds file sets (#6).",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "drift",
+        "expected",
+        "found",
+        "fix"
+      ],
+      "properties": {
+        "kind": {
+          "const": "drift"
+        },
+        "drift": {
+          "enum": [
+            "glyph",
+            "masthead"
+          ],
+          "description": "glyph: the description doesn't start with the repository's glyph. masthead: there's no masthead where the grounds file says mastheads go."
+        },
+        "expected": {
+          "type": "string",
+          "description": "What the grounds file asks for: the glyph, or the masthead's path."
+        },
+        "found": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "What the repository has instead: its description, or null when it has none."
+        },
+        "fix": {
+          "type": "string",
+          "description": "What to change, in plain words."
         }
       }
     },
