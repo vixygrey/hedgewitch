@@ -125,19 +125,7 @@ impl Cache {
     /// Makes sure `owner/repo` is cloned and up to date, and returns where.
     pub fn clone_or_fetch(&self, owner: &str, repo: &str) -> Result<PathBuf, Error> {
         let path = self.path(owner, repo)?;
-        if path.join("HEAD").is_file() {
-            self.git(
-                Some(&path),
-                &[
-                    "fetch",
-                    "--prune",
-                    "--filter=blob:none",
-                    "origin",
-                    "+refs/heads/*:refs/heads/*",
-                    "+refs/tags/*:refs/tags/*",
-                ],
-            )?;
-        } else {
+        if !path.join("HEAD").is_file() {
             let parent = path.parent().unwrap_or(&self.root);
             std::fs::create_dir_all(parent).map_err(|error| Error::Git {
                 command: format!("create {}", parent.display()),
@@ -157,7 +145,39 @@ impl Cache {
                 ],
             )?;
         }
+        // Branches are kept twice: as local branches, which `HEAD` and the checks read,
+        // and as `origin/*`, which tell jj and the push scan what GitHub already has
+        // (ADR-0012).
+        self.git(
+            Some(&path),
+            &[
+                "fetch",
+                "--quiet",
+                "--prune",
+                "--filter=blob:none",
+                "origin",
+                "+refs/heads/*:refs/heads/*",
+                "+refs/heads/*:refs/remotes/origin/*",
+                "+refs/tags/*:refs/tags/*",
+            ],
+        )?;
         Ok(path)
+    }
+
+    /// Environment variables that make git, and jj through git, authenticate with `gh`, as
+    /// the cache's own commands do, without writing it to any configuration (ADR-0008).
+    pub fn git_env(&self) -> Vec<(String, String)> {
+        vec![
+            ("GIT_CONFIG_COUNT".into(), "2".into()),
+            ("GIT_CONFIG_KEY_0".into(), "credential.helper".into()),
+            ("GIT_CONFIG_VALUE_0".into(), String::new()),
+            ("GIT_CONFIG_KEY_1".into(), "credential.helper".into()),
+            (
+                "GIT_CONFIG_VALUE_1".into(),
+                format!("!{} auth git-credential", self.gh.program()),
+            ),
+            ("GIT_LFS_SKIP_SMUDGE".into(), "1".into()),
+        ]
     }
 
     /// The cache's directory: a working directory no repository controls, for tools such as
@@ -177,8 +197,11 @@ impl Cache {
         let name = clone
             .file_name()
             .map_or_else(|| "repo".into(), |n| n.to_string_lossy().into_owned());
+        // Unique within this process too, so checkouts made at once don't collide.
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let checkout =
-            std::env::temp_dir().join(format!("hedgewitch-{}-{name}", std::process::id()));
+            std::env::temp_dir().join(format!("hedgewitch-{}-{n}-{name}", std::process::id()));
         if checkout.exists() {
             std::fs::remove_dir_all(&checkout).map_err(|error| Error::Git {
                 command: format!("remove the stale checkout {}", checkout.display()),
@@ -381,6 +404,17 @@ mod tests {
             .output()
             .unwrap();
         assert_eq!(String::from_utf8_lossy(&log.stdout), "second\nfirst\n");
+        let tracking = Command::new("git")
+            .arg("-C")
+            .arg(&path)
+            .args(["log", "--format=%s", "origin/main"])
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&tracking.stdout),
+            "second\nfirst\n",
+            "origin/* follows GitHub too, for jj and the push scan"
+        );
         assert_eq!(
             files(&path).unwrap(),
             Vec::<String>::new(),

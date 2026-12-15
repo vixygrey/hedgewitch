@@ -1,8 +1,13 @@
 #!/bin/sh
-# A stand-in for the GitHub CLI in tests. Tests link to this script rather than writing an
-# executable, which Linux can refuse to run while another thread is forking (#31). It
-# prints the files beside the link it was run through, then exits with the status there.
+# A fake gh for tests. Each call's arguments are added to `calls`. It prints the files
+# `stdout.<first>-<second>` and `stderr.<first>-<second>` and exits with `status.<first>-<second>`
+# for its first two arguments, such as `stdout.issue-list`, where those exist, and otherwise
+# `stdout`, `stderr`, and `status`.
 dir=$(dirname "$0")
-cat "$dir/stdout"
-cat "$dir/stderr" >&2
-exit "$(cat "$dir/status")"
+printf '%s\n' "$*" >> "$dir/calls"
+answer() {
+  if [ -f "$dir/$1.$2-$3" ]; then echo "$dir/$1.$2-$3"; else echo "$dir/$1"; fi
+}
+cat "$(answer stdout "$1" "$2")"
+cat "$(answer stderr "$1" "$2")" >&2
+exit "$(cat "$(answer status "$1" "$2")")"
