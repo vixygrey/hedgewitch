@@ -7,7 +7,7 @@
 
 use serde::Serialize;
 
-use crate::grounds::SlowRoots;
+use crate::grounds::{Overgrowth, SlowRoots};
 
 /// The version of the JSON report's shape (ADR-0006).
 pub const SCHEMA_VERSION: u32 = 1;
@@ -28,6 +28,7 @@ pub struct Report {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Settings {
     pub slow_roots: SlowRoots,
+    pub overgrowth: Overgrowth,
 }
 
 /// What a walk found in one repository.
@@ -99,6 +100,22 @@ pub enum Finding {
         /// The newest release, when `cargo update` can't reach it without a change to
         /// Cargo.toml.
         newest: Option<String>,
+    },
+    /// A flake input whose locked revision is older than the grounds file allows (#36,
+    /// ADR-0014).
+    StaleInput {
+        /// The flake's directory, from the repository's root: `.` for the root.
+        project: String,
+        /// The input's name in the flake.
+        input: String,
+        /// Where it is locked to, such as `github:NixOS/nixpkgs`.
+        source: String,
+        /// The locked revision, when the source has one.
+        revision: Option<String>,
+        /// The locked revision's date, as `YYYY-MM-DD`.
+        date: String,
+        /// How many days before the walk that was.
+        age_days: u64,
     },
     /// A direct dependency no Rust file in its package names (#5, ADR-0011).
     PossiblyUnused {
@@ -201,6 +218,7 @@ pub(crate) mod tests {
             "vixygrey",
             Settings {
                 slow_roots: SlowRoots::default(),
+                overgrowth: Overgrowth::default(),
             },
         );
         report.repos.push(RepoReport {
@@ -259,6 +277,14 @@ pub(crate) mod tests {
                     current: "0.10.9".into(),
                     update: None,
                     newest: Some("0.11.3".into()),
+                },
+                Finding::StaleInput {
+                    project: ".".into(),
+                    input: "nixpkgs".into(),
+                    source: "github:NixOS/nixpkgs".into(),
+                    revision: Some("ff8c1669a92f".into()),
+                    date: "2026-08-01".into(),
+                    age_days: 136,
                 },
                 Finding::PossiblyUnused {
                     project: ".".into(),

@@ -6,7 +6,9 @@ use std::fmt;
 
 use crate::bare_soil;
 use crate::cache::{self, Cache};
+use crate::dates;
 use crate::drift;
+use crate::flake_inputs;
 use crate::gh::{self, Gh};
 use crate::github;
 use crate::grounds::{Grounds, Repo};
@@ -47,6 +49,7 @@ pub fn walk(grounds: &Grounds, gh: &Gh, cache: &Cache) -> Result<Report, Error> 
     leavings::matcher(&leavings::patterns(&grounds.leavings)).map_err(Error::Leavings)?;
     let settings = Settings {
         slow_roots: grounds.slow_roots,
+        overgrowth: grounds.overgrowth,
     };
     let mut report = Report::new(&grounds.owner, settings);
     for repo in &grounds.repos {
@@ -90,6 +93,13 @@ fn walk_repo(grounds: &Grounds, repo: &Repo, gh: &Gh, cache: &Cache) -> Result<R
             report.notes.extend(notes);
         }
         Err(error) => report.errors.push(error.to_string()),
+    }
+    match flake_inputs::check(cache, &clone, &files, &grounds.overgrowth, dates::now()) {
+        Ok((findings, notes)) => {
+            report.findings.extend(findings);
+            report.notes.extend(notes);
+        }
+        Err(error) => report.errors.push(stop_on_cache(error)?),
     }
     match leavings::check(&clone, &files, &grounds.leavings) {
         Ok(found) => report.findings.extend(found),
@@ -153,7 +163,7 @@ fn stop_on_cache(error: cache::Error) -> Result<String, Error> {
 mod tests {
     use super::*;
     use crate::gh::tests::{fake_gh, temp_dir};
-    use crate::grounds::{Drift, Leavings, SlowRoots};
+    use crate::grounds::{Drift, Leavings, Overgrowth, SlowRoots};
     use crate::report::{DriftKind, Finding, Missing};
     use std::path::Path;
     use std::process::Command;
@@ -206,6 +216,7 @@ mod tests {
             leavings: Leavings::default(),
             drift: Drift::default(),
             slow_roots: SlowRoots::default(),
+            overgrowth: Overgrowth::default(),
         }
     }
 
@@ -243,6 +254,7 @@ mod tests {
                 Finding::SlowRoot { job, .. } => format!("slow root {job}"),
                 Finding::Outdated { dependency, .. } => format!("outdated {dependency}"),
                 Finding::PossiblyUnused { dependency, .. } => format!("unused {dependency}"),
+                Finding::StaleInput { input, .. } => format!("stale {input}"),
             })
             .collect();
         assert_eq!(

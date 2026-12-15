@@ -33,6 +33,8 @@ pub struct Grounds {
     pub drift: Drift,
     /// How slow roots are judged (#22).
     pub slow_roots: SlowRoots,
+    /// How overgrowth is judged (#5, #36).
+    pub overgrowth: Overgrowth,
 }
 
 /// One repository on the grounds.
@@ -81,6 +83,21 @@ impl Default for SlowRoots {
             needed: 5,
             ratio: 3.0,
             floor_seconds: 120,
+        }
+    }
+}
+
+/// How overgrowth is judged (ADR-0014).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Overgrowth {
+    /// How many days old a flake input's locked revision may be before it is stale.
+    pub stale_input_days: u32,
+}
+
+impl Default for Overgrowth {
+    fn default() -> Self {
+        Self {
+            stale_input_days: 90,
         }
     }
 }
@@ -236,6 +253,7 @@ impl Reader<'_> {
         let mut leavings: Option<Leavings> = None;
         let mut drift: Option<Drift> = None;
         let mut slow_roots: Option<SlowRoots> = None;
+        let mut overgrowth: Option<Overgrowth> = None;
         for node in document.nodes() {
             match node.name().value() {
                 "grounds" => {
@@ -262,11 +280,17 @@ impl Reader<'_> {
                     }
                     slow_roots = Some(self.slow_roots(node)?);
                 }
+                "overgrowth" => {
+                    if overgrowth.is_some() {
+                        return Err(self.at(node, "`overgrowth` appears twice".into(), None));
+                    }
+                    overgrowth = Some(self.overgrowth(node)?);
+                }
                 other => {
                     return Err(self.unknown(
                         node,
                         other,
-                        &["grounds", "leavings", "drift", "slow-roots"],
+                        &["grounds", "leavings", "drift", "slow-roots", "overgrowth"],
                     ));
                 }
             }
@@ -281,6 +305,7 @@ impl Reader<'_> {
         grounds.leavings = leavings.unwrap_or_default();
         grounds.drift = drift.unwrap_or_default();
         grounds.slow_roots = slow_roots.unwrap_or_default();
+        grounds.overgrowth = overgrowth.unwrap_or_default();
         Ok(grounds)
     }
 
@@ -334,6 +359,7 @@ impl Reader<'_> {
             leavings: Leavings::default(),
             drift: Drift::default(),
             slow_roots: SlowRoots::default(),
+            overgrowth: Overgrowth::default(),
         })
     }
 
@@ -475,6 +501,33 @@ impl Reader<'_> {
                 ),
                 Some("`needed` must be at most `runs`".into()),
             ));
+        }
+        Ok(settings)
+    }
+
+    fn overgrowth(&self, node: &KdlNode) -> Result<Overgrowth, Error> {
+        self.no_arguments(node)?;
+        self.no_properties(node)?;
+        let mut settings = Overgrowth::default();
+        let mut seen = false;
+        for child in self.children(node) {
+            match child.name().value() {
+                "stale-input-days" => {
+                    if seen {
+                        return Err(self.at(
+                            child,
+                            "`stale-input-days` appears twice in `overgrowth`".into(),
+                            None,
+                        ));
+                    }
+                    seen = true;
+                    self.no_children(child)?;
+                    self.no_properties(child)?;
+                    let value = self.one_value(child)?;
+                    settings.stale_input_days = self.whole(child, value, 1, 3_650)?;
+                }
+                other => return Err(self.unknown(child, other, &["stale-input-days"])),
+            }
         }
         Ok(settings)
     }
@@ -655,6 +708,22 @@ mod tests {
         assert_eq!(grounds.leavings, Leavings::default());
         assert_eq!(grounds.drift, Drift::default());
         assert_eq!(grounds.slow_roots, SlowRoots::default());
+        assert_eq!(grounds.overgrowth, Overgrowth::default());
+    }
+
+    #[test]
+    fn overgrowth_settings_are_read_and_checked() {
+        let grounds = parse_text(&format!(
+            "{REPO}overgrowth {{\n    stale-input-days 30\n}}\n"
+        ))
+        .unwrap();
+        assert_eq!(grounds.overgrowth.stale_input_days, 30);
+        let problem = |body: &str| invalid(&format!("{REPO}overgrowth {{\n    {body}\n}}\n")).0;
+        assert_eq!(
+            problem("stale-input-days 0"),
+            "`stale-input-days` must be from 1 to 3650, not 0"
+        );
+        assert_eq!(problem("age 5"), "unknown node `age`");
     }
 
     const REPO: &str = "grounds owner=\"o\" {\n    repo \"r\"\n}\n";
@@ -728,7 +797,7 @@ mod tests {
         assert_eq!(line, 4);
         assert_eq!(
             help.as_deref(),
-            Some("allowed here: `grounds`, `leavings`, `drift`, `slow-roots`")
+            Some("allowed here: `grounds`, `leavings`, `drift`, `slow-roots`, `overgrowth`")
         );
         let (problem, ..) = invalid("grounds owner=\"o\" {\n    repository \"r\"\n}\n");
         assert_eq!(problem, "unknown node `repository`");

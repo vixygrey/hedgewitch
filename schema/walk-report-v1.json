@@ -24,7 +24,8 @@
       "description": "The thresholds the walk judged by.",
       "additionalProperties": false,
       "required": [
-        "slow_roots"
+        "slow_roots",
+        "overgrowth"
       ],
       "properties": {
         "slow_roots": {
@@ -58,6 +59,21 @@
               "type": "integer",
               "minimum": 0,
               "description": "The shortest median, in seconds, that could be slow."
+            }
+          }
+        },
+        "overgrowth": {
+          "type": "object",
+          "description": "How overgrowth was judged (ADR-0014).",
+          "additionalProperties": false,
+          "required": [
+            "stale_input_days"
+          ],
+          "properties": {
+            "stale_input_days": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "How many days old a flake input's locked revision could be before it was stale."
             }
           }
         }
@@ -126,6 +142,9 @@
         },
         {
           "$ref": "#/$defs/possibly_unused"
+        },
+        {
+          "$ref": "#/$defs/stale_input"
         }
       ]
     },
@@ -354,6 +373,53 @@
             "static_scan"
           ],
           "description": "How it was found. static_scan: its name appears as a whole word in none of the package's .rs files, so a crate used under another library name, or only through a re-export, is flagged although it is used."
+        }
+      }
+    },
+    "stale_input": {
+      "type": "object",
+      "description": "A flake input whose locked revision is older than the grounds file allows (#36, ADR-0014).",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "project",
+        "input",
+        "source",
+        "revision",
+        "date",
+        "age_days"
+      ],
+      "properties": {
+        "kind": {
+          "const": "stale_input"
+        },
+        "project": {
+          "type": "string",
+          "description": "The flake's directory, from the repository's root: . for the root."
+        },
+        "input": {
+          "type": "string",
+          "description": "The input's name in the flake."
+        },
+        "source": {
+          "type": "string",
+          "description": "Where it is locked to, such as github:NixOS/nixpkgs."
+        },
+        "revision": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The locked revision, when the source has one."
+        },
+        "date": {
+          "type": "string",
+          "description": "The locked revision's date, as YYYY-MM-DD."
+        },
+        "age_days": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many days before the walk that was."
         }
       }
     },

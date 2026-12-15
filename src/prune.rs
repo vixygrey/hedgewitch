@@ -289,7 +289,7 @@ pub fn cut(
 mod tests {
     use super::*;
     use crate::gh::tests::fake_gh;
-    use crate::grounds::{Drift, Leavings, Repo, SlowRoots};
+    use crate::grounds::{Drift, Leavings, Overgrowth, Repo, SlowRoots};
     use crate::vcs::tests::Setup;
 
     fn grounds() -> Grounds {
@@ -302,6 +302,7 @@ mod tests {
             leavings: Leavings::default(),
             drift: Drift::default(),
             slow_roots: SlowRoots::default(),
+            overgrowth: Overgrowth::default(),
         }
     }
 

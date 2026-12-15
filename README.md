@@ -19,7 +19,7 @@ Every estate has a hedgewitch. She walks the grounds at dusk, notices what has g
 
 Hedgewitch does the same for a garden of repositories. It walks every repo you own, tells you what has withered — stale dependencies, leftovers from old experiments, descriptions that have drifted from the house style — and offers to cut it back. When a project's season is over, it **presses** it: a final release, a pinned version, an honest note about why it was kept, and an archive that reads as a choice, not an abandonment.
 
-> **Status: seedling.** `walk` works, with all five of its checks (overgrowth only for Cargo dependencies, so far); `prune` cuts leavings; and `press` retires a repository. The issues are the beds.
+> **Status: seedling.** `walk` works, with all five of its checks (overgrowth for Cargo dependencies and flake inputs, so far); `prune` cuts leavings; and `press` retires a repository. The issues are the beds.
 > Nothing is released yet: build it from source with `cargo build --release`.
 
 ## The three rites
@@ -28,7 +28,7 @@ Hedgewitch does the same for a garden of repositories. It walks every repo you o
 
 Walks every repository listed in your `grounds.kdl` and reports, without touching anything:
 
-- **Overgrowth**: direct Cargo dependencies behind their newest release, and ones no Rust file in their package names, reported as possibly unused ([ADR-0011](docs/decisions/0011-overgrowth-scope.md)); npm and Nix flake dependencies are noted as not checked yet
+- **Overgrowth**: direct Cargo dependencies behind their newest release, and ones no Rust file in their package names, reported as possibly unused ([ADR-0011](docs/decisions/0011-overgrowth-scope.md)); and flake inputs whose `flake.lock` pins a revision more than 90 days old ([ADR-0014](docs/decisions/0014-stale-flake-inputs.md)); npm dependencies are noted as not checked yet
 - **Leavings**: files left over from past work on the default branch, matched by `.gitignore`-style patterns; built in are `.agent/`, `PLAN*.md`, `*.log`, and `scratch/`
 - **Drift**: a description that doesn't start with the repository's glyph, and a missing masthead
 - **Slow roots**: CI jobs whose median time over the last 10 successful runs of the default branch is at least 3 times their workflow's other jobs' and at least 2 minutes ([ADR-0010](docs/decisions/0010-slow-roots.md))
@@ -117,6 +117,10 @@ slow-roots {
     ratio 3
     floor-seconds 120
 }
+
+overgrowth {
+    stale-input-days 90
+}
 ```
 
 `leavings` patterns add to the built-in ones; `leavings replace=#true { … }` replaces them.
@@ -124,6 +128,7 @@ A repository's description is checked for its `glyph` only where one is given.
 `masthead` is where each repository's masthead should be, with `{repo}` standing for its name; this is the default.
 `brand` is read but not yet used: checking the art against it comes later.
 `slow-roots` sets how many successful runs of each workflow are read, how many it needs to be judged, and how many times slower than its workflow's other jobs, and how many seconds at least, a job must be; these are the defaults.
+`overgrowth` sets how many days old a flake input's locked revision may be; this is the default.
 
 ## What it will and won't do
 

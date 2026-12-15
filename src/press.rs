@@ -636,34 +636,11 @@ fn commit_message(plan: &Plan, writ: u64) -> String {
     format!("{TITLE}\n\n{body}\n\nRefs: #{writ}\n")
 }
 
-/// Today's date in UTC, as `YYYY-MM-DD`.
-pub fn today() -> String {
-    let seconds = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
-    civil(seconds / 86_400)
-}
-
-/// The date `days` days after 1970-01-01, by Howard Hinnant's civil_from_days.
-fn civil(days: u64) -> String {
-    let z = days as i64 + 719_468;
-    let era = z.div_euclid(146_097);
-    let day_of_era = z - era * 146_097;
-    let year_of_era =
-        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let mp = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = year_of_era + era * 400 + i64::from(month <= 2);
-    format!("{year:04}-{month:02}-{day:02}")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::gh::tests::fake_gh;
-    use crate::grounds::{Drift, Leavings, Repo, SlowRoots};
+    use crate::grounds::{Drift, Leavings, Overgrowth, Repo, SlowRoots};
     use crate::vcs::tests::Setup;
 
     const README: &str = "<!-- markdownlint-disable MD041 -->\n<div>\n\n# Garden\n\nIt grows.\n";
@@ -761,13 +738,6 @@ mod tests {
         assert!(message.ends_with("\n\nRefs: #1\n"), "{message}");
     }
 
-    #[test]
-    fn dates_are_utc_days() {
-        assert_eq!(civil(0), "1970-01-01");
-        assert_eq!(civil(11_016), "2000-02-29");
-        assert_eq!(civil(20_802), "2026-12-15");
-    }
-
     fn grounds() -> Grounds {
         Grounds {
             owner: "o".into(),
@@ -778,6 +748,7 @@ mod tests {
             leavings: Leavings::default(),
             drift: Drift::default(),
             slow_roots: SlowRoots::default(),
+            overgrowth: Overgrowth::default(),
         }
     }
 

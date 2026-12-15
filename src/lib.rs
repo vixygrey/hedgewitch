@@ -3,7 +3,9 @@
 pub mod bare_soil;
 pub mod cache;
 pub mod change;
+pub mod dates;
 pub mod drift;
+pub mod flake_inputs;
 pub mod gh;
 pub mod github;
 pub mod grounds;

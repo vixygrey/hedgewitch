@@ -119,14 +119,11 @@ fn unchecked(files: &[String]) -> Vec<String> {
             .iter()
             .any(|path| file_name(path) == name && !path.split('/').any(|p| p == "node_modules"))
     };
-    let others: Vec<&str> = [
-        ("package.json", "npm dependencies (package.json)"),
-        ("flake.lock", "Nix flake inputs (flake.lock)"),
-    ]
-    .into_iter()
-    .filter(|(file, _)| has(file))
-    .map(|(_, what)| what)
-    .collect();
+    let others: Vec<&str> = [("package.json", "npm dependencies (package.json)")]
+        .into_iter()
+        .filter(|(file, _)| has(file))
+        .map(|(_, what)| what)
+        .collect();
     if !others.is_empty() {
         notes.push(format!(
             "Overgrowth: {} aren't checked yet; only Cargo's are.",
@@ -449,10 +446,8 @@ mod tests {
         );
         assert_eq!(
             unchecked(&strings(&["flake.lock", "package.json"])),
-            [
-                "Overgrowth: npm dependencies (package.json) and Nix flake inputs (flake.lock) \
-              aren't checked yet; only Cargo's are."
-            ]
+            ["Overgrowth: npm dependencies (package.json) aren't checked yet; only Cargo's are."],
+            "flake inputs are checked on their own (ADR-0014)"
         );
         assert_eq!(
             unchecked(&strings(&["node_modules/a/package.json"])),

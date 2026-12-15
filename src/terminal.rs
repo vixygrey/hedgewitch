@@ -211,6 +211,29 @@ fn describe(finding: &Finding) -> (&'static str, Vec<String>) {
             };
             ("overgrowth", vec![line])
         }
+        Finding::StaleInput {
+            project,
+            input,
+            source,
+            revision,
+            date,
+            age_days,
+        } => {
+            let at = revision
+                .as_deref()
+                .map_or_else(String::new, |r| format!(" at {r}"));
+            (
+                "overgrowth",
+                vec![
+                    format!(
+                        "{}flake input `{input}` is locked to {source}{at} from {date}, \
+                         {age_days} days ago.",
+                        in_project(project)
+                    ),
+                    format!("Update it with `nix flake update {input}`."),
+                ],
+            )
+        }
         Finding::PossiblyUnused {
             project,
             package,
@@ -289,7 +312,7 @@ impl Style {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::grounds::SlowRoots;
+    use crate::grounds::{Overgrowth, SlowRoots};
     use crate::report::tests::every_kind;
     use crate::report::{RepoReport, Settings};
 
@@ -327,7 +350,7 @@ mod tests {
         assert_eq!(
             text,
             "\
-Walked 2 repositories owned by vixygrey: 11 findings, 1 error.
+Walked 2 repositories owned by vixygrey: 12 findings, 1 error.
 Leavings are files left over from past work, drift is a departure from the house style, overgrowth is dependencies that are behind or possibly unused, slow roots are CI jobs whose median time over the last 10 successful runs is at least 3 times their workflow's other jobs' and at least 2m 0s, and bare soil is something every repository should have that's missing.
 
 hedgewitch
@@ -347,6 +370,8 @@ hedgewitch
   slow roots  .github/workflows/ci.yml: `test (ubuntu-latest)` takes 12m 30s (median of 10 runs), 4.2 times its other jobs' 3m 0s.
   overgrowth  clap 4.5.0 can be updated to 4.5.20 with `cargo update`.
   overgrowth  In runtime: sha2 0.10.9 is behind 0.11.3, which needs a change to Cargo.toml.
+  overgrowth  flake input `nixpkgs` is locked to github:NixOS/nixpkgs at ff8c1669a92f from 2026-08-01, 136 days ago.
+              Update it with `nix flake update nixpkgs`.
   overgrowth  hedgewitch's dev-dependency tempfile is possibly unused: no Rust file in the package names `tempfile`.
   note        a workflow had too few runs
 
@@ -362,6 +387,7 @@ gone
             "o",
             Settings {
                 slow_roots: SlowRoots::default(),
+                overgrowth: Overgrowth::default(),
             },
         );
         report.repos.push(RepoReport {

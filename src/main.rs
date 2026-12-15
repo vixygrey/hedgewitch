@@ -124,8 +124,9 @@ fn run_press(request: press::Request, dry_run: bool, grounds: Option<PathBuf>) -
         let gh = Gh::default();
         let root = cache::locate(env).map_err(|e| e.to_string())?;
         let cache = Cache::new(root, gh.clone());
-        let (plan, clone) = press::plan(&grounds, &request, &press::today(), &gh, &cache)
-            .map_err(|e| e.to_string())?;
+        let (plan, clone) =
+            press::plan(&grounds, &request, &hedgewitch::dates::today(), &gh, &cache)
+                .map_err(|e| e.to_string())?;
         print!("{}", press::describe(&plan));
         match plan.next() {
             press::Next::Blocked(_) => return Err("press can't go on; see above.".into()),
