@@ -220,7 +220,7 @@ mod tests {
         );
         // The fake answers every request alike: the description, then reporting.
         let gh = Gh::new(
-            fake_gh(&dir, r#"{"description":"A garden","default_branch":"main","enabled":false,"workflows":[]}"#, "", 0).to_string_lossy(),
+            fake_gh(&dir, r#"{"description":"A garden","default_branch":"main","archived":false,"enabled":false,"workflows":[]}"#, "", 0).to_string_lossy(),
         );
         let cache = Cache::with_remote(
             dir.join("cache"),

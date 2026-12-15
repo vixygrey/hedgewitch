@@ -323,7 +323,7 @@ mod tests {
         let gh = Gh::new(
             fake_gh(
                 &fake,
-                r#"{"description":null,"default_branch":"main"}"#,
+                r#"{"description":null,"default_branch":"main","archived":false}"#,
                 "",
                 0,
             )

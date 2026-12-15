@@ -316,6 +316,43 @@ pub fn push(
     Ok(())
 }
 
+/// Makes the annotated tag `tag` on `commit` in the repository at `repo`, signed with the
+/// signing setup of the person running Hedgewitch, checks that it carries a signature, and
+/// pushes only the tag to `origin`. jj doesn't make tags, so this is git's, either way.
+pub fn sign_and_push_tag(
+    repo: &Path,
+    env: &[(String, String)],
+    tag: &str,
+    commit: &str,
+    message: &str,
+) -> Result<(), Error> {
+    let git = |args: &[&str]| run(repo, env, "git", args);
+    git(&[
+        "tag",
+        "--sign",
+        "--message",
+        message,
+        "--end-of-options",
+        tag,
+        commit,
+    ])?;
+    let object = git(&["cat-file", "tag", tag])?;
+    let signed = object.lines().any(|line| {
+        line == "-----BEGIN SSH SIGNATURE-----" || line == "-----BEGIN PGP SIGNATURE-----"
+    });
+    if !signed {
+        git(&["tag", "--delete", tag])?;
+        return Err(Error::Unsigned {
+            commit: format!("tag {tag}"),
+            tool: Tool::Git,
+        });
+    }
+    // A tag adds no commits, so there's nothing new for the secret scan to read
+    // (ADR-0013).
+    git(&["push", "--quiet", "origin", &format!("refs/tags/{tag}")])?;
+    Ok(())
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -714,6 +751,58 @@ pub(crate) mod tests {
             );
             assert!(!files_on(&origin, &setup, "chore/7-prune-leavings").contains(".agent"));
         }
+    }
+
+    #[test]
+    fn tags_are_signed_checked_and_pushed_alone() {
+        let setup = Setup::new("vcs-tag", true, false);
+        let (origin, _) = setup.origin_and_checkout(PLANTED);
+        let clone = setup.dir.join("clone.git");
+        let head = setup.run(&clone, "git", &["rev-parse", "main"]);
+        sign_and_push_tag(
+            &clone,
+            &setup.env,
+            "v1.0.0",
+            head.trim(),
+            "Pressed at v1.0.0",
+        )
+        .unwrap();
+        let mut env = setup.env.clone();
+        let signers = setup.dir.join("allowed_signers");
+        let key = std::fs::read_to_string(setup.dir.join("key.pub")).unwrap();
+        std::fs::write(&signers, format!("t@example.com {key}")).unwrap();
+        env.push(("GIT_CONFIG_COUNT".into(), "1".into()));
+        env.push((
+            "GIT_CONFIG_KEY_0".into(),
+            "gpg.ssh.allowedSignersFile".into(),
+        ));
+        env.push(("GIT_CONFIG_VALUE_0".into(), signers.display().to_string()));
+        run(&origin, &env, "git", &["tag", "--verify", "v1.0.0"]).unwrap();
+        assert_eq!(
+            setup.run(
+                &origin,
+                "git",
+                &["for-each-ref", "--format=%(refname)", "refs/heads"]
+            ),
+            "refs/heads/main\n",
+            "only the tag was pushed"
+        );
+
+        let unsigned = Setup::new("vcs-tag-unsigned", false, false);
+        let (origin, _) = unsigned.origin_and_checkout(PLANTED);
+        let clone = unsigned.dir.join("clone.git");
+        let head = unsigned.run(&clone, "git", &["rev-parse", "main"]);
+        assert!(sign_and_push_tag(&clone, &unsigned.env, "v1.0.0", head.trim(), "m").is_err());
+        assert!(
+            run(
+                &origin,
+                &unsigned.env,
+                "git",
+                &["rev-parse", "--verify", "--quiet", "refs/tags/v1.0.0"]
+            )
+            .is_err(),
+            "no tag was pushed"
+        );
     }
 
     #[test]

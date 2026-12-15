@@ -10,6 +10,8 @@ pub struct Repository {
     pub description: Option<String>,
     /// The branch the checks judge.
     pub default_branch: String,
+    /// Whether it is archived, and so read-only.
+    pub archived: bool,
 }
 
 /// Reads `owner/repo` through `gh`.
@@ -20,11 +22,13 @@ pub fn repository(gh: &Gh, owner: &str, repo: &str) -> Result<Repository, gh::Er
     struct Answer {
         description: Option<String>,
         default_branch: String,
+        archived: bool,
     }
     serde_json::from_str::<Answer>(&text)
         .map(|answer| Repository {
             description: answer.description.filter(|d| !d.trim().is_empty()),
             default_branch: answer.default_branch,
+            archived: answer.archived,
         })
         .map_err(|error| gh::Error::Failed {
             request: format!("gh api {endpoint}"),
@@ -46,7 +50,7 @@ mod tests {
         assert_eq!(
             repository(
                 &gh(
-                    r#"{"description":"🔮 Wards","default_branch":"main"}"#,
+                    r#"{"description":"🔮 Wards","default_branch":"main","archived":false}"#,
                     "",
                     0
                 ),
@@ -56,11 +60,13 @@ mod tests {
             .unwrap(),
             Repository {
                 description: Some("🔮 Wards".into()),
-                default_branch: "main".into()
+                default_branch: "main".into(),
+                archived: false,
             }
         );
         for empty in ["null", r#""  ""#] {
-            let answer = format!(r#"{{"description":{empty},"default_branch":"trunk"}}"#);
+            let answer =
+                format!(r#"{{"description":{empty},"default_branch":"trunk","archived":false}}"#);
             assert_eq!(
                 repository(&gh(&answer, "", 0), "o", "r")
                     .unwrap()

@@ -223,6 +223,11 @@ impl Cache {
     /// Runs `git` in `dir`, authenticating through `gh auth git-credential` so no token is
     /// stored in git's configuration (ADR-0008).
     fn git(&self, dir: Option<&Path>, args: &[&str]) -> Result<(), Error> {
+        self.git_output(dir, args).map(|_| ())
+    }
+
+    /// Runs `git` as [`Cache::git`] does, and returns what it printed.
+    fn git_output(&self, dir: Option<&Path>, args: &[&str]) -> Result<String, Error> {
         let helper = format!(
             "credential.helper=!{} auth git-credential",
             self.gh.program()
@@ -247,13 +252,70 @@ impl Cache {
             },
         })?;
         if output.status.success() {
-            Ok(())
+            Ok(String::from_utf8_lossy(&output.stdout).into_owned())
         } else {
             Err(Error::Git {
                 command: shown,
                 detail: String::from_utf8_lossy(&output.stderr).trim().to_string(),
             })
         }
+    }
+
+    /// The commit `name` (a branch, a tag, or `refs/...`) names in the clone at `clone`, or
+    /// `None` when it names nothing.
+    pub fn commit_of(&self, clone: &Path, name: &str) -> Result<Option<String>, Error> {
+        let listed = self.git_output(
+            Some(clone),
+            &[
+                "for-each-ref",
+                "--format=%(objectname)",
+                name,
+                &format!("refs/heads/{name}"),
+                &format!("refs/tags/{name}"),
+            ],
+        )?;
+        if listed.trim().is_empty() {
+            return Ok(None);
+        }
+        let commit = self.git_output(
+            Some(clone),
+            &[
+                "rev-parse",
+                "--verify",
+                "--end-of-options",
+                &format!("{}^{{commit}}", listed.lines().next().unwrap_or_default()),
+            ],
+        )?;
+        Ok(Some(commit.trim().to_string()))
+    }
+
+    /// The paths whose contents differ between the commits `a` and `b`, read from their
+    /// trees, so no file contents are fetched.
+    pub fn differing(&self, clone: &Path, a: &str, b: &str) -> Result<Vec<String>, Error> {
+        let listed = self.git_output(
+            Some(clone),
+            &["diff", "--no-renames", "--name-only", "-z", a, b, "--"],
+        )?;
+        Ok(listed
+            .split('\0')
+            .filter(|path| !path.is_empty())
+            .map(str::to_string)
+            .collect())
+    }
+
+    /// The contents of `path` in the commit `commit`, fetching them if the partial clone
+    /// lacks them, or `None` when the commit has no such file.
+    pub fn read(&self, clone: &Path, commit: &str, path: &str) -> Result<Option<String>, Error> {
+        let listed =
+            self.git_output(Some(clone), &["ls-tree", "--name-only", commit, "--", path])?;
+        if listed.trim().is_empty() {
+            return Ok(None);
+        }
+        self.git_output(
+            Some(clone),
+            &["cat-file", "blob", &format!("{commit}:{path}")],
+        )
+        .map(Some)
     }
 }
 
