@@ -38,12 +38,15 @@ Walks every repository listed in your `grounds.kdl` and reports, without touchin
 hedgewitch walk                       # read ~/.config/hedgewitch/grounds.kdl
 hedgewitch walk --grounds garden.kdl  # or another grounds file
 hedgewitch walk --json                # for agents and scripts
+hedgewitch walk --build               # also compile Rust projects to find unused crates
 ```
 
 The report is plain text in the terminal, coloured only when the output is a terminal and `NO_COLOR` isn't set, or JSON with `--json`, described by [`schema/walk-report-v1.json`](schema/walk-report-v1.json).
 `walk` exits with status 0 when it walked every repository, whatever it found, and 1 when it couldn't read a repository (the report says why) or couldn't start at all ([ADR-0009](docs/decisions/0009-what-walk-reports.md)).
 It reads each repository through a cached partial clone, which holds file names and history but no file contents, and never runs a repository's code.
 For a repository with a committed `Cargo.lock`, it checks the files out into a temporary directory and runs `cargo metadata` and `cargo update --dry-run` there, which read the crates.io index over the network; Cargo must be installed, and runs with your default toolchain and configuration, not the repository's.
+With `--build`, it also compiles each Rust project with `cargo check` to find unused crates by the compiler's own verdict rather than a scan ([ADR-0016](docs/decisions/0016-walk-build.md)).
+That runs each repository's build scripts and procedural macros on your machine, so use it only on repositories you trust; build output is kept in the cache, under `targets/`, and can take gigabytes.
 For a JavaScript project with a committed pnpm or npm lockfile, it reads the locked versions with pnpm or npm in the same kind of checkout, installing nothing and running no scripts, and asks the npm registry for each direct dependency's newest release; pnpm or npm must be installed.
 
 ### `hedgewitch prune` — cut it back

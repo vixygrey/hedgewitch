@@ -279,6 +279,28 @@ fn describe(finding: &Finding) -> (&'static str, Vec<String>) {
             package,
             dependency,
             dependency_kind,
+            method: UnusedMethod::Compiler,
+            ..
+        } => {
+            let table = match dependency_kind {
+                DependencyKind::Normal | DependencyKind::Optional => "dependency",
+                DependencyKind::Dev => "dev-dependency",
+                DependencyKind::Build => "build-dependency",
+            };
+            (
+                "overgrowth",
+                vec![format!(
+                    "{}{package}'s {table} {dependency} is unused: the compiler found no unit \
+                     of the package that uses it.",
+                    in_project(project),
+                )],
+            )
+        }
+        Finding::PossiblyUnused {
+            project,
+            package,
+            dependency,
+            dependency_kind,
             method: UnusedMethod::StaticScan,
             ..
         } => {

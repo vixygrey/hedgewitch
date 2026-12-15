@@ -43,8 +43,9 @@ impl fmt::Display for Error {
 impl std::error::Error for Error {}
 
 /// Walks every repository in `grounds`, reading GitHub through `gh` and the files of each
-/// default branch from `cache`.
-pub fn walk(grounds: &Grounds, gh: &Gh, cache: &Cache) -> Result<Report, Error> {
+/// default branch from `cache`. With `build`, each Cargo project is compiled to find
+/// unused crates, running its build scripts (ADR-0016).
+pub fn walk(grounds: &Grounds, gh: &Gh, cache: &Cache, build: bool) -> Result<Report, Error> {
     // A bad pattern is a mistake in the grounds file, so it stops the walk before any
     // repository is read, rather than being reported against each one.
     leavings::matcher(&leavings::patterns(&grounds.leavings)).map_err(Error::Leavings)?;
@@ -54,7 +55,9 @@ pub fn walk(grounds: &Grounds, gh: &Gh, cache: &Cache) -> Result<Report, Error> 
     };
     let mut report = Report::new(&grounds.owner, settings);
     for repo in &grounds.repos {
-        report.repos.push(walk_repo(grounds, repo, gh, cache)?);
+        report
+            .repos
+            .push(walk_repo(grounds, repo, gh, cache, build)?);
     }
     Ok(report)
 }
@@ -62,7 +65,13 @@ pub fn walk(grounds: &Grounds, gh: &Gh, cache: &Cache) -> Result<Report, Error> 
 /// Walks one repository. Errors that would stop every repository's walk are returned;
 /// any other is recorded in the repository's report, and the checks that don't depend on
 /// what failed still run.
-fn walk_repo(grounds: &Grounds, repo: &Repo, gh: &Gh, cache: &Cache) -> Result<RepoReport, Error> {
+fn walk_repo(
+    grounds: &Grounds,
+    repo: &Repo,
+    gh: &Gh,
+    cache: &Cache,
+    build: bool,
+) -> Result<RepoReport, Error> {
     let owner = &grounds.owner;
     let mut report = RepoReport {
         name: repo.name.clone(),
@@ -88,10 +97,12 @@ fn walk_repo(grounds: &Grounds, repo: &Repo, gh: &Gh, cache: &Cache) -> Result<R
             return Ok(report);
         }
     };
-    match overgrowth::check(cache, &clone, &files) {
-        Ok((findings, notes)) => {
-            report.findings.extend(findings);
-            report.notes.extend(notes);
+    let target = build.then(|| cache.root().join("targets").join(owner).join(&repo.name));
+    match overgrowth::check(cache, &clone, &files, target.as_deref()) {
+        Ok(found) => {
+            report.findings.extend(found.findings);
+            report.notes.extend(found.notes);
+            report.errors.extend(found.errors);
         }
         Err(error) => report.errors.push(error.to_string()),
     }
@@ -246,7 +257,7 @@ mod tests {
             gh.clone(),
             format!("file://{}", dir.join("remotes").display()),
         );
-        let report = walk(&grounds(&[("garden", Some("🌿"))]), &gh, &cache).unwrap();
+        let report = walk(&grounds(&[("garden", Some("🌿"))]), &gh, &cache, false).unwrap();
         assert_eq!(report.exit_status(), 0);
         let [garden] = report.repos.as_slice() else {
             panic!("one repository: {report:?}");
@@ -294,6 +305,7 @@ mod tests {
             &grounds(&[("gone", None), ("also-gone", None)]),
             &gh,
             &cache,
+            false,
         )
         .unwrap();
         assert_eq!(report.repos.len(), 2);
@@ -319,7 +331,7 @@ mod tests {
         );
         let cache = Cache::new(dir.join("cache"), gh.clone());
         assert!(matches!(
-            walk(&grounds(&[("garden", None)]), &gh, &cache),
+            walk(&grounds(&[("garden", None)]), &gh, &cache, false),
             Err(Error::Gh(gh::Error::NotAuthenticated { .. }))
         ));
     }
@@ -333,7 +345,7 @@ mod tests {
         let mut grounds = grounds(&[("garden", None)]);
         grounds.leavings.patterns.push("[z-a]".into());
         assert!(matches!(
-            walk(&grounds, &gh, &cache),
+            walk(&grounds, &gh, &cache, false),
             Err(Error::Leavings(leavings::Error::BadPattern { .. }))
         ));
     }

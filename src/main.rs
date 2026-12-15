@@ -35,6 +35,11 @@ enum Rite {
         /// Print the report as JSON, described by schema/walk-report-v1.json.
         #[arg(long)]
         json: bool,
+        /// Compile each Cargo project to find unused crates with the compiler. This runs
+        /// the repositories' build scripts and procedural macros: use it on repositories
+        /// you trust.
+        #[arg(long)]
+        build: bool,
     },
     /// Show what would be cut from a repository, or with --cut, file an issue for it and open
     /// a pull request that cuts it. Never pushes to the default branch.
@@ -87,7 +92,11 @@ enum Kind {
 
 fn main() -> ExitCode {
     match Cli::parse().rite {
-        Rite::Walk { grounds, json } => run_walk(grounds, json),
+        Rite::Walk {
+            grounds,
+            json,
+            build,
+        } => run_walk(grounds, json, build),
         Rite::Prune {
             repo,
             only: Kind::Leavings,
@@ -218,7 +227,7 @@ fn run_prune(repo: &str, cut: bool, grounds: Option<PathBuf>) -> ExitCode {
 
 /// Runs `walk`, printing the report on stdout and anything that stopped it on stderr.
 /// The exit status is 0 when every repository was walked, whatever was found (ADR-0009).
-fn run_walk(grounds: Option<PathBuf>, json: bool) -> ExitCode {
+fn run_walk(grounds: Option<PathBuf>, json: bool, build: bool) -> ExitCode {
     let env = |name: &str| std::env::var(name).ok();
     let report = grounds::locate(grounds.as_deref(), env)
         .and_then(|path| grounds::load(&path))
@@ -226,7 +235,7 @@ fn run_walk(grounds: Option<PathBuf>, json: bool) -> ExitCode {
         .and_then(|grounds| {
             let gh = Gh::default();
             let root = cache::locate(env).map_err(|error| error.to_string())?;
-            walk::walk(&grounds, &gh, &Cache::new(root, gh.clone()))
+            walk::walk(&grounds, &gh, &Cache::new(root, gh.clone()), build)
                 .map_err(|error| error.to_string())
         });
     match report {

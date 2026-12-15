@@ -168,6 +168,9 @@ pub enum UnusedMethod {
     /// Its name appears in none of its JavaScript project's text files or file names,
     /// other than package.json's dependency lists and the lockfiles (ADR-0015).
     NameScan,
+    /// No unit of its package that receives it uses it, by rustc's
+    /// `unused_crate_dependencies` lint, from `walk --build` (ADR-0016).
+    Compiler,
 }
 
 /// A commit, as findings cite them.

@@ -8,7 +8,7 @@ People should start with the [README](README.md), [CONTRIBUTING.md](CONTRIBUTING
 Hedgewitch is a Rust command-line tool that checks every repository you own for stale dependencies, leftover files, and descriptions that have drifted from the house style, and turns what it finds into pull requests for you to review. It can also retire a project on purpose: a final release, a note saying why, and an archive.
 
 **Current status: early development.**
-`hedgewitch walk` works, reporting leavings, drift, overgrowth in Cargo, pnpm, and npm projects and flake inputs, slow roots, and bare soil; `hedgewitch prune` cuts leavings; and `hedgewitch press` retires a repository. `walk --build` and other kinds of cut are specified in the README and the issues, and not built yet.
+`hedgewitch walk` works, reporting leavings, drift, overgrowth in Cargo, pnpm, and npm projects and flake inputs, slow roots, and bare soil; `hedgewitch prune` cuts leavings; and `hedgewitch press` retires a repository. `walk --build` confirms unused crates with the compiler. Other kinds of cut are specified in the README and the issues, and not built yet.
 The accepted decisions are in [docs/decisions/](docs/decisions/).
 Update this section as soon as that stops being true.
 
@@ -22,7 +22,7 @@ Update this section as soon as that stops being true.
 | `src/grounds.rs` or the grounds file's format | [ADR-0007](docs/decisions/0007-grounds-file.md) and [ADR-0002](docs/decisions/0002-dependencies-and-libraries.md) |
 | `src/walk.rs`, `src/report.rs`, `src/terminal.rs`, or `schema/` | [ADR-0006](docs/decisions/0006-json-report-schema.md) and [ADR-0009](docs/decisions/0009-what-walk-reports.md) |
 | `src/slow_roots.rs` | [ADR-0010](docs/decisions/0010-slow-roots.md) |
-| `src/overgrowth.rs` | [ADR-0005](docs/decisions/0005-detecting-overgrowth.md) and [ADR-0011](docs/decisions/0011-overgrowth-scope.md) |
+| `src/overgrowth.rs` | [ADR-0005](docs/decisions/0005-detecting-overgrowth.md), [ADR-0011](docs/decisions/0011-overgrowth-scope.md), and [ADR-0016](docs/decisions/0016-walk-build.md) |
 | `src/flake_inputs.rs` | [ADR-0014](docs/decisions/0014-stale-flake-inputs.md) |
 | `src/npm.rs` | [ADR-0011](docs/decisions/0011-overgrowth-scope.md) and [ADR-0015](docs/decisions/0015-javascript-overgrowth.md) |
 | `src/vcs.rs`, `src/prune.rs`, `src/press.rs`, or anything that writes to a repository | [ADR-0004](docs/decisions/0004-writing-changes.md), [ADR-0012](docs/decisions/0012-prune-mechanics.md), [ADR-0013](docs/decisions/0013-press-mechanics.md), and the scope in [SECURITY.md](SECURITY.md) |

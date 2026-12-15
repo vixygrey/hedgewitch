@@ -388,9 +388,10 @@
         "method": {
           "enum": [
             "static_scan",
-            "name_scan"
+            "name_scan",
+            "compiler"
           ],
-          "description": "How it was found. static_scan: its name appears as a whole word in none of the package's .rs files, so a crate used under another library name, or only through a re-export, is flagged although it is used. name_scan: its name appears in none of its JavaScript project's text files or file names, other than package.json's dependency lists and the lockfiles."
+          "description": "How it was found. static_scan: its name appears as a whole word in none of the package's .rs files, so a crate used under another library name, or only through a re-export, is flagged although it is used. name_scan: its name appears in none of its JavaScript project's text files or file names, other than package.json's dependency lists and the lockfiles. compiler: no unit of its package that receives it uses it, by rustc's unused_crate_dependencies lint, from walk --build."
         }
       }
     },
