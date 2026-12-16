@@ -1,62 +1,47 @@
-//! Making, signing, and pushing a commit in a temporary checkout, with Jujutsu by default
-//! and git as the fallback (ADR-0004, ADR-0012).
+//! Making, signing, and pushing a commit in a temporary checkout, with git (ADR-0004,
+//! ADR-0012, ADR-0017).
 //!
-//! Hedgewitch never handles a key: jj and git sign with whatever the person running it
+//! Hedgewitch never handles a key: git signs with whatever the person running it
 //! configured. Every commit is checked for a signature before it is pushed, and every push
-//! goes through the estate's secret scan: jj's `jj push` alias, or, with git, the
-//! repository's pre-push hooks run by pre-commit.
+//! goes through the repository's pre-push hooks, run by pre-commit, which scan it for
+//! secrets.
 
 use std::fmt;
 use std::path::{Component, Path};
 use std::process::Command;
 
-/// The tool that makes the commit.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Tool {
-    /// Jujutsu, colocated in the checkout, pushing through the `jj push` alias.
-    Jj,
-    /// git, pushing after pre-commit runs the repository's pre-push hooks.
-    Git,
-}
-
 /// Why a commit couldn't be made, signed, or pushed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
-    /// Neither jj with its `push` alias, nor git with pre-commit and a
-    /// `.pre-commit-config.yaml`, is available, so no push would be scanned for secrets.
-    NoScannedPush { jj: String, git: String },
+    /// pre-commit isn't installed, or the repository has no `.pre-commit-config.yaml`, so
+    /// no push would be scanned for secrets. Holds what to do about it.
+    NoScannedPush { fix: String },
     /// A path to remove that could leave the checkout.
     BadPath { path: String },
     /// A command failed.
     Failed { command: String, detail: String },
     /// The commit isn't signed, so it wasn't pushed.
-    Unsigned { commit: String, tool: Tool },
+    Unsigned { commit: String },
 }
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Error::NoScannedPush { jj, git } => write!(
+            Error::NoScannedPush { fix } => write!(
                 f,
-                "Prune pushes only through a secret scan, and none is set up here, so nothing \
-                 was changed. With jj: {jj}. With git: {git}."
+                "Hedgewitch pushes only through a secret scan, and none is set up here, so \
+                 nothing was changed. To set one up, {fix}."
             ),
             Error::BadPath { path } => write!(
                 f,
                 "`{path}` isn't a path inside the repository, so prune won't remove it."
             ),
             Error::Failed { command, detail } => write!(f, "`{command}` failed: {detail}"),
-            Error::Unsigned { commit, tool } => {
-                let how = match tool {
-                    Tool::Jj => "configure jj's [signing] backend and key (jj config edit --user)",
-                    Tool::Git => "set git's user.signingkey and gpg.format",
-                };
-                write!(
-                    f,
-                    "Commit {commit} isn't signed, so it wasn't pushed. To sign, {how}, then \
-                     prune again."
-                )
-            }
+            Error::Unsigned { commit } => write!(
+                f,
+                "Commit {commit} isn't signed, so it wasn't pushed. To sign, set git's \
+                 user.signingkey and gpg.format, then prune again."
+            ),
         }
     }
 }
@@ -94,28 +79,23 @@ fn run(
     })
 }
 
-/// Which tool can make and push a commit here: jj when its `push` alias is configured,
-/// otherwise git when pre-commit is installed and the repository has a
-/// `.pre-commit-config.yaml`. `dir` is where the probes run, a directory no repository
-/// controls.
-pub fn choose(dir: &Path, env: &[(String, String)], has_hook_config: bool) -> Result<Tool, Error> {
-    let jj = match run(dir, env, "jj", &["config", "get", "aliases.push"]) {
-        Ok(_) => return Ok(Tool::Jj),
-        Err(Error::Failed { detail, .. }) if detail.contains("No such file") => {
-            "install jj, and the estate's `jj push` alias from Hallow's estate.toml".to_string()
-        }
-        Err(_) => "add the estate's `jj push` alias from Hallow's estate.toml".to_string(),
+/// Checks that a push from here can be scanned: pre-commit is installed, and the repository
+/// has a `.pre-commit-config.yaml`. `dir` is where the probe runs, a directory no
+/// repository controls.
+pub fn check_push_is_scanned(
+    dir: &Path,
+    env: &[(String, String)],
+    has_hook_config: bool,
+) -> Result<(), Error> {
+    let fix = if run(dir, env, "pre-commit", &["--version"]).is_err() {
+        "install pre-commit (https://pre-commit.com)"
+    } else if !has_hook_config {
+        "add a .pre-commit-config.yaml whose pre-push hooks scan for secrets to the \
+         repository's default branch"
+    } else {
+        return Ok(());
     };
-    let git = match (run(dir, env, "pre-commit", &["--version"]), has_hook_config) {
-        (Ok(_), true) => return Ok(Tool::Git),
-        (Ok(_), false) => {
-            "the repository has no .pre-commit-config.yaml whose pre-push hooks could scan \
-             the push"
-                .to_string()
-        }
-        (Err(_), _) => "install pre-commit (https://pre-commit.com)".to_string(),
-    };
-    Err(Error::NoScannedPush { jj, git })
+    Err(Error::NoScannedPush { fix: fix.into() })
 }
 
 /// One change to a file, from the repository's root.
@@ -146,7 +126,6 @@ pub struct Change<'a> {
 /// Makes `change` as a signed commit on top of `default` (the default branch's name) in the
 /// checkout at `checkout`, and returns the commit's id. Stops if the commit isn't signed.
 pub fn commit(
-    tool: Tool,
     checkout: &Path,
     env: &[(String, String)],
     default: &str,
@@ -168,73 +147,28 @@ pub fn commit(
             return Err(Error::BadPath { path: path.into() });
         }
     }
-    let id = match tool {
-        Tool::Jj => {
-            let jj = |args: &[&str]| run(checkout, env, "jj", args);
-            jj(&["git", "init", "--colocate"])?;
-            jj(&["new", &format!("{default}@origin")])?;
-            apply(checkout, cut.edits)?;
-            jj(&["describe", "--message", cut.message])?;
-            // A rerun replaces the branch an earlier run pushed. jj pushes a bookmark only
-            // when it tracks the remote one, and tracking must come before moving it, or
-            // the two positions conflict.
-            let earlier = jj(&[
-                "log",
-                "--no-graph",
-                "--revision",
-                &format!(
-                    "present(remote_bookmarks(exact:{:?}, exact:\"origin\"))",
-                    cut.branch
-                ),
-                "--template",
-                "commit_id",
-            ])?;
-            if !earlier.trim().is_empty() {
-                jj(&["bookmark", "track", &format!("{}@origin", cut.branch)])?;
-            }
-            jj(&[
-                "bookmark",
-                "set",
-                cut.branch,
-                "--revision",
-                "@",
-                "--allow-backwards",
-            ])?;
-            jj(&["sign", "--revision", "@"])?;
-            jj(&[
-                "log",
-                "--no-graph",
-                "--revision",
-                "@",
-                "--template",
-                "commit_id",
-            ])?
-        }
-        Tool::Git => {
-            let git = |args: &[&str]| run(checkout, env, "git", args);
-            git(&[
-                "switch",
-                "--quiet",
-                "-C",
-                cut.branch,
-                &format!("origin/{default}"),
-            ])?;
-            apply(checkout, cut.edits)?;
-            let mut add = vec!["add", "--all", "--"];
-            add.extend(cut.edits.iter().map(Edit::path));
-            git(&add)?;
-            git(&["commit", "--quiet", "--gpg-sign", "--message", cut.message])?;
-            git(&["rev-parse", "HEAD"])?
-        }
-    };
+    let git = |args: &[&str]| run(checkout, env, "git", args);
+    git(&[
+        "switch",
+        "--quiet",
+        "-C",
+        cut.branch,
+        &format!("origin/{default}"),
+    ])?;
+    apply(checkout, cut.edits)?;
+    let mut add = vec!["add", "--all", "--"];
+    add.extend(cut.edits.iter().map(Edit::path));
+    git(&add)?;
+    git(&["commit", "--quiet", "--gpg-sign", "--message", cut.message])?;
+    let id = git(&["rev-parse", "HEAD"])?;
     let id = id.trim().to_string();
     if !signed(checkout, env, &id)? {
-        return Err(Error::Unsigned { commit: id, tool });
+        return Err(Error::Unsigned { commit: id });
     }
     Ok(id)
 }
 
-/// Makes `edits` in the checkout's files, for jj to record or git to stage.
+/// Makes `edits` in the checkout's files, for git to stage.
 fn apply(checkout: &Path, edits: &[Edit]) -> Result<(), Error> {
     for edit in edits {
         let full = checkout.join(edit.path());
@@ -264,9 +198,8 @@ pub fn signed(checkout: &Path, env: &[(String, String)], id: &str) -> Result<boo
 }
 
 /// Pushes `branch`, whose commit `id` was made on `default`, to `origin` through the
-/// estate's secret scan.
+/// repository's pre-push hooks, as an installed hook would run them.
 pub fn push(
-    tool: Tool,
     checkout: &Path,
     env: &[(String, String)],
     default: &str,
@@ -279,46 +212,53 @@ pub fn push(
             detail: format!("refusing to push to the default branch `{default}`"),
         });
     }
-    match tool {
-        Tool::Jj => {
-            run(checkout, env, "jj", &["push", "--bookmark", branch])?;
-        }
-        Tool::Git => {
-            let base = format!("origin/{default}");
-            run(
-                checkout,
-                env,
-                "pre-commit",
-                &[
-                    "run",
-                    "--hook-stage",
-                    "pre-push",
-                    "--from-ref",
-                    &base,
-                    "--to-ref",
-                    id,
-                ],
-            )?;
-            run(
-                checkout,
-                env,
-                "git",
-                &[
-                    "push",
-                    "--quiet",
-                    "--force-with-lease",
-                    "origin",
-                    &format!("{id}:refs/heads/{branch}"),
-                ],
-            )?;
-        }
-    }
+    // A rerun replaces the branch an earlier run pushed, but only as the cache last fetched
+    // it. The cache is a bare clone with no fetch refspec of its own, so git can't work out
+    // what to expect and is told: the fetched commit, or nothing for a new branch.
+    let fetched = run(
+        checkout,
+        env,
+        "git",
+        &[
+            "for-each-ref",
+            "--format=%(objectname)",
+            &format!("refs/remotes/origin/{branch}"),
+        ],
+    )?;
+    let lease = format!("--force-with-lease=refs/heads/{branch}:{}", fetched.trim());
+    let base = format!("origin/{default}");
+    run(
+        checkout,
+        env,
+        "pre-commit",
+        &[
+            "run",
+            "--hook-stage",
+            "pre-push",
+            "--from-ref",
+            &base,
+            "--to-ref",
+            id,
+        ],
+    )?;
+    run(
+        checkout,
+        env,
+        "git",
+        &[
+            "push",
+            "--quiet",
+            &lease,
+            "origin",
+            &format!("{id}:refs/heads/{branch}"),
+        ],
+    )?;
     Ok(())
 }
 
 /// Makes the annotated tag `tag` on `commit` in the repository at `repo`, signed with the
 /// signing setup of the person running Hedgewitch, checks that it carries a signature, and
-/// pushes only the tag to `origin`. jj doesn't make tags, so this is git's, either way.
+/// pushes only the tag to `origin`.
 pub fn sign_and_push_tag(
     repo: &Path,
     env: &[(String, String)],
@@ -344,7 +284,6 @@ pub fn sign_and_push_tag(
         git(&["tag", "--delete", tag])?;
         return Err(Error::Unsigned {
             commit: format!("tag {tag}"),
-            tool: Tool::Git,
         });
     }
     // A tag adds no commits, so there's nothing new for the secret scan to read
@@ -359,15 +298,17 @@ pub(crate) mod tests {
     use crate::gh::tests::temp_dir;
     use std::path::PathBuf;
 
-    /// A signing key, and jj and git configured to sign with it (or not), with a `jj push`
-    /// alias that pushes without the estate's scan, which needs gitleaks.
+    /// A `.pre-commit-config.yaml` whose pre-push hook passes.
+    pub(crate) const HOOKS: &str = "repos:\n  - repo: local\n    hooks:\n      - id: ok\n        name: ok\n        entry: \"true\"\n        language: system\n        stages: [pre-push]\n";
+
+    /// A signing key, and git configured to sign with it (or not).
     pub(crate) struct Setup {
         pub dir: PathBuf,
         pub env: Vec<(String, String)>,
     }
 
     impl Setup {
-        pub(crate) fn new(name: &str, sign: bool, alias: bool) -> Self {
+        pub(crate) fn new(name: &str, sign: bool) -> Self {
             let dir = temp_dir(name);
             let key = dir.join("key");
             let status = Command::new("ssh-keygen")
@@ -377,16 +318,6 @@ pub(crate) mod tests {
                 .unwrap();
             assert!(status.success());
             let pubkey = format!("{}.pub", key.display());
-            let mut jj = String::from("[user]\nname = \"T\"\nemail = \"t@example.com\"\n");
-            if sign {
-                jj.push_str(&format!(
-                    "[signing]\nbehavior = \"drop\"\nbackend = \"ssh\"\nkey = \"{pubkey}\"\n"
-                ));
-            }
-            if alias {
-                jj.push_str("[aliases]\npush = [\"git\", \"push\"]\n");
-            }
-            std::fs::write(dir.join("jj.toml"), jj).unwrap();
             let mut git = String::from(
                 "[user]\n\tname = T\n\temail = t@example.com\n[init]\n\tdefaultBranch = main\n",
             );
@@ -397,10 +328,6 @@ pub(crate) mod tests {
             }
             std::fs::write(dir.join("git.config"), git).unwrap();
             let env = vec![
-                (
-                    "JJ_CONFIG".into(),
-                    dir.join("jj.toml").display().to_string(),
-                ),
                 (
                     "GIT_CONFIG_GLOBAL".into(),
                     dir.join("git.config").display().to_string(),
@@ -511,10 +438,7 @@ pub(crate) mod tests {
         ("README.md", "r\n"),
         (".agent/plan.md", "p\n"),
         ("logs/build.log", "l\n"),
-        (
-            ".pre-commit-config.yaml",
-            "repos:\n  - repo: local\n    hooks:\n      - id: ok\n        name: ok\n        entry: \"true\"\n        language: system\n        stages: [pre-push]\n",
-        ),
+        (".pre-commit-config.yaml", HOOKS),
     ];
 
     fn removals(paths: &[&str]) -> Vec<Edit> {
@@ -533,20 +457,12 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn jj_makes_signs_and_pushes_the_cut() {
-        let setup = Setup::new("vcs-jj", true, true);
+    fn the_cut_is_made_signed_and_pushed() {
+        let setup = Setup::new("vcs-git", true);
         let (origin, checkout) = setup.origin_and_checkout(PLANTED);
         let remove = removals(&[".agent", "logs/build.log"]);
-        let id = commit(Tool::Jj, &checkout, &setup.env, "main", &cut(&remove)).unwrap();
-        push(
-            Tool::Jj,
-            &checkout,
-            &setup.env,
-            "main",
-            "chore/7-prune-leavings",
-            &id,
-        )
-        .unwrap();
+        let id = commit(&checkout, &setup.env, "main", &cut(&remove)).unwrap();
+        push(&checkout, &setup.env, "main", "chore/7-prune-leavings", &id).unwrap();
         assert_eq!(
             files_on(&origin, &setup, "chore/7-prune-leavings"),
             ".pre-commit-config.yaml\nREADME.md\n"
@@ -563,48 +479,16 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn git_makes_signs_runs_the_hooks_and_pushes_the_cut() {
-        let setup = Setup::new("vcs-git", true, false);
-        let (origin, checkout) = setup.origin_and_checkout(PLANTED);
-        let remove = removals(&[".agent"]);
-        let id = commit(Tool::Git, &checkout, &setup.env, "main", &cut(&remove)).unwrap();
-        push(
-            Tool::Git,
-            &checkout,
-            &setup.env,
-            "main",
-            "chore/7-prune-leavings",
-            &id,
-        )
-        .unwrap();
-        assert_eq!(
-            signature_status(&origin, &setup, "chore/7-prune-leavings"),
-            "G"
-        );
-        assert!(!files_on(&origin, &setup, "chore/7-prune-leavings").contains(".agent"));
-    }
-
-    #[test]
     fn a_failing_pre_push_hook_stops_the_git_push() {
-        let setup = Setup::new("vcs-hook", true, false);
+        let setup = Setup::new("vcs-hook", true);
         let failing: Vec<(&str, &str)> = PLANTED
             .iter()
             .map(|(p, t)| if *p == ".pre-commit-config.yaml" { (*p, "repos:\n  - repo: local\n    hooks:\n      - id: no\n        name: no\n        entry: \"false\"\n        language: system\n        stages: [pre-push]\n        always_run: true\n") } else { (*p, *t) })
             .collect();
         let (origin, checkout) = setup.origin_and_checkout(&failing);
         let remove = removals(&[".agent"]);
-        let id = commit(Tool::Git, &checkout, &setup.env, "main", &cut(&remove)).unwrap();
-        assert!(
-            push(
-                Tool::Git,
-                &checkout,
-                &setup.env,
-                "main",
-                "chore/7-prune-leavings",
-                &id
-            )
-            .is_err()
-        );
+        let id = commit(&checkout, &setup.env, "main", &cut(&remove)).unwrap();
+        assert!(push(&checkout, &setup.env, "main", "chore/7-prune-leavings", &id).is_err());
         assert!(
             run(
                 &origin,
@@ -619,44 +503,31 @@ pub(crate) mod tests {
 
     #[test]
     fn without_a_signing_key_no_commit_is_made() {
-        for tool in [Tool::Jj, Tool::Git] {
-            let setup = Setup::new(&format!("vcs-unsigned-{tool:?}"), false, true);
-            let (_, checkout) = setup.origin_and_checkout(PLANTED);
-            let remove = removals(&[".agent"]);
-            let error = commit(tool, &checkout, &setup.env, "main", &cut(&remove)).unwrap_err();
-            assert!(
-                error.to_string().contains("sign"),
-                "{tool:?} says signing failed: {error}"
-            );
-        }
+        let setup = Setup::new("vcs-unsigned", false);
+        let (_, checkout) = setup.origin_and_checkout(PLANTED);
+        let remove = removals(&[".agent"]);
+        let error = commit(&checkout, &setup.env, "main", &cut(&remove)).unwrap_err();
+        assert!(error.to_string().contains("sign"), "{error}");
     }
 
     #[test]
     fn an_unsigned_commit_is_found_unsigned() {
-        let setup = Setup::new("vcs-signed-check", true, false);
+        let setup = Setup::new("vcs-signed-check", true);
         let (_, checkout) = setup.origin_and_checkout(PLANTED);
         let unsigned = setup.run(&checkout, "git", &["rev-parse", "HEAD"]);
         assert!(!signed(&checkout, &setup.env, unsigned.trim()).unwrap());
         let remove = removals(&[".agent"]);
-        let id = commit(Tool::Git, &checkout, &setup.env, "main", &cut(&remove)).unwrap();
+        let id = commit(&checkout, &setup.env, "main", &cut(&remove)).unwrap();
         assert!(signed(&checkout, &setup.env, &id).unwrap());
     }
 
     #[test]
     fn a_rerun_replaces_the_earlier_cut() {
-        let setup = Setup::new("vcs-rerun", true, true);
+        let setup = Setup::new("vcs-rerun", true);
         let (origin, checkout) = setup.origin_and_checkout(PLANTED);
         let first = removals(&[".agent"]);
-        let id = commit(Tool::Jj, &checkout, &setup.env, "main", &cut(&first)).unwrap();
-        push(
-            Tool::Jj,
-            &checkout,
-            &setup.env,
-            "main",
-            "chore/7-prune-leavings",
-            &id,
-        )
-        .unwrap();
+        let id = commit(&checkout, &setup.env, "main", &cut(&first)).unwrap();
+        push(&checkout, &setup.env, "main", "chore/7-prune-leavings", &id).unwrap();
         // A second run, in a fresh checkout of a refreshed clone, cuts more.
         let clone = setup.dir.join("clone.git");
         setup.run(
@@ -689,16 +560,8 @@ pub(crate) mod tests {
             ],
         );
         let second = removals(&[".agent", "logs"]);
-        let id = commit(Tool::Jj, &again, &setup.env, "main", &cut(&second)).unwrap();
-        push(
-            Tool::Jj,
-            &again,
-            &setup.env,
-            "main",
-            "chore/7-prune-leavings",
-            &id,
-        )
-        .unwrap();
+        let id = commit(&again, &setup.env, "main", &cut(&second)).unwrap();
+        push(&again, &setup.env, "main", "chore/7-prune-leavings", &id).unwrap();
         assert_eq!(
             files_on(&origin, &setup, "chore/7-prune-leavings"),
             ".pre-commit-config.yaml\nREADME.md\n"
@@ -706,56 +569,63 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_branch_that_moved_since_the_fetch_is_not_replaced() {
+        let setup = Setup::new("vcs-moved", true);
+        let (origin, checkout) = setup.origin_and_checkout(PLANTED);
+        let remove = removals(&[".agent"]);
+        let id = commit(&checkout, &setup.env, "main", &cut(&remove)).unwrap();
+        // Someone else creates the branch after the cache was fetched.
+        setup.run(
+            &origin,
+            "git",
+            &["branch", "chore/7-prune-leavings", "main"],
+        );
+        assert!(push(&checkout, &setup.env, "main", "chore/7-prune-leavings", &id).is_err());
+        assert!(
+            files_on(&origin, &setup, "chore/7-prune-leavings").contains(".agent"),
+            "their branch is untouched"
+        );
+    }
+
+    #[test]
     fn edits_can_write_files_as_well_as_remove_them() {
-        for tool in [Tool::Jj, Tool::Git] {
-            let setup = Setup::new(&format!("vcs-write-{tool:?}"), true, true);
-            let (origin, checkout) = setup.origin_and_checkout(PLANTED);
-            let edits = vec![
-                Edit::Write {
-                    path: "README.md".into(),
-                    contents: "> noted\n\nr\n".into(),
-                },
-                Edit::Write {
-                    path: "docs/new.md".into(),
-                    contents: "new\n".into(),
-                },
-                Edit::Remove(".agent".into()),
-            ];
-            let id = commit(tool, &checkout, &setup.env, "main", &cut(&edits)).unwrap();
-            push(
-                tool,
-                &checkout,
-                &setup.env,
-                "main",
-                "chore/7-prune-leavings",
-                &id,
-            )
-            .unwrap();
-            assert_eq!(
-                setup.run(
-                    &origin,
-                    "git",
-                    &["show", "chore/7-prune-leavings:README.md"]
-                ),
-                "> noted\n\nr\n",
-                "{tool:?}"
-            );
-            assert_eq!(
-                setup.run(
-                    &origin,
-                    "git",
-                    &["show", "chore/7-prune-leavings:docs/new.md"]
-                ),
-                "new\n",
-                "{tool:?}"
-            );
-            assert!(!files_on(&origin, &setup, "chore/7-prune-leavings").contains(".agent"));
-        }
+        let setup = Setup::new("vcs-write", true);
+        let (origin, checkout) = setup.origin_and_checkout(PLANTED);
+        let edits = vec![
+            Edit::Write {
+                path: "README.md".into(),
+                contents: "> noted\n\nr\n".into(),
+            },
+            Edit::Write {
+                path: "docs/new.md".into(),
+                contents: "new\n".into(),
+            },
+            Edit::Remove(".agent".into()),
+        ];
+        let id = commit(&checkout, &setup.env, "main", &cut(&edits)).unwrap();
+        push(&checkout, &setup.env, "main", "chore/7-prune-leavings", &id).unwrap();
+        assert_eq!(
+            setup.run(
+                &origin,
+                "git",
+                &["show", "chore/7-prune-leavings:README.md"]
+            ),
+            "> noted\n\nr\n"
+        );
+        assert_eq!(
+            setup.run(
+                &origin,
+                "git",
+                &["show", "chore/7-prune-leavings:docs/new.md"]
+            ),
+            "new\n"
+        );
+        assert!(!files_on(&origin, &setup, "chore/7-prune-leavings").contains(".agent"));
     }
 
     #[test]
     fn tags_are_signed_checked_and_pushed_alone() {
-        let setup = Setup::new("vcs-tag", true, false);
+        let setup = Setup::new("vcs-tag", true);
         let (origin, _) = setup.origin_and_checkout(PLANTED);
         let clone = setup.dir.join("clone.git");
         let head = setup.run(&clone, "git", &["rev-parse", "main"]);
@@ -788,7 +658,7 @@ pub(crate) mod tests {
             "only the tag was pushed"
         );
 
-        let unsigned = Setup::new("vcs-tag-unsigned", false, false);
+        let unsigned = Setup::new("vcs-tag-unsigned", false);
         let (origin, _) = unsigned.origin_and_checkout(PLANTED);
         let clone = unsigned.dir.join("clone.git");
         let head = unsigned.run(&clone, "git", &["rev-parse", "main"]);
@@ -812,7 +682,7 @@ pub(crate) mod tests {
             let remove = removals(&[bad]);
             assert!(
                 matches!(
-                    commit(Tool::Git, &dir, &[], "main", &cut(&remove)),
+                    commit(&dir, &[], "main", &cut(&remove)),
                     Err(Error::BadPath { .. })
                 ),
                 "{bad:?}"
@@ -823,21 +693,23 @@ pub(crate) mod tests {
             branch: "main",
             ..cut(&remove)
         };
-        assert!(commit(Tool::Git, &dir, &[], "main", &main).is_err());
-        assert!(push(Tool::Git, &dir, &[], "main", "main", "abc").is_err());
+        assert!(commit(&dir, &[], "main", &main).is_err());
+        assert!(push(&dir, &[], "main", "main", "abc").is_err());
     }
 
     #[test]
-    fn the_tool_is_jj_with_its_alias_then_git_with_pre_commit() {
-        let with_alias = Setup::new("vcs-choose-jj", true, true);
-        assert_eq!(
-            choose(&with_alias.dir, &with_alias.env, false),
-            Ok(Tool::Jj)
+    fn a_push_needs_pre_commit_and_a_hook_configuration() {
+        let setup = Setup::new("vcs-scanned", true);
+        assert_eq!(check_push_is_scanned(&setup.dir, &setup.env, true), Ok(()));
+        let error = check_push_is_scanned(&setup.dir, &setup.env, false).unwrap_err();
+        assert!(
+            error.to_string().contains("add a .pre-commit-config.yaml"),
+            "{error}"
         );
-        let without = Setup::new("vcs-choose-git", true, false);
-        assert_eq!(choose(&without.dir, &without.env, true), Ok(Tool::Git));
-        let error = choose(&without.dir, &without.env, false).unwrap_err();
-        assert!(matches!(error, Error::NoScannedPush { .. }), "{error:?}");
-        assert!(error.to_string().contains("estate.toml"), "{error}");
+        // With nothing on PATH, pre-commit isn't installed, whatever the repository has.
+        let mut env = setup.env.clone();
+        env.push(("PATH".into(), setup.dir.display().to_string()));
+        let error = check_push_is_scanned(&setup.dir, &env, true).unwrap_err();
+        assert!(error.to_string().contains("install pre-commit"), "{error}");
     }
 }

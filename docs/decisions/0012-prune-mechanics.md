@@ -1,6 +1,6 @@
 # ADR-0012: Prune cuts leavings in a temporary checkout, signs and verifies each commit, and pushes only through the estate's secret scan
 
-**Status:** Accepted
+**Status:** Accepted, amended by [ADR-0017](0017-git-alone.md)
 **Date:** 2026-12-15, in UTC
 **Refs:** [#8](https://github.com/vixygrey/hedgewitch/issues/8), [#10](https://github.com/vixygrey/hedgewitch/issues/10), [ADR-0004](0004-writing-changes.md), [ADR-0008](0008-clone-cache.md), [ADR-0009](0009-what-walk-reports.md)
 

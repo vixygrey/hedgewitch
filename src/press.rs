@@ -499,7 +499,7 @@ pub enum Done {
 
 /// Carries out the stage `plan` is at, whose clone is at `clone`, after `ask` says yes to
 /// the question it is given. Returns `None` when there is nothing to do or `ask` says no.
-/// `env` is added to every jj, git, and pre-commit command, after the cache's own.
+/// `env` is added to every git and pre-commit command, after the cache's own.
 pub fn press(
     plan: &Plan,
     clone: &Path,
@@ -518,7 +518,7 @@ pub fn press(
             let mut env_all = cache.git_env();
             env_all.extend_from_slice(env);
             // Before anything changes, make sure the note's push can be scanned.
-            vcs::choose(cache.root(), &env_all, plan.hook_config)?;
+            vcs::check_push_is_scanned(cache.root(), &env_all, plan.hook_config)?;
             if !plan.tag_exists {
                 vcs::sign_and_push_tag(
                     clone,
@@ -650,7 +650,7 @@ mod tests {
     use super::*;
     use crate::gh::tests::fake_gh;
     use crate::grounds::{Drift, Leavings, Overgrowth, Repo, SlowRoots};
-    use crate::vcs::tests::Setup;
+    use crate::vcs::tests::{HOOKS, Setup};
 
     const README: &str = "<!-- markdownlint-disable MD041 -->\n<div>\n\n# Garden\n\nIt grows.\n";
 
@@ -784,15 +784,17 @@ mod tests {
         }
     }
 
-    /// An origin at `remotes/o/garden.git` holding `files`, a cache cloning it, and a
-    /// fake gh answering `answers`.
+    /// An origin at `remotes/o/garden.git` holding `files` and a hook configuration, a cache
+    /// cloning it, and a fake gh answering `answers`.
     fn world(
         name: &str,
         files: &[(&str, &str)],
         answers: &[(&str, &str)],
     ) -> (Setup, Cache, Gh, PathBuf) {
-        let setup = Setup::new(name, true, true);
-        let (origin, _) = setup.origin_and_checkout(files);
+        let setup = Setup::new(name, true);
+        let mut files = files.to_vec();
+        files.push((".pre-commit-config.yaml", HOOKS));
+        let (origin, _) = setup.origin_and_checkout(&files);
         let remotes = setup.dir.join("remotes/o");
         std::fs::create_dir_all(&remotes).unwrap();
         std::fs::rename(&origin, remotes.join("garden.git")).unwrap();

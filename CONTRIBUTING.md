@@ -13,7 +13,7 @@ This page is the short version for people; [AGENTS.md](AGENTS.md) has the full r
 
 1. Agree on the approach in the issue when the change involves a design choice.
 2. Branch from the latest `main` as `<type>/<issue-number>-<short-slug>`, for example `docs/15-install-guide`.
-3. Make atomic [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/), each signed and with a `Refs: #N` footer. AGENTS.md gives each step with jj, the default, and with git.
+3. Make atomic [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/), each signed and with a `Refs: #N` footer. AGENTS.md gives the command for each step, and the hooks to install first.
 4. Run the checks AGENTS.md lists, and open a pull request that closes the issue. The pull request template has a heading for each part of the description.
 5. Once every required check passes, the maintainer lands it with the `Land` workflow, which pushes your branch's commits to `main` unchanged, with your signatures.
    GitHub's merge button isn't used, because it can't keep them signed.

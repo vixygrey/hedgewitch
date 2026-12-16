@@ -251,7 +251,7 @@ pub type Done = change::Done;
 
 /// Carries out `plan`, whose clone is at `clone`: files or updates the Writ, makes and
 /// pushes the signed commit, and opens or updates the pull request. `env` is added to
-/// every jj, git, and pre-commit command, after the cache's own.
+/// every git and pre-commit command, after the cache's own.
 pub fn cut(
     plan: &Plan,
     clone: &Path,
@@ -290,7 +290,7 @@ mod tests {
     use super::*;
     use crate::gh::tests::fake_gh;
     use crate::grounds::{Drift, Leavings, Overgrowth, Repo, SlowRoots};
-    use crate::vcs::tests::Setup;
+    use crate::vcs::tests::{HOOKS, Setup};
 
     fn grounds() -> Grounds {
         Grounds {
@@ -306,16 +306,29 @@ mod tests {
         }
     }
 
-    /// A Setup whose origin is served at `remotes/o/garden.git`, a cache that clones from
-    /// it, and a fake gh answering `answers` (file name, text).
+    const PLANTED: &[(&str, &str)] = &[
+        ("README.md", "r\n"),
+        (".agent/plan.md", "p\n"),
+        (".agent/notes.md", "n\n"),
+        ("build.log", "l\n"),
+    ];
+
+    /// A world whose repository holds `PLANTED` and a hook configuration.
     fn world(name: &str, answers: &[(&str, &str)]) -> (Setup, Cache, Gh, std::path::PathBuf) {
-        let setup = Setup::new(name, true, true);
-        let (origin, _) = setup.origin_and_checkout(&[
-            ("README.md", "r\n"),
-            (".agent/plan.md", "p\n"),
-            (".agent/notes.md", "n\n"),
-            ("build.log", "l\n"),
-        ]);
+        let mut files = PLANTED.to_vec();
+        files.push((".pre-commit-config.yaml", HOOKS));
+        world_of(name, &files, answers)
+    }
+
+    /// A Setup whose origin holds `files` and is served at `remotes/o/garden.git`, a cache
+    /// that clones from it, and a fake gh answering `answers` (file name, text).
+    fn world_of(
+        name: &str,
+        files: &[(&str, &str)],
+        answers: &[(&str, &str)],
+    ) -> (Setup, Cache, Gh, std::path::PathBuf) {
+        let setup = Setup::new(name, true);
+        let (origin, _) = setup.origin_and_checkout(files);
         let remotes = setup.dir.join("remotes/o");
         std::fs::create_dir_all(&remotes).unwrap();
         std::fs::rename(&origin, remotes.join("garden.git")).unwrap();
@@ -395,7 +408,7 @@ mod tests {
                 "git",
                 &["ls-tree", "-r", "--name-only", "chore/7-prune-leavings"]
             ),
-            "README.md\n"
+            ".pre-commit-config.yaml\nREADME.md\n"
         );
         let message = setup.run(
             &origin,
@@ -412,7 +425,7 @@ mod tests {
                 .run(&origin, "git", &["ls-tree", "-r", "--name-only", "main"])
                 .lines()
                 .count(),
-            4,
+            5,
             "main is untouched"
         );
         let made = calls(&fake);
@@ -471,10 +484,11 @@ mod tests {
 
     #[test]
     fn without_a_scanned_push_nothing_is_filed() {
-        let (_setup, cache, gh, fake) = world("prune-no-scan", &[("stdout.issue-list", "[]")]);
-        let bare = Setup::new("prune-no-scan-tools", true, false);
+        // The repository has no .pre-commit-config.yaml, so nothing would scan the push.
+        let (setup, cache, gh, fake) =
+            world_of("prune-no-scan", PLANTED, &[("stdout.issue-list", "[]")]);
         let (plan, clone) = plan(&grounds(), "garden", &gh, &cache).unwrap();
-        let error = cut(&plan, &clone, &gh, &cache, &bare.env).unwrap_err();
+        let error = cut(&plan, &clone, &gh, &cache, &setup.env).unwrap_err();
         assert!(
             matches!(error, Error::Vcs(vcs::Error::NoScannedPush { .. })),
             "{error:?}"

@@ -154,7 +154,7 @@ pub struct Done {
 
 /// Makes `request` in the clone at `clone`: files or updates the Writ, makes and pushes the
 /// signed commit, and opens or updates the pull request. Nothing is filed unless the push
-/// can be scanned. `env` is added to every jj, git, and pre-commit command, after the
+/// can be scanned. `env` is added to every git and pre-commit command, after the
 /// cache's own.
 pub fn submit(
     request: &Request<'_>,
@@ -165,7 +165,7 @@ pub fn submit(
 ) -> Result<Done, Error> {
     let mut env_all = cache.git_env();
     env_all.extend_from_slice(env);
-    let tool = vcs::choose(cache.root(), &env_all, request.hook_config)?;
+    vcs::check_push_is_scanned(cache.root(), &env_all, request.hook_config)?;
     let full = format!("{}/{}", request.owner, request.repo);
 
     let writ = match request.writ {
@@ -204,15 +204,8 @@ pub fn submit(
         branch: &branch,
     };
     cache.with_checkout(clone, |checkout| -> Result<(), vcs::Error> {
-        let id = vcs::commit(tool, checkout, &env_all, request.default_branch, &change)?;
-        vcs::push(
-            tool,
-            checkout,
-            &env_all,
-            request.default_branch,
-            &branch,
-            &id,
-        )
+        let id = vcs::commit(checkout, &env_all, request.default_branch, &change)?;
+        vcs::push(checkout, &env_all, request.default_branch, &branch, &id)
     })??;
 
     let body = (request.pull_request_body)(writ);

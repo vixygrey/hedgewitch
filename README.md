@@ -65,11 +65,11 @@ hedgewitch prune malefica-mcp --only leavings --cut # open the PR
 1. It files an issue, a Writ (the estate's planned-work issue), listing the files to remove.
 2. It removes them in a temporary checkout of the cached clone, as one commit on `chore/<issue>-prune-leavings`.
 3. It signs the commit with your own signing setup, checks that the signature is there, and stops before pushing if it isn't.
-4. It pushes through the estate's secret scan: with Jujutsu, through the `jj push` alias from Hallow's `estate.toml`; without it, with git, after `pre-commit` runs the repository's pre-push hooks. With neither set up, `--cut` stops before changing anything.
+4. It pushes with git, after `pre-commit` runs the repository's pre-push hooks, which scan for secrets. Without `pre-commit`, or in a repository with no `.pre-commit-config.yaml`, `--cut` stops before changing anything ([ADR-0017](docs/decisions/0017-git-alone.md)).
 5. It opens a pull request that closes the issue, for you to review and land as that repository lands changes.
 
 Run it again and it reuses its open issue and pull request rather than filing new ones.
-Hedgewitch never handles a key: jj and git sign with whatever the person running it has configured.
+Hedgewitch never handles a key: git signs with whatever the person running it has configured.
 `--cut` runs the tools the repository's `.pre-commit-config.yaml` names, as every push in the estate does.
 
 ### `hedgewitch press` — keep it, deliberately
@@ -139,7 +139,6 @@ A repository's description is checked for its `glyph` only where one is given.
 - **Reads widely, writes narrowly.** Walking needs read access. Pruning and pressing need write access only to the repos you name.
 - **Never pushes to your default branch.** Every change is a pull request.
 - **Never archives without asking.**
-- **Git and Jujutsu** both work as first-class citizens.
 - **Uses your existing GitHub credentials**, from the `gh` CLI or `GITHUB_TOKEN`, with the smallest scopes that work. It stores no tokens itself.
 
 ## Permissions

@@ -25,7 +25,7 @@ Update this section as soon as that stops being true.
 | `src/overgrowth.rs` | [ADR-0005](docs/decisions/0005-detecting-overgrowth.md), [ADR-0011](docs/decisions/0011-overgrowth-scope.md), and [ADR-0016](docs/decisions/0016-walk-build.md) |
 | `src/flake_inputs.rs` | [ADR-0014](docs/decisions/0014-stale-flake-inputs.md) |
 | `src/npm.rs` | [ADR-0011](docs/decisions/0011-overgrowth-scope.md) and [ADR-0015](docs/decisions/0015-javascript-overgrowth.md) |
-| `src/vcs.rs`, `src/prune.rs`, `src/press.rs`, or anything that writes to a repository | [ADR-0004](docs/decisions/0004-writing-changes.md), [ADR-0012](docs/decisions/0012-prune-mechanics.md), [ADR-0013](docs/decisions/0013-press-mechanics.md), and the scope in [SECURITY.md](SECURITY.md) |
+| `src/vcs.rs`, `src/prune.rs`, `src/press.rs`, or anything that writes to a repository | [ADR-0004](docs/decisions/0004-writing-changes.md), [ADR-0012](docs/decisions/0012-prune-mechanics.md), [ADR-0013](docs/decisions/0013-press-mechanics.md), [ADR-0017](docs/decisions/0017-git-alone.md), and the scope in [SECURITY.md](SECURITY.md) |
 | Any user-facing text, command output, or wording a model reads | The [Theme rules](#theme-rules) below and [.assets/BRAND.md](.assets/BRAND.md) |
 
 Add a row whenever a decision record governs a specific area of the code.
@@ -71,60 +71,52 @@ The correct solution is the only acceptable solution, however much work it takes
 
 ## Version control
 
-Use [Jujutsu](https://jj-vcs.github.io/jj/) (`jj`) by default, and fall back to `git` only for what jj can't do.
-The repository is colocated: `.jj/` and `.git/` sit side by side, so GitHub and every git tool see an ordinary git repository, and jj picks up anything done with `git` on its next command.
-The rules below hold whichever tool makes the commit.
+Use `git`, and no other version control tool.
 
 ### Commands
 
-| Step | jj (default) | git (fallback) |
-| :--- | :--- | :--- |
-| Start work from the latest `main` | `jj git fetch`, then `jj new main@origin` | `git fetch`, then `git switch -c <branch> origin/main` |
-| Write the commit message | `jj describe -m "<message>"` | `git commit -m "<message>"` |
-| Start the next commit | `jj new` | Stage and commit again |
-| Name the branch | `jj bookmark create <branch> -r <commit>` | Named when created, above |
-| Stay current with `main` | `jj git fetch`, then `jj rebase -o main@origin` | `git fetch`, then `git rebase origin/main` |
-| Fold a fix into an earlier commit | `jj absorb`, or `jj squash --into <commit>` | `git commit --fixup <commit>`, then `git rebase --autosquash origin/main` |
-| Push the branch | `jj push --bookmark <branch>` | `git push -u origin <branch>` |
-| Find the commit that broke something | `jj bisect run --range <good>..<bad> -- <test command>` | `git bisect run <test command>` |
+| Step | Command |
+| :--- | :--- |
+| Start work from the latest `main` | `git fetch`, then `git switch -c <branch> --no-track origin/main` |
+| Commit | Stage the change, then `git commit` |
+| Stay current with `main` | `git fetch`, then `git rebase origin/main` |
+| Fold a fix into an earlier commit | `git commit --fixup <commit>`, then `git rebase --autosquash origin/main` |
+| Push the branch | `git push -u origin <branch>` |
+| Push it again after a rebase | `git push --force-with-lease` |
+| Find the commit that broke something | `git bisect start <bad> <good>`, then `git bisect run <test command>` |
 
-jj doesn't read git's configuration, so it needs your identity and signing key in its own (`jj config edit --user`):
+Every commit must be signed, so set up signing once on each machine (`git config --global --edit`):
 
-```toml
+```gitconfig
 [user]
-name = "Your Name"
-email = "you@example.com"  # the email GitHub verifies your signatures against
+    name = Your Name
+    email = you@example.com  # the email GitHub verifies your signatures against
+    signingkey = /path/to/your-signing-key.pub
 
-[signing]
-behavior = "drop"  # don't sign while working: jj rewrites commits on almost every command
-backend = "ssh"    # or "gpg"
-key = "/path/to/your-signing-key.pub"
+[gpg]
+    format = ssh  # or "openpgp"
 
-[revsets]
-git-sign-on-push = "~signed() & mine()"
+[commit]
+    gpgsign = true
 
-[working-copy]
-eol-conversion = "input"  # store text with LF line endings, as .gitattributes asks git to
+[tag]
+    gpgsign = true
 ```
 
-With this, `jj git push` signs every unsigned commit of yours before it leaves the machine, so every commit that reaches GitHub is signed.
-Commits made with git are signed by git's own settings, as before.
-To check signatures locally, set `signing.backends.ssh.allowed-signers` to the same allowed-signers file as git's `gpg.ssh.allowedSignersFile`.
-Push with `jj push`, never plain `jj git push`.
-`jj push` is the estate's alias: it runs this repository's pre-push hooks from `.pre-commit-config.yaml`, which scan the commits being pushed for secrets with gitleaks, and then runs `jj git push` with the same arguments.
-Hallow's jj configuration provides it; on a machine Hallow doesn't manage, copy it from Hallow's `dotfiles/.config/jj/conf.d/estate.toml`.
-With git, install the hooks once, so they scan staged changes before each commit and the commits being pushed before each push: `pre-commit install --hook-type pre-commit --hook-type pre-push`.
-`eol-conversion` applies only to files jj reads after it is set, so set it before creating or cloning a repository.
+Install the hooks once in each clone, before the first commit: `pre-commit install --hook-type pre-commit --hook-type pre-push`.
+They scan staged changes before each commit, and the commits being pushed before each push, for secrets with gitleaks.
+Cloning doesn't install them, and without them nothing scans on your machine.
+Never skip them with `--no-verify`.
 
 ### Trunk-based development
 
 - `main` is the trunk. It is always releasable: it builds, every test passes, and the docs are consistent.
-- All work happens on short-lived branches (bookmarks, in jj) cut from the latest `main`, merged back within a day or two.
+- All work happens on short-lived branches cut from the latest `main`, merged back within a day or two.
 - Name branches `<type>/<issue-number>-<short-slug>`, for example `feat/12-config-loader` or `docs/15-install-guide`.
 - Rebase on `main` to stay current; never merge `main` into a branch.
 - Every change lands through a pull request, without squashing, so each atomic commit reaches `main` intact.
   The `Land` workflow lands it, never GitHub's merge button, as [Pull requests](#pull-requests) describes.
-- Every commit is signed with a key on its author's GitHub account, whichever tool makes it.
+- Every commit is signed with a key on its author's GitHub account.
 - Unfinished capabilities stay unwired from user-facing surfaces (not registered as commands, tools, or config keys) until they are done.
 
 ### Issue before code

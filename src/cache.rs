@@ -146,7 +146,7 @@ impl Cache {
             )?;
         }
         // Branches are kept twice: as local branches, which `HEAD` and the checks read,
-        // and as `origin/*`, which tell jj and the push scan what GitHub already has
+        // and as `origin/*`, which tell the push scan what GitHub already has
         // (ADR-0012).
         self.git(
             Some(&path),
@@ -164,7 +164,7 @@ impl Cache {
         Ok(path)
     }
 
-    /// Environment variables that make git, and jj through git, authenticate with `gh`, as
+    /// Environment variables that make git authenticate with `gh`, as
     /// the cache's own commands do, without writing it to any configuration (ADR-0008).
     pub fn git_env(&self) -> Vec<(String, String)> {
         vec![
@@ -475,7 +475,7 @@ mod tests {
         assert_eq!(
             String::from_utf8_lossy(&tracking.stdout),
             "second\nfirst\n",
-            "origin/* follows GitHub too, for jj and the push scan"
+            "origin/* follows GitHub too, for the push scan"
         );
         assert_eq!(
             files(&path).unwrap(),

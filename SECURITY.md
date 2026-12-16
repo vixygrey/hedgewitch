@@ -34,7 +34,7 @@ In scope is anything that breaks the promises it makes about that power:
 - running a repository's code during a walk without `--build`, or escaping Hedgewitch's clone cache;
 - a crafted repository, grounds file, or `gh` response that makes Hedgewitch act on a repository you didn't name.
 
-Out of scope: vulnerabilities in `gh`, `git`, `jj`, or Cargo themselves, which go to their own projects; and anything that needs control of your machine or GitHub account already.
+Out of scope: vulnerabilities in `gh`, `git`, or Cargo themselves, which go to their own projects; and anything that needs control of your machine or GitHub account already.
 
 ## Dependencies
 

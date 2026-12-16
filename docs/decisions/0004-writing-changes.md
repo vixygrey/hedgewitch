@@ -1,6 +1,6 @@
 # ADR-0004: Prune and press change repositories through a Writ, a pull request, and commits signed locally
 
-**Status:** Accepted
+**Status:** Accepted, amended by [ADR-0017](0017-git-alone.md)
 **Date:** 2026-12-14, in UTC
 **Refs:** [#8](https://github.com/vixygrey/hedgewitch/issues/8), [#9](https://github.com/vixygrey/hedgewitch/issues/9), [#10](https://github.com/vixygrey/hedgewitch/issues/10), [ADR-0003](0003-reading-the-estate.md)
 

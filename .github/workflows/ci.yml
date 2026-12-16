@@ -26,20 +26,11 @@ jobs:
         run: rustup toolchain install
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      # Prune's tests make, sign, and push commits with jj and git, and run pre-commit's
-      # pre-push hooks (ADR-0012); overgrowth's read a pnpm lockfile (ADR-0015). jj is
-      # pinned by version and checksum; move all three by hand.
-      - name: Install jj, pre-commit, and pnpm for the tests
-        env:
-          JJ_VERSION: 0.48.0
-          JJ_SHA256: 8b9f6a597d9c06a6e12cc4462438ce0b19c8bf493344423f8d66a099601ffd2e
+      # Prune's tests make, sign, and push commits with git, and run pre-commit's pre-push
+      # hooks (ADR-0012, ADR-0017); overgrowth's read a pnpm lockfile (ADR-0015). Both are
+      # pinned by version; move them by hand.
+      - name: Install pre-commit and pnpm for the tests
         run: |
-          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/jj.tar.gz" \
-            "https://github.com/jj-vcs/jj/releases/download/v${JJ_VERSION}/jj-v${JJ_VERSION}-x86_64-unknown-linux-musl.tar.gz"
-          echo "${JJ_SHA256}  $RUNNER_TEMP/jj.tar.gz" | sha256sum --check --strict
-          mkdir -p "$HOME/.local/bin"
-          tar --extract --gzip --file "$RUNNER_TEMP/jj.tar.gz" --directory "$HOME/.local/bin" ./jj
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           pipx install pre-commit==4.7.0
           # pnpm's own install script fetches its native binary, so it must run.
           npm install --global pnpm@12.3.4
