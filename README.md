@@ -162,7 +162,7 @@ An under-scoped one is reported against each repository it can't read, with an e
 
 Not yet published. When it is:
 
-- macOS (Apple silicon) and static Linux (x86-64, arm64) binaries on each release
+- Static Linux (x86-64, arm64) binaries on each release
 - Homebrew
 - `cargo install hedgewitch`
 
