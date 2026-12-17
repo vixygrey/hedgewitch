@@ -22,6 +22,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Every branch's history, so the next step can tell the pull request's commits
+          # from main's.
+          fetch-depth: 0
+      # Pull requests land as merge commits, so main's ruleset can't refuse merge commits,
+      # and this refuses them inside a pull request instead (ADR-0022 in Quickening).
+      - name: No merge commits in the pull request
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          merges=$(git rev-list --merges "refs/remotes/origin/$BASE_REF..$HEAD")
+          if [ -n "$merges" ]; then
+            echo "These commits in the pull request are merge commits:"
+            printf '%s\n' "$merges" | git log --no-walk --stdin --format='  %h %s'
+            echo "Rebase the branch on origin/$BASE_REF instead of merging it, then push again."
+            exit 1
+          fi
       - name: Install the Rust release rust-toolchain.toml pins
         run: rustup toolchain install
       - run: cargo fmt --all --check
