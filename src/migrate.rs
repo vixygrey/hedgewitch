@@ -380,7 +380,7 @@ Each link in the first column is the record's last text.
         ],
     )?;
     let mut relinked = Vec::new();
-    for path in markdown.split(' ').filter(|path| path.ends_with(".md")) {
+    for path in markdown.split('\0').filter(|path| path.ends_with(".md")) {
         let full = root.join(path);
         if !full.exists() {
             continue;
