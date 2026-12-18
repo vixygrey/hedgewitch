@@ -94,24 +94,30 @@ Archiving makes a repository read-only, and only its Settings on GitHub can undo
 
 ### `hedgewitch tend` — keep the records in order
 
-Runs inside one repository's checkout, in its CI or on your machine, and checks its decision records against the format Muniment's [decision-records](https://github.com/vixygrey/muniment/blob/main/docs/decisions/decision-records.md) sets ([tend](docs/decisions/tend.md)):
+Runs inside one repository's checkout, in its CI or on your machine, and checks its decision records and requirement areas against the formats Muniment's [decision-records](https://github.com/vixygrey/muniment/blob/main/docs/decisions/decision-records.md) and [requirement-areas](https://github.com/vixygrey/muniment/blob/main/docs/decisions/requirement-areas.md) set ([tend](docs/decisions/tend.md)):
 
 ```sh
 hedgewitch tend            # check, changing nothing
 hedgewitch tend --index    # write the index's topic table, then check
 hedgewitch tend --migrate  # draft topic files from numbered ADRs, then check
+
+# check anchored requirement areas against the tests and the change since main
+cargo test --workspace --locked -- --list | hedgewitch tend --tests - --base origin/main
 ```
 
 - Each record in `docs/decisions/` has its frontmatter, a decision paragraph of at most 3 sentences and 60 words, its four sections, one to three options with one chosen, dated History lines, and at most 250 words without History.
-- Every link into `docs/decisions/` from the repository's Markdown leads to a file.
+- Each area in `docs/requirements/` has its frontmatter (`area`, `paths`, `anchored`), its four sections, at most 800 words, and requirements with one ID prefix, MUST, SHOULD, or MAY, at most 2 sentences, and one `Test:` or `Check:` each.
+- In an anchored area, every `Test:` names a test in the list `--tests` reads, and with `--base`, a change that touches the area's `paths` also touches the area ([requirement-area-checks](docs/decisions/requirement-area-checks.md)).
+- Every link into `docs/decisions/` or `docs/requirements/` from the repository's Markdown leads to a file.
 - The index, `docs/decisions/README.md`, links to Muniment's estate-wide records, and holds the topic table that `--index` writes between the lines `<!-- tend:topics -->` and `<!-- /tend:topics -->`.
 
 Each problem is printed as `path:line: what is wrong`.
+An area with more than 15 requirements, and a requirement with a vague word such as "fast" and no number, are printed as warnings, which don't change the exit status.
 `tend` exits 0 when all is in order, 1 when a rule fails, 2 for wrong usage, and 3 when it fails itself, such as outside a git checkout; anything but 0 fails a CI check.
 A repository still on numbered ADRs fails until it moves to topic files.
 `--migrate` drafts that move and commits nothing ([tend-migrate](docs/decisions/tend-migrate.md)). Each record still in force becomes a draft topic file, with its decision, options, consequences, and a History linking its last text; the index gets a Former numbers table; and links to the numbered files lead to their topics.
 What only a person can write, such as each decision paragraph, is left marked `(to be written: …)`, and `tend` fails until every mark is gone and each record is within the limits.
-Checking requirement areas ([#61](https://github.com/vixygrey/hedgewitch/issues/61)) and a GitHub Action to run it ([#62](https://github.com/vixygrey/hedgewitch/issues/62)) are not built yet.
+A GitHub Action to run it ([#62](https://github.com/vixygrey/hedgewitch/issues/62)) is not built yet.
 
 ## The grounds file
 

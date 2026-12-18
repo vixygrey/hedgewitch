@@ -28,8 +28,8 @@ Requirements for `hedgewitch tend` and `tend --migrate`, in the format Muniment'
   Test: `tend::tests::options_are_one_to_three_with_one_chosen`, `tend::tests::history_lines_start_with_a_date`
 - **TEND-7:** A record MUST have at most 250 words: whitespace-separated tokens with a letter or digit, frontmatter and History aside, headings included.
   Test: `tend::tests::words_are_counted_without_frontmatter_and_history`
-- **TEND-8:** Every relative link into `docs/decisions/` from the Markdown git lists MUST resolve.
-  Test: `tend::tests::links_into_the_decisions_must_resolve`
+- **TEND-8:** Every relative link into `docs/decisions/` or `docs/requirements/` from the Markdown git lists MUST resolve.
+  Test: `tend::tests::links_into_the_decisions_must_resolve`, `requirements::tests::links_into_the_requirements_must_resolve`
 - **TEND-9:** The index MUST hold, between `<!-- tend:topics -->` and `<!-- /tend:topics -->`, the table `--index` writes: each title linked, with area, scope, and status, or "No decision records yet."; outside Muniment it MUST link Muniment's records.
   Test: `tend::tests::the_index_is_checked`, `tend::tests::an_index_with_no_records_says_so`, `tend::tests::a_record_in_the_format_passes`
 - **TEND-10:** Each problem MUST print as `path:line: what is wrong`; `tend` exits 0 clean, 1 when a rule fails, 2 for wrong usage, and 3 when it fails itself.
@@ -48,7 +48,6 @@ Requirements for `hedgewitch tend` and `tend --migrate`, in the format Muniment'
 ## Non-goals
 
 - Judging a paragraph's wording, tense, or subject: that is review's.
-- Checking requirement areas, which #61 adds.
 - Committing a migration.
 
 ## Related decisions

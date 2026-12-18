@@ -81,8 +81,8 @@ enum Rite {
         #[arg(long, value_name = "PATH")]
         grounds: Option<PathBuf>,
     },
-    /// Check a repository's decision records and their index, from inside its checkout,
-    /// changing nothing. Exits 0 when all is in order, 1 when a rule fails, 2 for wrong usage,
+    /// Check a repository's decision records, their index, and its requirement areas, from
+    /// inside its checkout, changing nothing. Exits 0 when all is in order, 1 when a rule fails, 2 for wrong usage,
     /// and 3 when tend itself fails.
     Tend {
         /// The repository's root. Defaults to the current directory.
@@ -96,6 +96,15 @@ enum Rite {
         /// nothing: finish each draft until tend passes.
         #[arg(long, conflicts_with = "index")]
         migrate: bool,
+        /// The output of the repository's test-listing command, such as `cargo test -- --list`,
+        /// or - to read it from stdin. Every `Test:` in an anchored requirement area must name
+        /// a test it lists.
+        #[arg(long, value_name = "FILE")]
+        tests: Option<PathBuf>,
+        /// The commit a change starts from, such as origin/main. An anchored requirement area
+        /// fails when the change touches its paths but not the area.
+        #[arg(long, value_name = "REV")]
+        base: Option<String>,
     },
 }
 
@@ -140,14 +149,36 @@ fn main() -> ExitCode {
             dir,
             index,
             migrate,
-        } => run_tend(&dir.unwrap_or_else(|| PathBuf::from(".")), index, migrate),
+            tests,
+            base,
+        } => run_tend(
+            &dir.unwrap_or_else(|| PathBuf::from(".")),
+            index,
+            migrate,
+            tests,
+            base,
+        ),
     }
 }
 
 /// Runs `tend`, printing each problem and a summary on stdout and anything that stopped it
 /// on stderr. Exits 1 when a rule fails and 3 when tend itself fails (decisions/tend.md).
-fn run_tend(root: &std::path::Path, index: bool, migrate: bool) -> ExitCode {
+fn run_tend(
+    root: &std::path::Path,
+    index: bool,
+    migrate: bool,
+    tests: Option<PathBuf>,
+    base: Option<String>,
+) -> ExitCode {
     const FAILED: u8 = 3;
+    let tests = match tests.as_deref().map(read_test_list).transpose() {
+        Ok(tests) => tests,
+        Err(error) => {
+            eprintln!("hedgewitch tend: {error}");
+            return ExitCode::from(FAILED);
+        }
+    };
+    let inputs = hedgewitch::requirements::Inputs { tests, base };
     if migrate {
         match hedgewitch::migrate::migrate(root, &hedgewitch::dates::today()) {
             Ok(done) => println!(
@@ -178,23 +209,47 @@ fn run_tend(root: &std::path::Path, index: bool, migrate: bool) -> ExitCode {
             }
         }
     }
-    match tend::check(root) {
+    match tend::check(root, &inputs) {
         Ok(outcome) => {
             for problem in &outcome.problems {
                 println!("{problem}");
+            }
+            for warning in &outcome.warnings {
+                println!(
+                    "{}:{}: warning: {}",
+                    warning.path, warning.line, warning.message
+                );
             }
             let records = match outcome.records {
                 1 => "1 decision record".to_string(),
                 n => format!("{n} decision records"),
             };
+            let areas = match outcome.areas {
+                0 => None,
+                1 => Some("1 requirement area".to_string()),
+                n => Some(format!("{n} requirement areas")),
+            };
+            let warned = match outcome.warnings.len() {
+                0 => String::new(),
+                1 => ", with 1 warning".to_string(),
+                n => format!(", with {n} warnings"),
+            };
             match outcome.problems.len() {
                 0 => {
-                    println!("{records}, all in order.");
+                    match &areas {
+                        Some(areas) => println!("{records} and {areas}, all in order{warned}."),
+                        None => println!("{records}, all in order{warned}."),
+                    }
                     ExitCode::SUCCESS
                 }
                 n => {
                     let problems = if n == 1 { "problem" } else { "problems" };
-                    println!("{n} {problems} in {records} and their links.");
+                    match &areas {
+                        Some(areas) => println!(
+                            "{n} {problems} in {records}, {areas}, and their links{warned}."
+                        ),
+                        None => println!("{n} {problems} in {records} and their links{warned}."),
+                    }
                     ExitCode::FAILURE
                 }
             }
@@ -204,6 +259,22 @@ fn run_tend(root: &std::path::Path, index: bool, migrate: bool) -> ExitCode {
             ExitCode::from(FAILED)
         }
     }
+}
+
+/// Reads a test list from `path`, or from stdin when it is `-`.
+fn read_test_list(path: &std::path::Path) -> Result<hedgewitch::requirements::TestList, String> {
+    let text = if path == std::path::Path::new("-") {
+        std::io::read_to_string(std::io::stdin())
+            .map_err(|error| format!("couldn't read the test list from stdin: {error}."))?
+    } else {
+        std::fs::read_to_string(path).map_err(|error| {
+            format!(
+                "couldn't read the test list {}: {error}. Check that it exists and is readable.",
+                path.display()
+            )
+        })?
+    };
+    Ok(hedgewitch::requirements::TestList::parse(&text))
 }
 
 /// Runs `press`, printing its plan and what it did on stdout, asking on the terminal

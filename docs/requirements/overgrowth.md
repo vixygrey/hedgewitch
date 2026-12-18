@@ -40,12 +40,10 @@ Overgrowth is dependencies behind their newest release, possibly unused, or pinn
   Test: `report::tests::the_report_matches_its_schema`
 - **GROW-13:** A missing `cargo`, `pnpm`, or `npm` MUST be an error for the repositories that need it, and the walk goes on.
   Check: review of `src/overgrowth.rs` and `src/npm.rs`.
-- **GROW-14:** Every committed `flake.lock` MUST be read without Nix. Only direct inputs are judged; a following input through the one it follows, and one without `lastModified` not at all.
+- **GROW-14:** Every committed `flake.lock` MUST be read without Nix, and a `flake.nix` without one noted. Only direct inputs are judged; a following input through the one it follows, and one without `lastModified` not at all.
   Test: `flake_inputs::tests::direct_inputs_with_times_are_read`
 - **GROW-15:** An input MUST be stale when its `lastModified` is more than `stale-input-days`, 90 by default, before the walk, giving its name, source, revision, date, and age; the report's `settings` states the limit.
   Test: `flake_inputs::tests::inputs_older_than_the_limit_are_stale`, `grounds::tests::overgrowth_settings_are_read_and_checked`
-- **GROW-16:** A `flake.nix` with no `flake.lock` MUST be noted.
-  Check: review of `src/flake_inputs.rs`.
 
 ## Non-goals
 

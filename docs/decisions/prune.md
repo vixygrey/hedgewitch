@@ -32,4 +32,4 @@ Prune cuts only leavings, in a temporary worktree, and signs, verifies, and scan
 
 - 2026-12-15: decided as ADR-0012; [its last text](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0012-prune-mechanics.md).
 - 2026-12-16: ADR-0017 made git its only tool, and refused a repository whose hooks can't scan the push.
-- 2026-12-18: moved to this topic file, with its detailed rules in [prune-and-press.md](../requirements/prune-and-press.md) (#65).
+- 2026-12-18: moved to this topic file, with its detailed rules in [prune.md](../requirements/prune.md) (#65).
