@@ -31,6 +31,8 @@ pub const TOPICS_END: &str = "<!-- /tend:topics -->";
 const MUNIMENT_DECISIONS: &str = "https://github.com/vixygrey/muniment/";
 /// A record's sections, in order.
 const SECTIONS: [&str; 4] = ["Decision", "Options considered", "Consequences", "History"];
+/// What `tend --migrate` writes where a person has yet to write something (ADR-0019).
+pub const TO_BE_WRITTEN: &str = "(to be written";
 /// The parts of the one-sentence decision, in order.
 const SENTENCE: [&str; 5] = [
     "In the context of ",
@@ -290,7 +292,7 @@ fn is_muniment_url(url: &str) -> bool {
 }
 
 /// The URL of the repository's `origin` remote, or nothing when it has none.
-fn origin(root: &Path) -> Result<Option<String>, Error> {
+pub(crate) fn origin(root: &Path) -> Result<Option<String>, Error> {
     let args = ["config", "--get", "remote.origin.url"];
     let output = run_git(root, &args)?;
     match output.status.code() {
@@ -306,7 +308,7 @@ fn origin(root: &Path) -> Result<Option<String>, Error> {
     }
 }
 
-fn run_git(root: &Path, args: &[&str]) -> Result<std::process::Output, Error> {
+pub(crate) fn run_git(root: &Path, args: &[&str]) -> Result<std::process::Output, Error> {
     Command::new("git")
         .arg("-C")
         .arg(root)
@@ -318,7 +320,7 @@ fn run_git(root: &Path, args: &[&str]) -> Result<std::process::Output, Error> {
         })
 }
 
-fn git(root: &Path, args: &[&str]) -> Result<String, Error> {
+pub(crate) fn git(root: &Path, args: &[&str]) -> Result<String, Error> {
     let output = run_git(root, args)?;
     if !output.status.success() {
         return Err(Error::Git {
@@ -448,6 +450,14 @@ fn parse_record(
         }
     }
 
+    for (offset, line) in text.lines().enumerate() {
+        if line.contains(TO_BE_WRITTEN) {
+            problem(
+                offset + 1,
+                "the migration left this for a person to write (ADR-0019).".to_string(),
+            );
+        }
+    }
     let blocks = blocks(body);
     let line_of = |offset: usize| body_line + body[..offset].matches('\n').count();
     let mut title = None;
@@ -476,7 +486,10 @@ fn parse_record(
                 ..
             },
         ) => {
-            if let Some(message) = sentence_problem(body[block.start..block.end].trim_end()) {
+            let sentence = body[block.start..block.end].trim_end();
+            if let Some(message) = sentence_problem(sentence)
+                && !sentence.contains(TO_BE_WRITTEN)
+            {
                 problem(line_of(block.start), message);
             }
         }
@@ -613,7 +626,7 @@ fn parse_record(
 }
 
 /// Whether `stem` is lowercase words joined by hyphens.
-fn is_topic_name(stem: &str) -> bool {
+pub(crate) fn is_topic_name(stem: &str) -> bool {
     !stem.is_empty()
         && stem.split('-').all(|word| {
             !word.is_empty()
@@ -672,7 +685,7 @@ pub fn count_words(text: &str) -> usize {
 }
 
 /// Whether `text` is a real date, written `YYYY-MM-DD`.
-fn is_date(text: &str) -> bool {
+pub(crate) fn is_date(text: &str) -> bool {
     let bytes = text.as_bytes();
     if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
         return false;
@@ -920,7 +933,7 @@ fn link_problems(root: &Path, path: &str, text: &str) -> Vec<Problem> {
 
 /// Where a link in the file `from` leads in the repository, from its root, or nothing for a
 /// link elsewhere: to another site, to a heading in the same file, or above the root.
-fn local_target(from: &str, dest: &str) -> Option<PathBuf> {
+pub(crate) fn local_target(from: &str, dest: &str) -> Option<PathBuf> {
     if dest.is_empty() || dest.starts_with('#') {
         return None;
     }
