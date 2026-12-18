@@ -16,6 +16,7 @@ To add one, copy [_template.md](_template.md) to `<topic>.md`, then run `hedgewi
 | [Press](press.md) | press | repo | Accepted |
 | [Prune](prune.md) | prune | repo | Accepted |
 | [Reading repositories](reading-repositories.md) | reading | repo | Accepted |
+| [Releases](releases.md) | build | repo | Accepted |
 | [Slow roots](slow-roots.md) | walk | repo | Accepted |
 | [Stale flake inputs](stale-flake-inputs.md) | overgrowth | repo | Accepted |
 | [tend --migrate](tend-migrate.md) | tend | repo | Accepted |
