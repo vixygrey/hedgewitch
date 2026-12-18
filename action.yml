@@ -34,8 +34,8 @@ runs:
         # sets all three, and the release workflow refuses a tag whose builds don't reproduce
         # them.
         HEDGEWITCH_VERSION: "0.2.0"
-        HEDGEWITCH_SHA256_X86_64: "9f9fdf6119f33b01dccaa17b653a68d0c5ec082cf637b921649d47c85a5e322d"
-        HEDGEWITCH_SHA256_AARCH64: "07a2586a542fa455980cfb525fa82824224671df026a1507e3521f0a43bd8943"
+        HEDGEWITCH_SHA256_X86_64: "1e5e9f24a6cd453cb01e72d113f6f043e24b004bb7e1322abeace757a0398c98"
+        HEDGEWITCH_SHA256_AARCH64: "c08dd1a5fd68bfbba76c2dfe9d1ec6b14677aef8426be64bc51e618c1fb58f76"
         RUNNER_OS_NAME: ${{ runner.os }}
         RUNNER_ARCH_NAME: ${{ runner.arch }}
       run: |
