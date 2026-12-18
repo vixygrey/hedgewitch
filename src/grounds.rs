@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 use kdl::{KdlDocument, KdlNode, KdlValue};
 use serde::Serialize;
 
+use crate::cache;
+
 /// The environment variable that names the grounds file.
 pub const ENV_VAR: &str = "HEDGEWITCH_GROUNDS";
 
@@ -54,13 +56,43 @@ pub struct Leavings {
     pub replace: bool,
 }
 
-/// Where the house style is set.
+/// Where the house style is set (decisions/shared-files.md).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Drift {
-    /// The brand guide drift is judged against, as `owner/repository/path`.
-    pub brand: Option<String>,
     /// Where each repository's masthead should be.
     pub masthead: Option<String>,
+    /// The repository holding the estate's copies of the shared files.
+    pub baseline: Option<Baseline>,
+    /// The shared files every repository is compared with the baseline on, in the order
+    /// the grounds file lists them.
+    pub shared: Vec<Shared>,
+}
+
+/// The repository, and the directory in it, that holds the estate's shared files.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Baseline {
+    pub owner: String,
+    pub repo: String,
+    /// The directory the files are in, from the repository's root, with no slash at either
+    /// end; empty for the root itself.
+    pub path: String,
+}
+
+/// A shared file, and how a repository's copy is compared with the baseline's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Shared {
+    /// The file's path in each repository, from its root.
+    pub path: String,
+    pub compare: Compare,
+}
+
+/// How a repository's copy of a shared file is compared with the baseline's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Compare {
+    /// Byte for byte (`file`).
+    Bytes,
+    /// Every `##` heading of the baseline's copy appears in the repository's (`sections`).
+    Sections,
 }
 
 /// How slow roots are judged (decisions/slow-roots.md).
@@ -419,24 +451,127 @@ impl Reader<'_> {
         self.no_arguments(node)?;
         self.no_properties(node)?;
         let mut drift = Drift::default();
+        // The first `file` or `sections`, to point at if there's no baseline to compare with.
+        let mut first_shared: Option<&KdlNode> = None;
         for child in self.children(node) {
-            let slot = match child.name().value() {
-                "brand" => &mut drift.brand,
-                "masthead" => &mut drift.masthead,
-                other => return Err(self.unknown(child, other, &["brand", "masthead"])),
-            };
-            if slot.is_some() {
-                return Err(self.at(
-                    child,
-                    format!("`{}` appears twice in `drift`", child.name().value()),
-                    None,
-                ));
-            }
+            let name = child.name().value();
+            let twice = || self.at(child, format!("`{name}` appears twice in `drift`"), None);
             self.no_children(child)?;
-            self.no_properties(child)?;
-            *slot = Some(self.one_argument(child)?);
+            match name {
+                "masthead" => {
+                    if drift.masthead.is_some() {
+                        return Err(twice());
+                    }
+                    self.no_properties(child)?;
+                    drift.masthead = Some(self.one_argument(child)?);
+                }
+                "baseline" => {
+                    if drift.baseline.is_some() {
+                        return Err(twice());
+                    }
+                    drift.baseline = Some(self.baseline(child)?);
+                }
+                "file" | "sections" => {
+                    self.no_properties(child)?;
+                    let path = self.one_argument(child)?;
+                    self.relative_path(child, name, &path, false)?;
+                    if drift.shared.iter().any(|shared| shared.path == path) {
+                        return Err(self.at(
+                            child,
+                            format!("`{path}` is listed twice in `drift`"),
+                            Some("list each shared file once, with `file` or `sections`".into()),
+                        ));
+                    }
+                    let compare = if name == "file" {
+                        Compare::Bytes
+                    } else {
+                        Compare::Sections
+                    };
+                    drift.shared.push(Shared { path, compare });
+                    first_shared.get_or_insert(child);
+                }
+                other => {
+                    return Err(self.unknown(
+                        child,
+                        other,
+                        &["masthead", "baseline", "file", "sections"],
+                    ));
+                }
+            }
+        }
+        if let Some(child) = first_shared
+            && drift.baseline.is_none()
+        {
+            return Err(self.at(
+                child,
+                format!(
+                    "`{}` needs a `baseline` in `drift` to compare with",
+                    child.name().value()
+                ),
+                Some("add one: baseline \"owner/repository\" path=\"directory\"".into()),
+            ));
         }
         Ok(drift)
+    }
+
+    /// `baseline "owner/repository" path="directory"`, where `path` is optional.
+    fn baseline(&self, node: &KdlNode) -> Result<Baseline, Error> {
+        let named = self.one_argument(node)?;
+        let (owner, repo) = named
+            .split_once('/')
+            .filter(|(owner, repo)| cache::valid_name(owner) && cache::valid_name(repo))
+            .ok_or_else(|| {
+                self.at(
+                    node,
+                    format!("`baseline` must be `owner/repository`, not `{named}`"),
+                    None,
+                )
+            })?;
+        let mut path = String::new();
+        for entry in node.entries() {
+            let Some(property) = entry.name() else {
+                continue;
+            };
+            match property.value() {
+                "path" => {
+                    let value = self.string(node, "path", entry.value())?;
+                    path = value.trim_end_matches('/').to_string();
+                    self.relative_path(node, "path", &path, true)?;
+                }
+                other => return Err(self.unknown_property(node, other, &["path"])),
+            }
+        }
+        Ok(Baseline {
+            owner: owner.into(),
+            repo: repo.into(),
+            path,
+        })
+    }
+
+    /// Checks that `path`, the value of `what`, is relative and stays inside the
+    /// repository. With `directory`, a path that is now empty, the root, is allowed.
+    fn relative_path(
+        &self,
+        node: &KdlNode,
+        what: &str,
+        path: &str,
+        directory: bool,
+    ) -> Result<(), Error> {
+        if directory && path.is_empty() {
+            return Ok(());
+        }
+        let outside = path.starts_with('/')
+            || path
+                .split('/')
+                .any(|part| part.is_empty() || part == "." || part == "..");
+        if outside {
+            return Err(self.at(
+                node,
+                format!("`{what}` must be a path inside the repository, not `{path}`"),
+                Some("write it from the repository's root, with no `/` at the start and no `.` or `..`".into()),
+            ));
+        }
+        Ok(())
     }
 
     fn slow_roots(&self, node: &KdlNode) -> Result<SlowRoots, Error> {
@@ -697,8 +832,92 @@ mod tests {
         assert_eq!(grounds.leavings.patterns, [".agent/", "PLAN*.md"]);
         assert!(!grounds.leavings.replace);
         assert_eq!(
-            grounds.drift.brand.as_deref(),
-            Some("vixygrey/vixygrey/.assets/BRAND.md")
+            grounds.drift.baseline,
+            Some(Baseline {
+                owner: "vixygrey".into(),
+                repo: "quickening".into(),
+                path: "templates/base".into(),
+            })
+        );
+        assert_eq!(
+            grounds.drift.shared.last(),
+            Some(&Shared {
+                path: "AGENTS.md".into(),
+                compare: Compare::Sections,
+            })
+        );
+    }
+
+    #[test]
+    fn shared_files_are_read_in_order_with_their_baseline() {
+        let grounds = parse_text(&format!(
+            "{REPO}drift {{\n    file \".github/dependabot.yml\"\n    sections \"CONTRIBUTING.md\"\n    baseline \"o/base\"\n}}\n"
+        ))
+        .unwrap();
+        assert_eq!(
+            grounds.drift.baseline,
+            Some(Baseline {
+                owner: "o".into(),
+                repo: "base".into(),
+                path: String::new(),
+            })
+        );
+        assert_eq!(
+            grounds.drift.shared,
+            [
+                Shared {
+                    path: ".github/dependabot.yml".into(),
+                    compare: Compare::Bytes,
+                },
+                Shared {
+                    path: "CONTRIBUTING.md".into(),
+                    compare: Compare::Sections,
+                },
+            ]
+        );
+        let trailing = parse_text(&format!(
+            "{REPO}drift {{\n    baseline \"o/base\" path=\"templates/base/\"\n}}\n"
+        ))
+        .unwrap();
+        assert_eq!(trailing.drift.baseline.unwrap().path, "templates/base");
+    }
+
+    #[test]
+    fn shared_file_mistakes_are_errors() {
+        let drift = |body: &str| invalid(&format!("{REPO}drift {{\n{body}}}\n")).0;
+        assert_eq!(
+            drift("    file \".editorconfig\"\n"),
+            "`file` needs a `baseline` in `drift` to compare with"
+        );
+        assert_eq!(
+            drift("    baseline \"o/b\"\n    file \"a\"\n    sections \"a\"\n"),
+            "`a` is listed twice in `drift`"
+        );
+        assert_eq!(
+            drift("    baseline \"quickening\"\n"),
+            "`baseline` must be `owner/repository`, not `quickening`"
+        );
+        assert_eq!(
+            drift("    baseline \"o/b/c\"\n"),
+            "`baseline` must be `owner/repository`, not `o/b/c`"
+        );
+        assert_eq!(
+            drift("    baseline \"o/b\" root=\"x\"\n"),
+            "unknown property `root` on `baseline`"
+        );
+        for path in ["/etc/passwd", "../x", "a//b", "./a"] {
+            assert_eq!(
+                drift(&format!("    baseline \"o/b\"\n    file \"{path}\"\n")),
+                format!("`file` must be a path inside the repository, not `{path}`")
+            );
+        }
+        assert_eq!(
+            drift("    baseline \"o/b\" path=\"../templates\"\n"),
+            "`path` must be a path inside the repository, not `../templates`"
+        );
+        assert_eq!(
+            drift("    brand \"vixygrey/muniment/.assets/BRAND.md\"\n"),
+            "unknown node `brand`"
         );
     }
 
@@ -863,8 +1082,8 @@ mod tests {
             "`grounds` appears twice"
         );
         assert_eq!(
-            invalid("grounds owner=\"o\" {\n    repo \"r\"\n}\ndrift {\n    brand \"a\"\n    brand \"b\"\n}\n").0,
-            "`brand` appears twice in `drift`"
+            invalid("grounds owner=\"o\" {\n    repo \"r\"\n}\ndrift {\n    masthead \"a\"\n    masthead \"b\"\n}\n").0,
+            "`masthead` appears twice in `drift`"
         );
     }
 

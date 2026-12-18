@@ -11,7 +11,7 @@ use crate::drift;
 use crate::flake_inputs;
 use crate::gh::{self, Gh};
 use crate::github;
-use crate::grounds::{Grounds, Repo};
+use crate::grounds::{Drift, Grounds, Repo};
 use crate::leavings;
 use crate::npm;
 use crate::overgrowth;
@@ -53,13 +53,61 @@ pub fn walk(grounds: &Grounds, gh: &Gh, cache: &Cache, build: bool) -> Result<Re
         slow_roots: grounds.slow_roots,
         overgrowth: grounds.overgrowth,
     };
+    let baseline = read_baseline(cache, &grounds.drift)?;
     let mut report = Report::new(&grounds.owner, settings);
     for repo in &grounds.repos {
         report
             .repos
-            .push(walk_repo(grounds, repo, gh, cache, build)?);
+            .push(walk_repo(grounds, &baseline, repo, gh, cache, build)?);
     }
     Ok(report)
+}
+
+/// The baseline's copies of the shared files, read once for every repository: none when
+/// the grounds file names no baseline, and the reason when they can't be read, which each
+/// repository's report then carries as an error (decisions/shared-files.md).
+type BaselineCopies = Result<Vec<drift::BaselineCopy>, String>;
+
+fn read_baseline(cache: &Cache, drift: &Drift) -> Result<BaselineCopies, Error> {
+    let Some(baseline) = &drift.baseline else {
+        return Ok(Ok(Vec::new()));
+    };
+    let named = format!("{}/{}", baseline.owner, baseline.repo);
+    let clone = match cache.clone_or_fetch(&baseline.owner, &baseline.repo) {
+        Ok(clone) => clone,
+        Err(error) => {
+            let error = stop_on_cache(error)?;
+            return Ok(Err(format!(
+                "Couldn't read the baseline {named} for shared files: {error}"
+            )));
+        }
+    };
+    let mut copies = Vec::new();
+    for shared in &drift.shared {
+        let at = drift::baseline_path(baseline, &shared.path);
+        let bytes = match cache.read_bytes(&clone, "HEAD", &at) {
+            Ok(Some(bytes)) => bytes,
+            Ok(None) => {
+                return Ok(Err(format!(
+                    "The baseline {named} has no {at} to compare {} with: fix the grounds \
+                     file's `drift`, or add the file to the baseline.",
+                    shared.path
+                )));
+            }
+            Err(error) => {
+                let error = stop_on_cache(error)?;
+                return Ok(Err(format!(
+                    "Couldn't read {at} in the baseline {named}: {error}"
+                )));
+            }
+        };
+        copies.push(drift::BaselineCopy {
+            shared: shared.clone(),
+            source: format!("{named}:{at}"),
+            bytes,
+        });
+    }
+    Ok(Ok(copies))
 }
 
 /// Walks one repository. Errors that would stop every repository's walk are returned;
@@ -67,6 +115,7 @@ pub fn walk(grounds: &Grounds, gh: &Gh, cache: &Cache, build: bool) -> Result<Re
 /// what failed still run.
 fn walk_repo(
     grounds: &Grounds,
+    baseline: &BaselineCopies,
     repo: &Repo,
     gh: &Gh,
     cache: &Cache,
@@ -130,6 +179,31 @@ fn walk_repo(
         github.description.as_deref(),
         &files,
     ));
+    match baseline {
+        Ok(copies) => {
+            for copy in copies {
+                let path = &copy.shared.path;
+                let room = if files.contains(path) {
+                    match cache.read_bytes(&clone, "HEAD", path) {
+                        Ok(bytes) => bytes,
+                        Err(error) => {
+                            let error = stop_on_cache(error)?;
+                            report
+                                .errors
+                                .push(format!("Couldn't read {path} for drift: {error}"));
+                            continue;
+                        }
+                    }
+                } else {
+                    None
+                };
+                report
+                    .findings
+                    .extend(drift::compare(copy, room.as_deref()));
+            }
+        }
+        Err(reason) => report.errors.push(reason.clone()),
+    }
     let settings = &grounds.slow_roots;
     match slow_roots::read(gh, owner, &repo.name, &github.default_branch, settings) {
         Ok(workflows) => {
@@ -182,8 +256,8 @@ fn stop_on_cache(error: cache::Error) -> Result<String, Error> {
 mod tests {
     use super::*;
     use crate::gh::tests::{fake_gh, temp_dir};
-    use crate::grounds::{Drift, Leavings, Overgrowth, SlowRoots};
-    use crate::report::{DriftKind, Finding, Missing};
+    use crate::grounds::{Baseline, Compare, Leavings, Overgrowth, Shared, SlowRoots};
+    use crate::report::{DriftKind, Finding, Missing, SharedState};
     use std::path::Path;
     use std::process::Command;
 
@@ -201,13 +275,19 @@ mod tests {
 
     /// A remote for `owner/repo` under `remotes`, with `paths` committed.
     fn remote(remotes: &Path, owner: &str, repo: &str, paths: &[&str]) {
+        let files: Vec<(&str, &str)> = paths.iter().map(|path| (*path, "x")).collect();
+        remote_with(remotes, owner, repo, &files);
+    }
+
+    /// A remote for `owner/repo` under `remotes`, with each `(path, contents)` committed.
+    fn remote_with(remotes: &Path, owner: &str, repo: &str, files: &[(&str, &str)]) {
         let work = remotes.join("work").join(repo);
         std::fs::create_dir_all(&work).unwrap();
         git(&work, &["init", "--quiet", "--initial-branch=main"]);
-        for path in paths {
+        for (path, contents) in files {
             let file = work.join(path);
             std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-            std::fs::write(file, "x").unwrap();
+            std::fs::write(file, contents).unwrap();
         }
         git(&work, &["add", "--all"]);
         git(&work, &["commit", "--quiet", "-m", "chore: plant"]);
@@ -274,6 +354,7 @@ mod tests {
                 Finding::Outdated { dependency, .. } => format!("outdated {dependency}"),
                 Finding::PossiblyUnused { dependency, .. } => format!("unused {dependency}"),
                 Finding::StaleInput { input, .. } => format!("stale {input}"),
+                Finding::SharedFile { path, .. } => format!("shared file {path}"),
             })
             .collect();
         assert_eq!(
@@ -294,6 +375,143 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    /// A walk of `garden`, with `drift` comparing its shared files with `o/base`.
+    fn walk_shared(name: &str, drift: Drift) -> Report {
+        let dir = temp_dir(name);
+        let remotes = dir.join("remotes");
+        remote_with(
+            &remotes,
+            "o",
+            "garden",
+            &[
+                ("README.md", "x"),
+                (".editorconfig", "root = false\n"),
+                ("AGENTS.md", "# AGENTS.md\n\n## One\n\n## Ours\n"),
+            ],
+        );
+        remote_with(
+            &remotes,
+            "o",
+            "base",
+            &[
+                ("templates/dot-editorconfig", "root = true\n"),
+                ("templates/AGENTS.md", "# AGENTS.md\n\n## One\n\n## Two\n"),
+                ("templates/dot-gitattributes", "* text=auto\n"),
+            ],
+        );
+        let gh = Gh::new(
+            fake_gh(&dir, r#"{"description":"A garden","default_branch":"main","archived":false,"enabled":true,"workflows":[]}"#, "", 0).to_string_lossy(),
+        );
+        let cache = Cache::with_remote(
+            dir.join("cache"),
+            gh.clone(),
+            format!("file://{}", remotes.display()),
+        );
+        let mut grounds = grounds(&[("garden", None)]);
+        grounds.drift = drift;
+        walk(&grounds, &gh, &cache, false).unwrap()
+    }
+
+    fn shared(path: &str, compare: Compare) -> Shared {
+        Shared {
+            path: path.into(),
+            compare,
+        }
+    }
+
+    fn base() -> Option<Baseline> {
+        Some(Baseline {
+            owner: "o".into(),
+            repo: "base".into(),
+            path: "templates".into(),
+        })
+    }
+
+    #[test]
+    fn a_walk_compares_shared_files_with_the_baseline() {
+        let report = walk_shared(
+            "walk-shared",
+            Drift {
+                baseline: base(),
+                shared: vec![
+                    shared(".editorconfig", Compare::Bytes),
+                    shared("AGENTS.md", Compare::Sections),
+                    shared(".gitattributes", Compare::Bytes),
+                ],
+                ..Drift::default()
+            },
+        );
+        let [garden] = report.repos.as_slice() else {
+            panic!("one repository: {report:?}");
+        };
+        assert_eq!(garden.errors, Vec::<String>::new());
+        let shared: Vec<(&str, &str, SharedState, &[String])> = garden
+            .findings
+            .iter()
+            .filter_map(|finding| match finding {
+                Finding::SharedFile {
+                    path,
+                    baseline,
+                    state,
+                    sections,
+                    ..
+                } => Some((
+                    path.as_str(),
+                    baseline.as_str(),
+                    *state,
+                    sections.as_slice(),
+                )),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            shared,
+            [
+                (
+                    ".editorconfig",
+                    "o/base:templates/dot-editorconfig",
+                    SharedState::Differs,
+                    &[][..]
+                ),
+                (
+                    "AGENTS.md",
+                    "o/base:templates/AGENTS.md",
+                    SharedState::MissingSections,
+                    &["Two".to_string()][..]
+                ),
+                (
+                    ".gitattributes",
+                    "o/base:templates/dot-gitattributes",
+                    SharedState::Missing,
+                    &[][..]
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_shared_file_the_baseline_lacks_is_an_error_in_every_report() {
+        let report = walk_shared(
+            "walk-shared-missing",
+            Drift {
+                baseline: base(),
+                shared: vec![shared(".gitignore", Compare::Bytes)],
+                ..Drift::default()
+            },
+        );
+        let [garden] = report.repos.as_slice() else {
+            panic!("one repository: {report:?}");
+        };
+        assert_eq!(
+            garden.errors,
+            [
+                "The baseline o/base has no templates/dot-gitignore to compare .gitignore with: \
+              fix the grounds file's `drift`, or add the file to the baseline."
+            ]
+        );
+        assert_eq!(report.exit_status(), 1);
     }
 
     #[test]
