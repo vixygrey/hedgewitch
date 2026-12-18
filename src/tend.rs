@@ -2,7 +2,7 @@
 //! their index (ADR-0018).
 //!
 //! The format is the one Muniment's `decision-records.md` sets: one file per topic in
-//! `docs/decisions/`, with frontmatter, a one-sentence decision, four sections, and at most
+//! `docs/decisions/`, with frontmatter, a decision paragraph, four sections, and at most
 //! 250 words without History. [`check`] reports every way a repository breaks it, and
 //! [`write_index`] writes the topic table its index holds.
 
@@ -33,14 +33,10 @@ const MUNIMENT_DECISIONS: &str = "https://github.com/vixygrey/muniment/";
 const SECTIONS: [&str; 4] = ["Decision", "Options considered", "Consequences", "History"];
 /// What `tend --migrate` writes where a person has yet to write something (ADR-0019).
 pub const TO_BE_WRITTEN: &str = "(to be written";
-/// The parts of the one-sentence decision, in order.
-const SENTENCE: [&str; 5] = [
-    "In the context of ",
-    ", facing ",
-    "we chose ",
-    " over ",
-    "accepting ",
-];
+/// The most sentences a decision paragraph may have.
+pub const PARAGRAPH_SENTENCES: usize = 3;
+/// The most words a decision paragraph may have.
+pub const PARAGRAPH_WORDS: usize = 60;
 
 /// One way the repository breaks the format, at a line of a file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -486,21 +482,20 @@ fn parse_record(
                 ..
             },
         ) => {
-            let sentence = body[block.start..block.end].trim_end();
-            if let Some(message) = sentence_problem(sentence)
-                && !sentence.contains(TO_BE_WRITTEN)
+            let paragraph = body[block.start..block.end].trim_end();
+            if let Some(message) = paragraph_problem(paragraph)
+                && !paragraph.contains(TO_BE_WRITTEN)
             {
                 problem(line_of(block.start), message);
             }
         }
         _ => problem(
             body_line,
-            "the one-sentence decision, a paragraph starting \"In the context of\", comes right \
-             after the title."
+            "the decision paragraph comes right after the title: what is chosen, over what, why, \
+             and the cost."
                 .to_string(),
         ),
     }
-
     let sections: Vec<(usize, &Block)> = blocks
         .iter()
         .enumerate()
@@ -521,8 +516,7 @@ fn parse_record(
         if sections[0].0 != 2 {
             problem(
                 line_of(blocks[2].start),
-                "only the one-sentence decision goes between the title and `## Decision`."
-                    .to_string(),
+                "only the decision paragraph goes between the title and `## Decision`.".to_string(),
             );
         }
         let section = |n: usize| {
@@ -650,31 +644,63 @@ fn split_frontmatter(text: &str) -> Option<(&str, &str, usize)> {
     None
 }
 
-/// What is wrong with the one-sentence decision, if anything.
-fn sentence_problem(sentence: &str) -> Option<String> {
-    let form = "it reads \"In the context of …, facing …, we chose … over …, to …, accepting ….\"";
-    if sentence.contains('\n') {
-        return Some(format!("the decision is one sentence on one line; {form}"));
+/// What is wrong with the decision paragraph, if anything.
+fn paragraph_problem(paragraph: &str) -> Option<String> {
+    let sentences = count_sentences(paragraph);
+    if sentences > PARAGRAPH_SENTENCES {
+        return Some(format!(
+            "the decision paragraph has {sentences} sentences; it has at most \
+             {PARAGRAPH_SENTENCES}: what is chosen, over what, why, and the cost."
+        ));
     }
-    if !sentence.starts_with(SENTENCE[0]) {
-        return Some(format!("the decision starts \"In the context of\"; {form}"));
+    let words = count_words(paragraph);
+    if words > PARAGRAPH_WORDS {
+        return Some(format!(
+            "the decision paragraph has {words} words; it has at most {PARAGRAPH_WORDS}."
+        ));
     }
-    let mut rest = &sentence[SENTENCE[0].len()..];
-    for part in &SENTENCE[1..] {
-        match rest.find(part) {
-            Some(at) => rest = &rest[at + part.len()..],
-            None => {
-                return Some(format!(
-                    "the decision has no \"{}\" where it should; {form}",
-                    part.trim_start_matches(", ").trim()
-                ));
-            }
-        }
-    }
-    if !sentence.ends_with('.') {
-        return Some(format!("the decision ends with a full stop; {form}"));
+    if !paragraph.ends_with(['.', '!', '?']) {
+        return Some("the decision paragraph ends with a full stop.".to_string());
     }
     None
+}
+
+/// The sentences in `text`: each ends with `.`, `!`, or `?`, perhaps before a closing mark,
+/// at the end or before whitespace and a capital letter, digit, or mark that can start one.
+/// So "e.g. the" doesn't end a sentence.
+pub fn count_sentences(text: &str) -> usize {
+    let chars: Vec<char> = text.trim().chars().collect();
+    let mut count = 0;
+    let mut i = 0;
+    while i < chars.len() {
+        if matches!(chars[i], '.' | '!' | '?') {
+            let mut j = i + 1;
+            while j < chars.len()
+                && matches!(chars[j], ')' | '"' | '\'' | '`' | '*' | '_' | '”' | '’')
+            {
+                j += 1;
+            }
+            if j == chars.len() {
+                count += 1;
+            } else if chars[j].is_whitespace() {
+                let mut k = j;
+                while k < chars.len() && chars[k].is_whitespace() {
+                    k += 1;
+                }
+                if k < chars.len()
+                    && (chars[k].is_uppercase()
+                        || chars[k].is_ascii_digit()
+                        || matches!(chars[k], '`' | '"' | '*' | '_' | '[' | '(' | '“'))
+                {
+                    count += 1;
+                }
+            }
+            i = j;
+        } else {
+            i += 1;
+        }
+    }
+    count
 }
 
 /// The words in `text`: whitespace-separated tokens with a letter or digit in them.
@@ -1004,7 +1030,7 @@ scope: repo
 
 # Planting
 
-In the context of a garden, facing frost, we chose spring over autumn, to save seedlings, accepting a later harvest.
+The garden is sown in spring, rather than autumn, so the seedlings live. The cost is a later harvest.
 
 ## Decision
 
@@ -1172,22 +1198,43 @@ The estate-wide records are [Muniment's](https://github.com/vixygrey/muniment/tr
     }
 
     #[test]
-    fn the_decision_is_one_sentence_in_its_form() {
-        let record = RECORD.replace(", facing frost", ", with frost about");
-        assert_one(
-            &one_record("sentence", &record),
-            "planting.md:10: the decision has no \"facing\" where it should",
+    fn the_decision_paragraph_is_short() {
+        let record = RECORD.replace(
+            "The cost is a later harvest.",
+            "The cost is a later harvest. Frost is rare in May. Snow is rarer.",
         );
-        let record = RECORD.replace("to save seedlings, ", "to save seedlings,\n");
         assert_one(
-            &one_record("two-lines", &record),
-            "one sentence on one line",
+            &one_record("four-sentences", &record),
+            "planting.md:10: the decision paragraph has 4 sentences; it has at most 3",
         );
-        let record = RECORD.replace("In the context of a garden, f", "F");
+        let record = RECORD.replace(
+            "The cost is a later harvest.",
+            &format!(
+                "The cost is a later harvest, {}.",
+                vec!["word"; 50].join(" ")
+            ),
+        );
         assert_one(
-            &one_record("no-context", &record),
-            "starts \"In the context of\"",
+            &one_record("long-paragraph", &record),
+            "has 69 words; it has at most 60",
         );
+        let record = RECORD.replace("a later harvest.", "a later harvest");
+        assert_one(&one_record("no-stop", &record), "ends with a full stop");
+        // Written one sentence per line, the paragraph is the same paragraph.
+        let record = RECORD.replace("live. The cost", "live.\nThe cost");
+        assert_eq!(one_record("one-per-line", &record), Vec::<String>::new());
+    }
+
+    #[test]
+    fn sentences_are_counted_at_their_ends() {
+        assert_eq!(count_sentences("One. Two? Three!"), 3);
+        assert_eq!(
+            count_sentences("Tools, e.g. a spade, stay. `walk` reports."),
+            2
+        );
+        assert_eq!(count_sentences("It runs `walk`. It costs 2 minutes."), 2);
+        assert_eq!(count_sentences("Version 1.2 ships. 3 jobs run."), 2);
+        assert_eq!(count_sentences("No full stop"), 0);
     }
 
     #[test]
@@ -1198,10 +1245,10 @@ The estate-wide records are [Muniment's](https://github.com/vixygrey/muniment/tr
             "planting.md:21: the sections are `## Decision`, `## Options considered`",
         );
         let record = RECORD.replace("# Planting\n", "# Planting\n\nA preamble.\n");
-        let problems = one_record("preamble", &record);
-        assert_eq!(problems.len(), 2, "{problems:#?}");
-        assert!(problems[0].contains(":10: the decision starts \"In the context of\""));
-        assert!(problems[1].contains(":12: only the one-sentence decision goes between"));
+        assert_one(
+            &one_record("preamble", &record),
+            ":12: only the decision paragraph goes between",
+        );
         let record = RECORD.replace("## Decision\n", "## Decision\n\n# Again\n");
         assert_one(&one_record("two-titles", &record), "one `# ` heading");
     }

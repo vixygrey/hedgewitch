@@ -3,7 +3,7 @@
 //!
 //! Each ADR still in force becomes a draft topic file. What can be moved, moves: the title,
 //! status, date, Decision, Alternatives considered, and Consequences. What a person must write,
-//! the one-sentence decision and the area, is left marked [`TO_BE_WRITTEN`], which
+//! the decision paragraph and the area, is left marked [`TO_BE_WRITTEN`], which
 //! `tend` fails until it is gone. Nothing is committed.
 
 use std::collections::BTreeMap;
@@ -23,7 +23,7 @@ scope: repo
 
 # The topic, in a few words
 
-In the context of the situation, facing the problem, we chose the option over the main alternative, to achieve the goal, accepting the cost.
+What is chosen, and the alternative it is chosen over, with the project, a part of it, or every repository as the subject. Why, in one sentence. The cost, in one sentence.
 
 ## Decision
 
@@ -616,7 +616,7 @@ scope: repo
 
 # {title}
 
-{TO_BE_WRITTEN}: In the context of …, facing …, we chose … over …, to …, accepting ….)
+{TO_BE_WRITTEN}: the decision paragraph: what is chosen, over what, why, and the cost, in at most three sentences.)
 
 ## Decision
 
@@ -759,8 +759,8 @@ mod tests {
         assert!(
             spring.starts_with(
                 "---\nstatus: accepted\ndate: 2026-12-13\narea: (to be written: the part of the \
-             project this governs)\nscope: repo\n---\n\n# Sow in spring\n\n(to be written: In the \
-             context of"
+             project this governs)\nscope: repo\n---\n\n# Sow in spring\n\n(to be written: the \
+             decision paragraph"
             ),
             "{spring}"
         );
@@ -855,8 +855,8 @@ mod tests {
                 .unwrap()
                 .replace("(to be written: the part of the project this governs)", "garden")
                 .replace(
-                    "(to be written: In the context of …, facing …, we chose … over …, to …, accepting ….)",
-                    "In the context of a garden, facing frost, we chose this over that, to grow, accepting work.",
+                    "(to be written: the decision paragraph: what is chosen, over what, why, and the cost, in at most three sentences.)",
+                    "The garden grows this rather than that, so it thrives. The cost is work.",
                 )
                 .replace("(to be written: why, in one line.)", "it grows.");
             std::fs::write(path, text).unwrap();

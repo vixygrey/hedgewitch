@@ -1,6 +1,6 @@
 # ADR-0018: tend checks a repository's decision records in its own CI, and writes their index
 
-**Status:** Accepted
+**Status:** Accepted, amended by [ADR-0020](0020-tend-decision-paragraph.md)
 **Date:** 2026-12-18, in UTC
 **Refs:** [#58](https://github.com/vixygrey/hedgewitch/issues/58), [#59](https://github.com/vixygrey/hedgewitch/issues/59), [vixygrey/quickening#84](https://github.com/vixygrey/quickening/issues/84), Muniment's [decision-records.md](https://github.com/vixygrey/muniment/blob/main/docs/decisions/decision-records.md), [ADR-0002](0002-dependencies-and-libraries.md)
 

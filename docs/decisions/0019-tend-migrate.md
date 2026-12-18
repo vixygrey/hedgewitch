@@ -1,6 +1,6 @@
 # ADR-0019: tend --migrate drafts topic files from numbered records, for a person to finish
 
-**Status:** Accepted
+**Status:** Accepted, amended by [ADR-0020](0020-tend-decision-paragraph.md)
 **Date:** 2026-12-18, in UTC
 **Refs:** [#60](https://github.com/vixygrey/hedgewitch/issues/60), [ADR-0018](0018-tend-decision-records.md), Muniment's [decision-records.md](https://github.com/vixygrey/muniment/blob/main/docs/decisions/decision-records.md)
 

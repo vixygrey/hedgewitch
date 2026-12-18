@@ -154,7 +154,7 @@ fn run_tend(root: &std::path::Path, index: bool, migrate: bool) -> ExitCode {
                 "Drafted {} topic files from {} numbered records, wrote a new {}, deleted the \
                  numbered records, and pointed links to them in {} other files at their topics. \
                  Nothing is committed.\n\
-                 Finish each draft until tend passes: write the one-sentence decision and the \
+                 Finish each draft until tend passes: write the decision paragraph and the \
                  area, merge topics that belong together, and cut each to {} words.\n",
                 done.drafts.len(),
                 done.numbered,

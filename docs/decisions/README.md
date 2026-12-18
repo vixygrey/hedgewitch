@@ -24,5 +24,6 @@ To add one, copy [0000-template.md](0000-template.md) to the next number and add
 | [0015](0015-javascript-overgrowth.md) | JavaScript overgrowth reads each committed lockfile through pnpm or npm, asks the registry for the newest releases, and scans leniently for unused packages | Accepted |
 | [0016](0016-walk-build.md) | walk --build finds unused crates with the compiler's lint, counting a crate unused only where every unit that receives it says so | Accepted |
 | [0017](0017-git-alone.md) | Prune and press use git alone, and refuse a repository whose hooks can't scan the push | Accepted |
-| [0018](0018-tend-decision-records.md) | tend checks a repository's decision records in its own CI, and writes their index | Accepted |
-| [0019](0019-tend-migrate.md) | tend --migrate drafts topic files from numbered records, for a person to finish | Accepted |
+| [0018](0018-tend-decision-records.md) | tend checks a repository's decision records in its own CI, and writes their index | Accepted, amended by [0020](0020-tend-decision-paragraph.md) |
+| [0019](0019-tend-migrate.md) | tend --migrate drafts topic files from numbered records, for a person to finish | Accepted, amended by [0020](0020-tend-decision-paragraph.md) |
+| [0020](0020-tend-decision-paragraph.md) | tend checks a short decision paragraph, not the one-sentence decision | Accepted |
