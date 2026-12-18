@@ -1,0 +1,946 @@
+//! Requirement areas, as `tend` checks them (decisions/tend.md,
+//! decisions/requirement-area-checks.md).
+//!
+//! The format is the one Muniment's `requirement-areas.md` sets: an optional file per area in
+//! `docs/requirements/`, with frontmatter naming the area, the code paths it governs, and
+//! whether it is anchored; four sections; and at most 800 words. An anchored area is also
+//! checked against the repository's test list and, given a base commit, against git's diff.
+
+use std::collections::{BTreeSet, HashSet};
+use std::path::Path;
+
+use pulldown_cmark::HeadingLevel;
+
+use crate::tend::{
+    Block, Error, Kind, Problem, blocks, count_sentences, count_words, git, is_topic_name,
+    list_item_text, only_list, read, split_frontmatter,
+};
+
+/// Where requirement areas live, from the repository's root.
+pub const REQUIREMENTS: &str = "docs/requirements";
+/// The template a new area is copied from, which isn't an area.
+const TEMPLATE: &str = "_template.md";
+/// The most words an area may have, without frontmatter.
+pub const WORD_LIMIT: usize = 800;
+/// How many requirements an area has before tend warns: "about 15".
+pub const REQUIREMENT_GUIDE: usize = 15;
+/// The most sentences one requirement may have.
+pub const REQUIREMENT_SENTENCES: usize = 2;
+/// An area's sections, in order.
+const SECTIONS: [&str; 4] = ["Purpose", "Requirements", "Non-goals", "Related decisions"];
+/// Words that say nothing measurable unless a number is nearby.
+const VAGUE: [&str; 8] = [
+    "fast",
+    "slow",
+    "secure",
+    "robust",
+    "appropriate",
+    "efficient",
+    "reasonable",
+    "scalable",
+];
+
+/// The names the repository's test-listing command printed.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TestList {
+    names: HashSet<String>,
+}
+
+impl TestList {
+    /// Reads a test-listing command's output: each line is a name exactly as printed, except
+    /// that the `: test` or `: bench` Rust's test harness prints after each name is dropped.
+    pub fn parse(text: &str) -> Self {
+        let names = text
+            .lines()
+            .map(|line| line.trim_end_matches('\r'))
+            .map(|line| {
+                line.strip_suffix(": test")
+                    .or_else(|| line.strip_suffix(": bench"))
+                    .unwrap_or(line)
+            })
+            .filter(|name| !name.trim().is_empty())
+            .map(str::to_string)
+            .collect();
+        Self { names }
+    }
+
+    pub fn contains(&self, name: &str) -> bool {
+        self.names.contains(name)
+    }
+}
+
+/// What the anchored checks are given.
+#[derive(Debug, Clone, Default)]
+pub struct Inputs {
+    /// The repository's test list, which every `Test:` in an anchored area must be in.
+    pub tests: Option<TestList>,
+    /// The commit a change starts from; the change is `<base>...HEAD`.
+    pub base: Option<String>,
+}
+
+/// Whether `path` is a requirement area: a Markdown file directly in `docs/requirements/`,
+/// other than a README and the template.
+pub fn is_area_path(path: &str) -> bool {
+    path.strip_prefix(REQUIREMENTS)
+        .and_then(|rest| rest.strip_prefix('/'))
+        .is_some_and(|name| {
+            !name.contains('/') && name.ends_with(".md") && name != "README.md" && name != TEMPLATE
+        })
+}
+
+/// One area, as far as the anchored checks need it.
+struct Area {
+    path: String,
+    paths: Vec<String>,
+    anchored: bool,
+    /// Each test name a `Test:` line gives, and its line.
+    tests: Vec<(usize, String)>,
+}
+
+/// Checks every area in `paths`, adding problems and warnings. Fails only when git or a
+/// file can't be read.
+pub(crate) fn check(
+    root: &Path,
+    paths: &[String],
+    inputs: &Inputs,
+    problems: &mut Vec<Problem>,
+    warnings: &mut Vec<Problem>,
+) -> Result<(), Error> {
+    let mut areas = Vec::new();
+    for path in paths {
+        let text = read(root, path)?;
+        if let Some(area) = parse_area(path, &text, problems, warnings) {
+            areas.push(area);
+        }
+    }
+    for area in areas.iter().filter(|area| area.anchored) {
+        anchored_problems(area, inputs.tests.as_ref(), problems);
+        if let Some(base) = &inputs.base {
+            problems.extend(change_problem(root, area, base)?);
+        }
+    }
+    Ok(())
+}
+
+/// What is wrong with an anchored area's tests.
+fn anchored_problems(area: &Area, tests: Option<&TestList>, problems: &mut Vec<Problem>) {
+    let Some(tests) = tests else {
+        if let Some((line, _)) = area.tests.first() {
+            problems.push(Problem {
+                path: area.path.clone(),
+                line: *line,
+                message: "the area is anchored and names tests, but tend was given no test list. \
+                          Pipe the repository's test-listing command to `hedgewitch tend --tests -`."
+                    .to_string(),
+            });
+        }
+        return;
+    };
+    for (line, name) in &area.tests {
+        if !tests.contains(name) {
+            problems.push(Problem {
+                path: area.path.clone(),
+                line: *line,
+                message: format!(
+                    "the test list has no test named `{name}`. Name a test as the repository's \
+                     test-listing command prints it."
+                ),
+            });
+        }
+    }
+}
+
+/// The problem with a change that touches an anchored area's paths but not the area.
+fn change_problem(root: &Path, area: &Area, base: &str) -> Result<Option<Problem>, Error> {
+    let range = format!("{base}...HEAD");
+    let diff = |pathspecs: &[String]| {
+        let mut args = vec![
+            "diff",
+            "--name-only",
+            "--no-renames",
+            "-z",
+            range.as_str(),
+            "--",
+        ];
+        args.extend(pathspecs.iter().map(String::as_str));
+        git(root, &args)
+    };
+    let globs: Vec<String> = area
+        .paths
+        .iter()
+        .map(|path| format!(":(glob){path}"))
+        .collect();
+    let touched: BTreeSet<String> = diff(&globs)?
+        .split('\0')
+        .filter(|path| !path.is_empty() && *path != area.path)
+        .map(str::to_string)
+        .collect();
+    if touched.is_empty() || !diff(&[format!(":(literal){}", area.path)])?.is_empty() {
+        return Ok(None);
+    }
+    let mut named: Vec<&str> = touched.iter().map(String::as_str).take(3).collect();
+    if touched.len() > named.len() {
+        named.push("…");
+    }
+    Ok(Some(Problem {
+        path: area.path.clone(),
+        line: 1,
+        message: format!(
+            "the change since {base} touches the anchored area's paths ({}) but not the area. \
+             Update its requirements to match the change, in the same pull request.",
+            named.join(", ")
+        ),
+    }))
+}
+
+/// Collects an area's problems and warnings, and returns what the anchored checks need when
+/// its frontmatter can be read.
+fn parse_area(
+    path: &str,
+    text: &str,
+    problems: &mut Vec<Problem>,
+    warnings: &mut Vec<Problem>,
+) -> Option<Area> {
+    let mut problem = |line: usize, message: String| {
+        problems.push(Problem {
+            path: path.to_string(),
+            line,
+            message,
+        });
+    };
+    let mut warning = |line: usize, message: String| {
+        warnings.push(Problem {
+            path: path.to_string(),
+            line,
+            message,
+        });
+    };
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let stem = name.trim_end_matches(".md");
+    if !is_topic_name(stem) {
+        problem(
+            1,
+            format!("{name} isn't an area name: use lowercase words joined by hyphens."),
+        );
+    }
+    let Some((front, body, body_line)) = split_frontmatter(text) else {
+        problem(
+            1,
+            "the area has no frontmatter. Start it with `area`, `paths`, and `anchored` \
+             between two `---` lines, as _template.md does."
+                .to_string(),
+        );
+        return None;
+    };
+
+    let mut area = None;
+    let mut paths = None;
+    let mut anchored = None;
+    for (offset, line) in front.lines().enumerate() {
+        let number = offset + 2;
+        let Some((key, value)) = line.split_once(':') else {
+            problem(
+                number,
+                format!("frontmatter lines are `key: value`; this one is {line:?}."),
+            );
+            continue;
+        };
+        let value = value.trim();
+        let slot = match key {
+            "area" => &mut area,
+            "paths" => &mut paths,
+            "anchored" => &mut anchored,
+            _ => {
+                problem(
+                    number,
+                    format!(
+                        "frontmatter has no key {key:?}; the keys are area, paths, and anchored."
+                    ),
+                );
+                continue;
+            }
+        };
+        if slot.is_some() {
+            problem(number, format!("frontmatter sets {key} twice."));
+            continue;
+        }
+        *slot = Some((number, value.to_string()));
+    }
+    for (key, slot) in [("area", &area), ("paths", &paths), ("anchored", &anchored)] {
+        if slot.is_none() {
+            problem(1, format!("frontmatter has no {key}."));
+        }
+    }
+    if let Some((line, value)) = &area
+        && value != stem
+    {
+        problem(
+            *line,
+            format!("area is {value:?}, but the file is {name}; they match."),
+        );
+    }
+    let paths = paths.and_then(|(line, value)| match parse_paths(&value) {
+        Some(paths) => Some(paths),
+        None => {
+            problem(
+                line,
+                format!(
+                    "paths is {value:?}; it is a list of the code paths the area governs, such \
+                     as [src/vault/**, tests/vault.rs]."
+                ),
+            );
+            None
+        }
+    });
+    let anchored = anchored.and_then(|(line, value)| match value.as_str() {
+        "true" => Some(true),
+        "false" => Some(false),
+        _ => {
+            problem(line, format!("anchored is {value:?}; it is true or false."));
+            None
+        }
+    });
+
+    let blocks = blocks(body);
+    let line_of = |offset: usize| body_line + body[..offset].matches('\n').count();
+    if !matches!(
+        blocks.first(),
+        Some(Block {
+            kind: Kind::Heading(HeadingLevel::H1, _),
+            ..
+        })
+    ) {
+        problem(
+            body_line,
+            "the area doesn't start with its title, a `# ` heading.".to_string(),
+        );
+    }
+    for block in blocks.iter().skip(1) {
+        if let Kind::Heading(HeadingLevel::H1, _) = block.kind {
+            problem(
+                line_of(block.start),
+                "an area has one `# ` heading, its title.".to_string(),
+            );
+        }
+    }
+    let sections: Vec<(usize, &Block)> = blocks
+        .iter()
+        .enumerate()
+        .filter(|(_, block)| matches!(block.kind, Kind::Heading(HeadingLevel::H2, _)))
+        .collect();
+    let names: Vec<&str> = sections
+        .iter()
+        .map(|(_, block)| match &block.kind {
+            Kind::Heading(_, text) => text.as_str(),
+            _ => "",
+        })
+        .collect();
+    let mut tests = Vec::new();
+    if names == SECTIONS {
+        let (index, heading) = sections[1];
+        let end = sections[2].0;
+        match only_list(&blocks[index + 1..end]) {
+            Some(items) if !items.is_empty() => {
+                if items.len() > REQUIREMENT_GUIDE {
+                    warning(
+                        line_of(heading.start),
+                        format!(
+                            "the area has {} requirements; about {REQUIREMENT_GUIDE} keeps it \
+                             reviewable. Split it into two areas if it covers two things.",
+                            items.len()
+                        ),
+                    );
+                }
+                let mut prefix: Option<String> = None;
+                let mut seen = HashSet::new();
+                for item in items {
+                    let line = line_of(item.0);
+                    let found = requirement(list_item_text(&body[item.0..item.1]));
+                    let found = match found {
+                        Ok(found) => found,
+                        Err(message) => {
+                            problem(line, message);
+                            continue;
+                        }
+                    };
+                    match &prefix {
+                        None => prefix = Some(found.prefix.clone()),
+                        Some(wanted) if *wanted != found.prefix => problem(
+                            line,
+                            format!(
+                                "{} doesn't use the area's prefix, {wanted}; an area has one.",
+                                found.id
+                            ),
+                        ),
+                        Some(_) => {}
+                    }
+                    if !seen.insert(found.id.clone()) {
+                        problem(
+                            line,
+                            format!("{} is used twice; each ID is used once.", found.id),
+                        );
+                    }
+                    for message in found.problems {
+                        problem(line, format!("{}: {message}", found.id));
+                    }
+                    for word in found.vague {
+                        warning(
+                            line,
+                            format!(
+                                "{} says {word:?} with no number in it; say how {word} it is, \
+                                 so a test can show it.",
+                                found.id
+                            ),
+                        );
+                    }
+                    tests.extend(
+                        found
+                            .tests
+                            .into_iter()
+                            .map(|(offset, name)| (line + offset, name)),
+                    );
+                }
+            }
+            _ => problem(
+                line_of(heading.start),
+                "`## Requirements` holds one list, an item for each requirement.".to_string(),
+            ),
+        }
+    } else {
+        let line = sections
+            .iter()
+            .zip(SECTIONS)
+            .find(|((_, block), wanted)| {
+                !matches!(&block.kind, Kind::Heading(_, text) if text == wanted)
+            })
+            .map_or(body_line, |((_, block), _)| line_of(block.start));
+        problem(
+            line,
+            format!(
+                "the sections are `## Purpose`, `## Requirements`, `## Non-goals`, and \
+                 `## Related decisions`, in that order, and no others; this area has {}.",
+                if names.is_empty() {
+                    "none".to_string()
+                } else {
+                    names
+                        .iter()
+                        .map(|name| format!("`## {name}`"))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                }
+            ),
+        );
+    }
+    let words = count_words(body);
+    if words > WORD_LIMIT {
+        problem(
+            body_line,
+            format!("the area has {words} words without frontmatter; the limit is {WORD_LIMIT}."),
+        );
+    }
+
+    Some(Area {
+        path: path.to_string(),
+        paths: paths?,
+        anchored: anchored?,
+        tests,
+    })
+}
+
+/// The paths in `[a, b]`, or nothing when the list is empty or isn't one.
+fn parse_paths(value: &str) -> Option<Vec<String>> {
+    let inner = value.strip_prefix('[')?.strip_suffix(']')?;
+    let paths: Vec<String> = inner
+        .split(',')
+        .map(|path| path.trim().to_string())
+        .collect();
+    if paths.iter().any(String::is_empty) {
+        return None;
+    }
+    Some(paths)
+}
+
+/// What one requirement says, and what is wrong with it.
+struct Requirement {
+    id: String,
+    prefix: String,
+    /// The test names its `Test:` line gives, each with its line's offset in the item.
+    tests: Vec<(usize, String)>,
+    problems: Vec<String>,
+    vague: Vec<&'static str>,
+}
+
+/// Reads a requirement's list item, without its marker. An item that doesn't open with its
+/// ID is an error, since nothing else about it can be said.
+fn requirement(text: &str) -> Result<Requirement, String> {
+    let rest = text.strip_prefix("**").ok_or_else(missing_id)?;
+    let (id, rest) = rest.split_once(":**").ok_or_else(missing_id)?;
+    let (prefix, number) = id.rsplit_once('-').ok_or_else(missing_id)?;
+    let prefix_ok = prefix.starts_with(|c: char| c.is_ascii_uppercase())
+        && prefix
+            .chars()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '-');
+    let number_ok = !number.is_empty()
+        && number.bytes().all(|b| b.is_ascii_digit())
+        && !number.starts_with('0');
+    if !prefix_ok || !number_ok {
+        return Err(format!(
+            "{id:?} isn't a requirement ID: the area's prefix in capitals, a hyphen, and a \
+             number with no leading zero, such as VAULT-3."
+        ));
+    }
+    let mut problems = Vec::new();
+    let mut statement = String::new();
+    let mut proofs = Vec::new();
+    for (offset, line) in rest.lines().enumerate() {
+        let line = line.trim();
+        if line.starts_with("- ") || line.starts_with("* ") || line.starts_with("+ ") {
+            break;
+        }
+        if let Some(names) = line.strip_prefix("Test:") {
+            proofs.push((offset, Some(names.trim())));
+        } else if let Some(check) = line.strip_prefix("Check:") {
+            proofs.push((offset, None));
+            if check.trim().is_empty() {
+                problems.push("its `Check:` says nothing; say what shows it.".to_string());
+            }
+        } else if proofs.is_empty() {
+            statement.push(' ');
+            statement.push_str(line);
+        }
+    }
+    let statement = statement.trim();
+    let sentences = count_sentences(statement);
+    if sentences > REQUIREMENT_SENTENCES {
+        problems.push(format!(
+            "it has {sentences} sentences; a requirement has at most {REQUIREMENT_SENTENCES}."
+        ));
+    }
+    let words: Vec<&str> = statement
+        .split(|c: char| !c.is_alphanumeric() && c != '-')
+        .filter(|word| !word.is_empty())
+        .collect();
+    if !words
+        .iter()
+        .any(|word| matches!(*word, "MUST" | "SHOULD" | "MAY"))
+    {
+        problems.push("it says MUST, SHOULD, or MAY.".to_string());
+    }
+    let vague = if statement.chars().any(|c| c.is_ascii_digit()) {
+        Vec::new()
+    } else {
+        VAGUE
+            .into_iter()
+            .filter(|vague| words.iter().any(|word| word.eq_ignore_ascii_case(vague)))
+            .collect()
+    };
+    let mut tests = Vec::new();
+    match proofs.as_slice() {
+        [] => problems.push("it names a `Test:` or a `Check:` that shows it.".to_string()),
+        [(offset, Some(names))] => {
+            let found: Vec<&str> = names.split('`').skip(1).step_by(2).collect();
+            if found.is_empty() || found.iter().any(|name| name.trim().is_empty()) {
+                problems.push(
+                    "its `Test:` names each test in backticks, as the repository's \
+                     test-listing command prints it."
+                        .to_string(),
+                );
+            }
+            tests.extend(
+                found
+                    .into_iter()
+                    .filter(|name| !name.trim().is_empty())
+                    .map(|name| (*offset, name.to_string())),
+            );
+        }
+        [_] => {}
+        _ => problems.push("it has one `Test:` or `Check:` line, not several.".to_string()),
+    }
+    Ok(Requirement {
+        id: id.to_string(),
+        prefix: prefix.to_string(),
+        tests,
+        problems,
+        vague,
+    })
+}
+
+fn missing_id() -> String {
+    "a requirement opens with its ID in bold, such as `**VAULT-3:**`.".to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+    use std::process::Command;
+
+    use super::*;
+    use crate::gh::tests::temp_dir;
+    use crate::tend;
+
+    const AREA: &str = "---
+area: vault
+paths: [src/vault/**, tests/vault.rs]
+anchored: false
+---
+
+# The vault
+
+Requirements for the vault.
+
+## Purpose
+
+The vault keeps secrets.
+
+## Requirements
+
+- **VAULT-1:** The vault MUST refuse a key shorter than 32 bytes.
+  Test: `vault::tests::short_keys_are_refused`
+  - Given a 31-byte key, when it is stored, then the vault refuses it.
+- **VAULT-2:** The vault SHOULD lock after 5 minutes idle.
+  Check: the manual lock test in the release checklist.
+
+## Non-goals
+
+- Sharing secrets.
+
+## Related decisions
+
+- None yet.
+";
+
+    fn git(dir: &Path, args: &[&str]) {
+        let status = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(["-c", "user.name=Test", "-c", "user.email=test@example.com"])
+            .args(["-c", "commit.gpgsign=false"])
+            .args(args)
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?}");
+    }
+
+    /// A git repository holding `files`, with no commits.
+    fn repository(name: &str, files: &[(&str, &str)]) -> PathBuf {
+        let dir = temp_dir(&format!("requirements-{name}"));
+        git(&dir, &["init", "-q", "-b", "main"]);
+        for (path, text) in files {
+            write(&dir, path, text);
+        }
+        dir
+    }
+
+    fn write(dir: &Path, path: &str, text: &str) {
+        let path = dir.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
+    fn outcome(dir: &Path, inputs: &Inputs) -> tend::Outcome {
+        tend::check(dir, inputs).unwrap()
+    }
+
+    fn strings(problems: &[Problem]) -> Vec<String> {
+        problems.iter().map(ToString::to_string).collect()
+    }
+
+    /// The problems with `area` as docs/requirements/vault.md.
+    fn problems(name: &str, area: &str) -> Vec<String> {
+        let dir = repository(name, &[("docs/requirements/vault.md", area)]);
+        strings(&outcome(&dir, &Inputs::default()).problems)
+    }
+
+    fn assert_one(problems: &[String], wanted: &str) {
+        assert!(
+            problems.len() == 1 && problems[0].contains(wanted),
+            "wanted one problem containing {wanted:?}, got {problems:#?}"
+        );
+    }
+
+    #[test]
+    fn an_area_in_the_format_passes() {
+        let dir = repository(
+            "format",
+            &[
+                ("docs/requirements/vault.md", AREA),
+                ("docs/requirements/_template.md", "Not an area.\n"),
+                ("docs/requirements/notes/old.md", "Not an area either.\n"),
+            ],
+        );
+        let outcome = outcome(&dir, &Inputs::default());
+        assert_eq!(outcome.areas, 1);
+        assert_eq!(outcome.problems, []);
+        assert_eq!(outcome.warnings, []);
+    }
+
+    #[test]
+    fn frontmatter_names_the_area_its_paths_and_whether_it_is_anchored() {
+        assert_one(
+            &problems("no-front", "# The vault\n"),
+            "docs/requirements/vault.md:1: the area has no frontmatter",
+        );
+        let found = problems(
+            "front",
+            &AREA
+                .replace("area: vault", "area: safe\nowner: me")
+                .replace("[src/vault/**, tests/vault.rs]", "[src/vault/**, ]")
+                .replace("anchored: false", "anchored: yes"),
+        );
+        assert_eq!(found.len(), 4, "{found:#?}");
+        assert!(found[0].starts_with(
+            "docs/requirements/vault.md:2: area is \"safe\", but the file is vault.md"
+        ));
+        assert!(
+            found[1].starts_with("docs/requirements/vault.md:3: frontmatter has no key \"owner\"")
+        );
+        assert!(
+            found[2].starts_with("docs/requirements/vault.md:4: paths is \"[src/vault/**, ]\"")
+        );
+        assert!(found[3].starts_with("docs/requirements/vault.md:5: anchored is \"yes\""));
+        assert_one(
+            &problems(
+                "no-paths",
+                &AREA.replace("paths: [src/vault/**, tests/vault.rs]\n", ""),
+            ),
+            "frontmatter has no paths.",
+        );
+        let dir = repository(
+            "Bad_Name",
+            &[(
+                "docs/requirements/Bad_Name.md",
+                &AREA.replace("area: vault", "area: Bad_Name"),
+            )],
+        );
+        assert_one(
+            &strings(&outcome(&dir, &Inputs::default()).problems),
+            "Bad_Name.md isn't an area name",
+        );
+    }
+
+    #[test]
+    fn an_areas_sections_come_in_order() {
+        assert_one(
+            &problems("sections", &AREA.replace("## Non-goals", "## Out of scope")),
+            "docs/requirements/vault.md:23: the sections are `## Purpose`, `## Requirements`, \
+             `## Non-goals`, and `## Related decisions`, in that order, and no others; this \
+             area has `## Purpose`, `## Requirements`, `## Out of scope`, `## Related decisions`.",
+        );
+        assert_one(
+            &problems("title", &AREA.replace("# The vault\n", "")),
+            "doesn't start with its title",
+        );
+        assert_one(
+            &problems(
+                "no-list",
+                &AREA.replace("- **VAULT-1:**", "Intro.\n\n- **VAULT-1:**"),
+            ),
+            "vault.md:15: `## Requirements` holds one list",
+        );
+    }
+
+    #[test]
+    fn requirements_have_one_prefix_unique_ids_a_keyword_and_one_proof() {
+        let found = problems(
+            "requirements",
+            &AREA.replace(
+                "- **VAULT-2:**",
+                "- The vault MUST hold.\n  Check: review.\n\
+                 - **VAULT-01:** The vault MUST hold.\n  Check: review.\n\
+                 - **SAFE-3:** The vault MUST hold.\n  Check: review.\n\
+                 - **VAULT-1:** The vault MUST hold.\n  Check: review.\n\
+                 - **VAULT-4:** The vault holds.\n\
+                 - **VAULT-5:** The vault MUST hold.\n  Test: none\n\
+                 - **VAULT-6:** The vault MUST hold.\n  Check: review.\n  Check: again.\n\
+                 - **VAULT-7:** The vault MUST hold.\n  Check:\n\
+                 - **VAULT-2:**",
+            ),
+        );
+        let wanted = [
+            "vault.md:20: a requirement opens with its ID in bold",
+            "vault.md:22: \"VAULT-01\" isn't a requirement ID",
+            "vault.md:24: SAFE-3 doesn't use the area's prefix, VAULT",
+            "vault.md:26: VAULT-1 is used twice",
+            "vault.md:28: VAULT-4: it says MUST, SHOULD, or MAY.",
+            "vault.md:28: VAULT-4: it names a `Test:` or a `Check:`",
+            "vault.md:29: VAULT-5: its `Test:` names each test in backticks",
+            "vault.md:31: VAULT-6: it has one `Test:` or `Check:` line, not several.",
+            "vault.md:34: VAULT-7: its `Check:` says nothing",
+        ];
+        assert_eq!(found.len(), wanted.len(), "{found:#?}");
+        for (found, wanted) in found.iter().zip(wanted) {
+            assert!(
+                found.starts_with(&format!("docs/requirements/{wanted}")),
+                "{found} doesn't start with {wanted}"
+            );
+        }
+    }
+
+    #[test]
+    fn requirements_have_at_most_two_sentences_and_areas_800_words() {
+        assert_one(
+            &problems(
+                "sentences",
+                &AREA.replace(
+                    "shorter than 32 bytes.",
+                    "shorter than 32 bytes. It says so. Then it stops.",
+                ),
+            ),
+            "vault.md:17: VAULT-1: it has 3 sentences; a requirement has at most 2.",
+        );
+        let long = format!("The vault keeps secrets.{}", " And more.".repeat(400));
+        assert_one(
+            &problems("words", &AREA.replace("The vault keeps secrets.", &long)),
+            "vault.md:6: the area has 863 words without frontmatter; the limit is 800.",
+        );
+    }
+
+    #[test]
+    fn many_requirements_and_vague_words_warn_without_failing() {
+        let mut many = String::new();
+        for n in 3..=16 {
+            many.push_str(&format!(
+                "- **VAULT-{n}:** The vault MUST hold {n}.\n  Check: review.\n"
+            ));
+        }
+        many.push_str("- **VAULT-17:** The vault MUST be fast and secure.\n  Check: review.\n");
+        many.push_str(
+            "- **VAULT-18:** The vault MUST unlock fast, within 2 seconds.\n  Check: review.\n",
+        );
+        let dir = repository(
+            "warnings",
+            &[(
+                "docs/requirements/vault.md",
+                &AREA.replace("\n## Non-goals", &format!("{many}\n## Non-goals")),
+            )],
+        );
+        let outcome = outcome(&dir, &Inputs::default());
+        assert_eq!(outcome.problems, []);
+        assert_eq!(
+            strings(&outcome.warnings),
+            [
+                "docs/requirements/vault.md:15: the area has 18 requirements; about 15 keeps it \
+                 reviewable. Split it into two areas if it covers two things.",
+                "docs/requirements/vault.md:50: VAULT-17 says \"fast\" with no number in it; say \
+                 how fast it is, so a test can show it.",
+                "docs/requirements/vault.md:50: VAULT-17 says \"secure\" with no number in it; say \
+                 how secure it is, so a test can show it.",
+            ]
+        );
+    }
+
+    #[test]
+    fn test_lists_are_read_as_printed_without_rusts_suffixes() {
+        let list = TestList::parse(
+            "vault::tests::short_keys_are_refused: test\r\nbench_unlock: bench\n\n\
+             src/vault.test.ts > vault > locks\n3 tests, 1 benchmark\n",
+        );
+        assert!(list.contains("vault::tests::short_keys_are_refused"));
+        assert!(list.contains("bench_unlock"));
+        assert!(list.contains("src/vault.test.ts > vault > locks"));
+        assert!(!list.contains("vault::tests::short_keys_are_refused: test"));
+        assert!(!list.contains(""));
+    }
+
+    #[test]
+    fn an_anchored_areas_tests_must_be_in_the_test_list() {
+        let anchored = AREA.replace("anchored: false", "anchored: true");
+        let dir = repository("anchored", &[("docs/requirements/vault.md", &anchored)]);
+        assert_eq!(
+            strings(&outcome(&dir, &Inputs::default()).problems),
+            [
+                "docs/requirements/vault.md:18: the area is anchored and names tests, but tend was \
+              given no test list. Pipe the repository's test-listing command to \
+              `hedgewitch tend --tests -`."
+            ]
+        );
+        let listed = Inputs {
+            tests: Some(TestList::parse(
+                "vault::tests::short_keys_are_refused: test\n",
+            )),
+            base: None,
+        };
+        assert_eq!(outcome(&dir, &listed).problems, []);
+        let other = Inputs {
+            tests: Some(TestList::parse("vault::tests::long_keys_are_kept: test\n")),
+            base: None,
+        };
+        assert_eq!(
+            strings(&outcome(&dir, &other).problems),
+            [
+                "docs/requirements/vault.md:18: the test list has no test named \
+              `vault::tests::short_keys_are_refused`. Name a test as the repository's \
+              test-listing command prints it."
+            ]
+        );
+        // An area that isn't anchored is never checked against the list.
+        let loose = repository("loose", &[("docs/requirements/vault.md", AREA)]);
+        assert_eq!(outcome(&loose, &other).problems, []);
+    }
+
+    #[test]
+    fn a_change_to_an_anchored_areas_paths_must_touch_the_area() {
+        let anchored = AREA.replace("anchored: false", "anchored: true");
+        let dir = repository(
+            "change",
+            &[
+                ("docs/requirements/vault.md", &anchored),
+                ("src/vault/keys.rs", "// keys\n"),
+                ("src/other.rs", "// other\n"),
+            ],
+        );
+        git(&dir, &["add", "-A"]);
+        git(&dir, &["commit", "-q", "-m", "base"]);
+        let inputs = Inputs {
+            tests: Some(TestList::parse("vault::tests::short_keys_are_refused\n")),
+            base: Some("main".to_string()),
+        };
+        git(&dir, &["switch", "-q", "-c", "change"]);
+        write(&dir, "src/other.rs", "// other, changed\n");
+        git(&dir, &["commit", "-q", "-am", "elsewhere"]);
+        assert_eq!(outcome(&dir, &inputs).problems, []);
+        write(&dir, "src/vault/keys.rs", "// keys, changed\n");
+        git(&dir, &["commit", "-q", "-am", "keys"]);
+        assert_eq!(
+            strings(&outcome(&dir, &inputs).problems),
+            [
+                "docs/requirements/vault.md:1: the change since main touches the anchored area's \
+              paths (src/vault/keys.rs) but not the area. Update its requirements to match the \
+              change, in the same pull request."
+            ]
+        );
+        write(
+            &dir,
+            "docs/requirements/vault.md",
+            &anchored.replace("5 minutes", "4 minutes"),
+        );
+        git(&dir, &["commit", "-q", "-am", "requirements"]);
+        assert_eq!(outcome(&dir, &inputs).problems, []);
+        let unknown = Inputs {
+            base: Some("no-such-branch".to_string()),
+            ..inputs
+        };
+        assert!(matches!(
+            tend::check(&dir, &unknown),
+            Err(Error::Git { .. })
+        ));
+    }
+
+    #[test]
+    fn links_into_the_requirements_must_resolve() {
+        let dir = repository(
+            "links",
+            &[
+                ("docs/requirements/vault.md", AREA),
+                (
+                    "README.md",
+                    "[vault](docs/requirements/vault.md) [gone](docs/requirements/gone.md)\n",
+                ),
+            ],
+        );
+        assert_one(
+            &strings(&outcome(&dir, &Inputs::default()).problems),
+            "README.md:1: the link to docs/requirements/gone.md leads nowhere",
+        );
+    }
+}

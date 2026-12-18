@@ -307,3 +307,81 @@ fn tend_migrates_only_on_its_own_and_fails_itself_with_nothing_to_migrate() {
         "{stderr}"
     );
 }
+
+/// Runs hedgewitch with `stdin` piped in.
+fn hedgewitch_with_stdin(args: &[&str], stdin: &str) -> Output {
+    use std::io::Write;
+    use std::process::Stdio;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_hedgewitch"))
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("hedgewitch should run");
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(stdin.as_bytes())
+        .unwrap();
+    child.wait_with_output().unwrap()
+}
+
+#[test]
+fn tend_checks_anchored_areas_against_a_test_list_from_stdin_or_a_file() {
+    let area = "---
+area: vault
+paths: [src/vault/**]
+anchored: true
+---
+
+# The vault
+
+## Purpose
+
+The vault keeps secrets.
+
+## Requirements
+
+- **VAULT-1:** The vault MUST refuse short keys, and stay fast.
+  Test: `vault::tests::short_keys_are_refused`
+
+## Non-goals
+
+- Sharing secrets.
+
+## Related decisions
+
+- None yet.
+";
+    let dir = checkout("anchored", &[("docs/requirements/vault.md", area)]);
+    let path = dir.to_str().unwrap();
+    let output = hedgewitch(&["tend", path]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stdout).ends_with(
+        "1 problem in 0 decision records, 1 requirement area, and their links, with 1 warning.\n"
+    ));
+    let output = hedgewitch_with_stdin(
+        &["tend", "--tests", "-", path],
+        "vault::tests::short_keys_are_refused: test\n\n1 test, 0 benchmarks\n",
+    );
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "docs/requirements/vault.md:15: warning: VAULT-1 says \"fast\" with no number in it; \
+         say how fast it is, so a test can show it.\n\
+         0 decision records and 1 requirement area, all in order, with 1 warning.\n"
+    );
+    let list = dir.join("tests.txt");
+    std::fs::write(&list, "vault::tests::short_keys_are_refused: test\n").unwrap();
+    let output = hedgewitch(&["tend", "--tests", list.to_str().unwrap(), path]);
+    assert_eq!(output.status.code(), Some(0));
+    let missing = dir.join("missing.txt");
+    let output = hedgewitch(&["tend", "--tests", missing.to_str().unwrap(), path]);
+    assert_eq!(output.status.code(), Some(3));
+    assert!(
+        String::from_utf8_lossy(&output.stderr)
+            .starts_with("hedgewitch tend: couldn't read the test list"),
+    );
+}

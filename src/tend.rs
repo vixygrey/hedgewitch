@@ -1,10 +1,11 @@
-//! `tend`: checks a repository's decision records from inside its own checkout, and writes
-//! their index (decisions/tend.md).
+//! `tend`: checks a repository's decision records and requirement areas from inside its own
+//! checkout, and writes the records' index (decisions/tend.md).
 //!
 //! The format is the one Muniment's `decision-records.md` sets: one file per topic in
 //! `docs/decisions/`, with frontmatter, a decision paragraph, four sections, and at most
 //! 250 words without History. [`check`] reports every way a repository breaks it, and
-//! [`write_index`] writes the topic table its index holds.
+//! [`write_index`] writes the topic table its index holds. Requirement areas are checked in
+//! [`crate::requirements`].
 
 use std::fmt;
 use std::io;
@@ -12,6 +13,8 @@ use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
 use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+
+use crate::requirements::{self, Inputs, REQUIREMENTS};
 
 /// Where decision records live, from the repository's root.
 pub const DECISIONS: &str = "docs/decisions";
@@ -59,8 +62,12 @@ impl fmt::Display for Problem {
 pub struct Outcome {
     /// How many decision records the repository has.
     pub records: usize,
+    /// How many requirement areas the repository has.
+    pub areas: usize,
     /// Every problem, by file and then line.
     pub problems: Vec<Problem>,
+    /// What tend warns about without failing, by file and then line.
+    pub warnings: Vec<Problem>,
 }
 
 /// What [`write_index`] did.
@@ -116,9 +123,10 @@ impl std::error::Error for Error {
     }
 }
 
-/// Checks the repository at `root`: its decision records, their index, and every link into
-/// `docs/decisions/` from its Markdown. Changes nothing.
-pub fn check(root: &Path) -> Result<Outcome, Error> {
+/// Checks the repository at `root`: its decision records, their index, its requirement areas,
+/// and every link into `docs/decisions/` or `docs/requirements/` from its Markdown. `inputs`
+/// give the anchored areas' checks what they need. Changes nothing.
+pub fn check(root: &Path, inputs: &Inputs) -> Result<Outcome, Error> {
     let repository = Repository::read(root)?;
     let mut problems = Vec::new();
     let records = repository.records(&mut problems);
@@ -134,14 +142,25 @@ pub fn check(root: &Path) -> Result<Outcome, Error> {
             ),
         });
     }
+    let mut warnings = Vec::new();
+    requirements::check(
+        root,
+        &repository.area_paths,
+        inputs,
+        &mut problems,
+        &mut warnings,
+    )?;
     for path in repository.markdown() {
         let text = read(root, path)?;
         problems.extend(link_problems(root, path, &text));
     }
     problems.sort_by(|a, b| (&a.path, a.line).cmp(&(&b.path, b.line)));
+    warnings.sort_by(|a, b| (&a.path, a.line).cmp(&(&b.path, b.line)));
     Ok(Outcome {
         records: repository.record_paths.len(),
+        areas: repository.area_paths.len(),
         problems,
+        warnings,
     })
 }
 
@@ -173,6 +192,8 @@ struct Repository {
     files: Vec<String>,
     /// The decision records' paths, sorted.
     record_paths: Vec<String>,
+    /// The requirement areas' paths, sorted.
+    area_paths: Vec<String>,
     index: Option<Index>,
     /// Whether this is Muniment, the one repository with estate-wide records.
     is_muniment: bool,
@@ -225,6 +246,11 @@ impl Repository {
             .filter(|path| is_record_path(path))
             .cloned()
             .collect();
+        let area_paths = files
+            .iter()
+            .filter(|path| requirements::is_area_path(path))
+            .cloned()
+            .collect();
         let index = if files.iter().any(|path| path == INDEX) {
             Some(Index {
                 text: read(root, INDEX)?,
@@ -237,6 +263,7 @@ impl Repository {
             root: root.to_path_buf(),
             files,
             record_paths,
+            area_paths,
             index,
             is_muniment,
         })
@@ -330,7 +357,7 @@ pub(crate) fn git(root: &Path, args: &[&str]) -> Result<String, Error> {
     })
 }
 
-fn read(root: &Path, path: &str) -> Result<String, Error> {
+pub(crate) fn read(root: &Path, path: &str) -> Result<String, Error> {
     let path = root.join(path);
     std::fs::read_to_string(&path).map_err(|source| Error::Read { path, source })
 }
@@ -632,7 +659,7 @@ pub(crate) fn is_topic_name(stem: &str) -> bool {
 
 /// Splits frontmatter from the body, returning the frontmatter's lines, the body, and the
 /// body's first line number.
-fn split_frontmatter(text: &str) -> Option<(&str, &str, usize)> {
+pub(crate) fn split_frontmatter(text: &str) -> Option<(&str, &str, usize)> {
     let rest = text.strip_prefix("---\n")?;
     let mut offset = 0;
     for (n, line) in rest.split_inclusive('\n').enumerate() {
@@ -739,13 +766,13 @@ pub(crate) fn is_date(text: &str) -> bool {
 }
 
 /// A top-level block of a Markdown document.
-struct Block {
-    kind: Kind,
-    start: usize,
-    end: usize,
+pub(crate) struct Block {
+    pub(crate) kind: Kind,
+    pub(crate) start: usize,
+    pub(crate) end: usize,
 }
 
-enum Kind {
+pub(crate) enum Kind {
     /// A heading, and its text.
     Heading(HeadingLevel, String),
     Paragraph,
@@ -759,7 +786,7 @@ fn parser(text: &str) -> Parser<'_> {
 }
 
 /// The top-level blocks of `text`, in order.
-fn blocks(text: &str) -> Vec<Block> {
+pub(crate) fn blocks(text: &str) -> Vec<Block> {
     let mut blocks: Vec<Block> = Vec::new();
     let mut depth = 0usize;
     let mut item_start = 0;
@@ -819,7 +846,7 @@ fn blocks(text: &str) -> Vec<Block> {
 }
 
 /// The items of the only block in a section, when that block is a list.
-fn only_list(section: &[Block]) -> Option<&[(usize, usize)]> {
+pub(crate) fn only_list(section: &[Block]) -> Option<&[(usize, usize)]> {
     match section {
         [
             Block {
@@ -832,7 +859,7 @@ fn only_list(section: &[Block]) -> Option<&[(usize, usize)]> {
 }
 
 /// A list item's text, without its marker.
-fn list_item_text(source: &str) -> &str {
+pub(crate) fn list_item_text(source: &str) -> &str {
     let source = source.trim_start();
     let marker = source.find(char::is_whitespace).unwrap_or(source.len());
     source[marker..].trim_start()
@@ -930,7 +957,8 @@ fn index_problems(index: &Index, records: &[Record], is_muniment: bool) -> Vec<P
     problems
 }
 
-/// The links in the Markdown file `path` that point into `docs/decisions/` at nothing.
+/// The links in the Markdown file `path` that point into `docs/decisions/` or
+/// `docs/requirements/` at nothing.
 fn link_problems(root: &Path, path: &str, text: &str) -> Vec<Problem> {
     let mut problems = Vec::new();
     for (event, range) in parser(text).into_offset_iter() {
@@ -942,7 +970,9 @@ fn link_problems(root: &Path, path: &str, text: &str) -> Vec<Problem> {
         let Some(target) = local_target(path, &dest_url) else {
             continue;
         };
-        let inside = target == Path::new(DECISIONS) || target.starts_with(DECISIONS);
+        let inside = [DECISIONS, REQUIREMENTS]
+            .iter()
+            .any(|dir| target == Path::new(dir) || target.starts_with(dir));
         if inside && !root.join(&target).exists() {
             problems.push(Problem {
                 path: path.to_string(),
@@ -1083,7 +1113,7 @@ The estate-wide records are [Muniment's](https://github.com/vixygrey/muniment/tr
     /// The messages `check` gives, after the index is written.
     fn messages(dir: &Path) -> Vec<String> {
         write_index(dir).unwrap();
-        check(dir)
+        check(dir, &Inputs::default())
             .unwrap()
             .problems
             .iter()
@@ -1125,7 +1155,7 @@ The estate-wide records are [Muniment's](https://github.com/vixygrey/muniment/tr
         );
         assert_eq!(write_index(&dir).unwrap(), Written::Updated);
         assert_eq!(write_index(&dir).unwrap(), Written::Current);
-        let outcome = check(&dir).unwrap();
+        let outcome = check(&dir, &Inputs::default()).unwrap();
         assert_eq!(outcome.records, 1);
         assert_eq!(outcome.problems, []);
         let index = std::fs::read_to_string(dir.join(INDEX)).unwrap();
@@ -1357,7 +1387,7 @@ The estate-wide records are [Muniment's](https://github.com/vixygrey/muniment/tr
             ],
         );
         assert_one(
-            &check(&dir)
+            &check(&dir, &Inputs::default())
                 .unwrap()
                 .problems
                 .iter()
@@ -1383,10 +1413,12 @@ The estate-wide records are [Muniment's](https://github.com/vixygrey/muniment/tr
     fn a_repository_without_records_passes() {
         let dir = repository("bare", &[("README.md", "# Bare\n")]);
         assert_eq!(
-            check(&dir).unwrap(),
+            check(&dir, &Inputs::default()).unwrap(),
             Outcome {
                 records: 0,
-                problems: Vec::new()
+                areas: 0,
+                problems: Vec::new(),
+                warnings: Vec::new(),
             }
         );
     }
@@ -1406,7 +1438,7 @@ The estate-wide records are [Muniment's](https://github.com/vixygrey/muniment/tr
     #[test]
     fn outside_a_repository_tend_fails_itself() {
         let dir = temp_dir("tend-not-a-repository");
-        let error = check(&dir).unwrap_err();
+        let error = check(&dir, &Inputs::default()).unwrap_err();
         assert!(matches!(error, Error::Git { .. }), "{error:?}");
         assert!(error.to_string().contains("run it inside one"));
     }

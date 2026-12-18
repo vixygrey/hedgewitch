@@ -838,7 +838,7 @@ mod tests {
     fn drafts_fail_tend_until_a_person_finishes_them() {
         let (dir, _) = numbered("finish");
         migrate(&dir, "2026-12-18").unwrap();
-        let outcome = tend::check(&dir).unwrap();
+        let outcome = tend::check(&dir, &Default::default()).unwrap();
         assert!(
             outcome
                 .problems
@@ -862,7 +862,7 @@ mod tests {
             std::fs::write(path, text).unwrap();
         }
         tend::write_index(&dir).unwrap();
-        assert_eq!(tend::check(&dir).unwrap().problems, []);
+        assert_eq!(tend::check(&dir, &Default::default()).unwrap().problems, []);
     }
 
     #[test]

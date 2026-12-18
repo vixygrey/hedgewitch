@@ -16,6 +16,7 @@ pub mod overgrowth;
 pub mod press;
 pub mod prune;
 pub mod report;
+pub mod requirements;
 pub mod slow_roots;
 pub mod tend;
 pub mod terminal;
