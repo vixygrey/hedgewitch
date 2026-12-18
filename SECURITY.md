@@ -2,8 +2,7 @@
 
 ## Status and supported versions
 
-Hedgewitch is a seedling: nothing is released yet, and no version is supported.
-Once releases exist, only the latest one receives security fixes.
+Hedgewitch is a seedling, in early development: only the latest release is supported, and receives security fixes.
 
 ## Reporting a vulnerability
 
