@@ -132,6 +132,9 @@
           "$ref": "#/$defs/leaving"
         },
         {
+          "$ref": "#/$defs/merged_branch"
+        },
+        {
           "$ref": "#/$defs/drift"
         },
         {
@@ -205,6 +208,28 @@
           "type": "integer",
           "minimum": 1,
           "description": "How many files the match covers: 1 for a file."
+        },
+        "last_commit": {
+          "$ref": "#/$defs/commit"
+        }
+      }
+    },
+    "merged_branch": {
+      "type": "object",
+      "description": "A branch whose work is already on the default branch: its tip is reachable from the default branch without being one of the default branch's own first-parent commits, and it is neither protected nor the head of an open pull request (#48, decisions/merged-branches.md).",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "branch",
+        "last_commit"
+      ],
+      "properties": {
+        "kind": {
+          "const": "merged_branch"
+        },
+        "branch": {
+          "type": "string",
+          "description": "The branch's name."
         },
         "last_commit": {
           "$ref": "#/$defs/commit"

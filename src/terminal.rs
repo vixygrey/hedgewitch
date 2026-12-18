@@ -75,7 +75,8 @@ impl fmt::Display for Rendered<'_> {
             let slow = &report.settings.slow_roots;
             writeln!(
                 f,
-                "Leavings are files left over from past work, drift is a departure from the \
+                "Leavings are files left over from past work, merged branches are branches \
+                 whose work is already on the default branch, drift is a departure from the \
                  house style, overgrowth is dependencies that are behind or possibly unused, \
                  slow roots are CI jobs whose median time over the last {} \
                  successful runs is at least {} times their workflow's other jobs' and at \
@@ -138,6 +139,16 @@ fn describe(finding: &Finding) -> (&'static str, Vec<String>) {
                 "{path}: {} matching `{pattern}`, last changed {}.",
                 count(*files, "file", "files"),
                 cited(last_commit),
+            )],
+        ),
+        Finding::MergedBranch {
+            branch,
+            last_commit,
+        } => (
+            "merged",
+            vec![format!(
+                "{branch}: its work is on the default branch, last changed {}.",
+                cited(last_commit)
             )],
         ),
         Finding::Drift {
@@ -436,8 +447,8 @@ mod tests {
         assert_eq!(
             text,
             "\
-Walked 2 repositories owned by vixygrey: 17 findings, 1 error.
-Leavings are files left over from past work, drift is a departure from the house style, overgrowth is dependencies that are behind or possibly unused, slow roots are CI jobs whose median time over the last 10 successful runs is at least 3 times their workflow's other jobs' and at least 2m 0s, and bare soil is something every repository should have that's missing.
+Walked 2 repositories owned by vixygrey: 18 findings, 1 error.
+Leavings are files left over from past work, merged branches are branches whose work is already on the default branch, drift is a departure from the house style, overgrowth is dependencies that are behind or possibly unused, slow roots are CI jobs whose median time over the last 10 successful runs is at least 3 times their workflow's other jobs' and at least 2m 0s, and bare soil is something every repository should have that's missing.
 
 hedgewitch
   bare soil   No licence.
@@ -449,6 +460,7 @@ hedgewitch
   bare soil   Private vulnerability reporting is off.
               add it
   leavings    .agent: 3 files matching `.agent/`, last changed 2026-12-13 in 0123456 (chore: scaffold).
+  merged      chore/12-prune-leavings: its work is on the default branch, last changed 2026-12-14 in 89abcde (chore: remove leftover files).
   drift       The description doesn't start with 🌿: \"A walker of grounds\".
               start the description with it
   drift       No masthead.

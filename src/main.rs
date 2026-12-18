@@ -12,7 +12,7 @@ use clap::{Parser, Subcommand};
 
 use hedgewitch::cache::{self, Cache};
 use hedgewitch::gh::Gh;
-use hedgewitch::{grounds, press, prune, tend, terminal, walk};
+use hedgewitch::{branches, grounds, press, prune, tend, terminal, walk};
 
 /// Checks your repositories for stale dependencies, leftover files, and drift from the
 /// house style.
@@ -41,17 +41,20 @@ enum Rite {
         #[arg(long)]
         build: bool,
     },
-    /// Show what would be cut from a repository, or with --cut, file an issue for it and open
-    /// a pull request that cuts it. Never pushes to the default branch.
+    /// Show what would be cut from a repository, or with --cut, cut it: leavings through an
+    /// issue and a pull request, merged branches by deleting them. Never pushes to the
+    /// default branch.
     Prune {
         /// The repository, as the grounds file names it.
         repo: String,
-        /// Which findings to cut. Only leavings can be cut so far.
+        /// Which findings to cut: leftover files, or branches whose work is on the default
+        /// branch.
         #[arg(long, value_enum, default_value_t = Kind::Leavings)]
         only: Kind,
-        /// Make the change: file an issue (a Writ, the estate's planned-work issue), push a
-        /// signed commit to a new branch, and open a pull request. Without it, prune only
-        /// shows what it would do.
+        /// Make the change. For leavings: file an issue (a Writ, the estate's planned-work
+        /// issue), push a signed commit to a new branch, and open a pull request. For
+        /// branches: delete each one that still points where prune read it. Without it, prune
+        /// only shows what it would do.
         #[arg(long)]
         cut: bool,
         /// The grounds file to read, instead of $HEDGEWITCH_GROUNDS or
@@ -113,6 +116,8 @@ enum Rite {
 enum Kind {
     /// Files left over from past work.
     Leavings,
+    /// Branches whose work is already on the default branch (decisions/merged-branches.md).
+    Branches,
 }
 
 fn main() -> ExitCode {
@@ -128,6 +133,12 @@ fn main() -> ExitCode {
             cut,
             grounds,
         } => run_prune(&repo, cut, grounds),
+        Rite::Prune {
+            repo,
+            only: Kind::Branches,
+            cut,
+            grounds,
+        } => run_prune_branches(&repo, cut, grounds),
         Rite::Press {
             repo,
             at,
@@ -365,6 +376,42 @@ fn run_prune(repo: &str, cut: bool, grounds: Option<PathBuf>) -> ExitCode {
             )),
             None => text.push_str("Nothing was cut.\n"),
         }
+        Ok(text)
+    })();
+    match outcome {
+        Ok(text) => {
+            print!("{text}");
+            ExitCode::SUCCESS
+        }
+        Err(message) => {
+            eprintln!("hedgewitch prune: {message}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Runs `prune --only branches`, printing what it would delete, or did, on stdout and
+/// anything that stopped it on stderr.
+fn run_prune_branches(repo: &str, cut: bool, grounds: Option<PathBuf>) -> ExitCode {
+    let env = |name: &str| std::env::var(name).ok();
+    let outcome = (|| -> Result<String, String> {
+        let path = grounds::locate(grounds.as_deref(), env).map_err(|e| e.to_string())?;
+        let grounds = grounds::load(&path).map_err(|e| e.to_string())?;
+        let gh = Gh::default();
+        let root = cache::locate(env).map_err(|e| e.to_string())?;
+        let cache = Cache::new(root, gh.clone());
+        let (plan, clone) =
+            branches::plan(&grounds, repo, &gh, &cache).map_err(|e| e.to_string())?;
+        let mut text = branches::describe(&plan);
+        if plan.branches.is_empty() {
+            return Ok(text);
+        }
+        if !cut {
+            text.push_str("Dry run: nothing was changed. Run again with --cut to do this.\n");
+            return Ok(text);
+        }
+        let outcomes = branches::cut(&plan, &clone, &cache).map_err(|e| e.to_string())?;
+        text.push_str(&branches::describe_outcomes(&outcomes));
         Ok(text)
     })();
     match outcome {
