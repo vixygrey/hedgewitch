@@ -1,0 +1,135 @@
+# Builds Hedgewitch's release binaries, and publishes them when a signed vX.Y.Z tag on main
+# is pushed (decisions/releases.md). Pull requests run the builds too, so a change that
+# breaks a release build fails before anyone tags it; only a tag publishes.
+# Actions are pinned to full commit SHAs; Dependabot keeps them current.
+name: Release
+
+on:
+  pull_request:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build ${{ matrix.target }}
+    strategy:
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-musl
+            runner: ubuntu-latest
+          - target: aarch64-unknown-linux-musl
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the Rust release rust-toolchain.toml pins, and the musl target
+        run: |
+          rustup toolchain install
+          rustup target add "$TARGET"
+        env:
+          TARGET: ${{ matrix.target }}
+      # Every dependency is pure Rust, so the musl target links statically with no C
+      # toolchain. Paths are remapped so the binary doesn't record where it was built.
+      - name: Build
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          export RUSTFLAGS="--remap-path-prefix=$GITHUB_WORKSPACE=hedgewitch --remap-path-prefix=$HOME=home -C strip=symbols"
+          cargo build --release --locked --target "$TARGET"
+      - name: Check the binary is static and runs
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          bin="target/$TARGET/release/hedgewitch"
+          file "$bin"
+          grep -Eq 'statically linked|static-pie linked' <<<"$(file "$bin")"
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
+          "$bin" --version | grep -Fx "hedgewitch $version"
+      # The archive's file order, times, and owners come from the commit, not the runner.
+      - name: Package
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          name="hedgewitch-${GITHUB_REF_NAME//\//-}-$TARGET"
+          mkdir -p "dist/$name"
+          cp "target/$TARGET/release/hedgewitch" LICENSE README.md "dist/$name/"
+          epoch=$(git log -1 --format=%ct)
+          tar --sort=name --mtime="@$epoch" --owner=0 --group=0 --numeric-owner \
+            -C dist -cf - "$name" | gzip -n > "dist/$name.tar.gz"
+          echo "ARCHIVE=dist/$name.tar.gz" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.target }}
+          path: ${{ env.ARCHIVE }}
+          if-no-files-found: error
+
+  publish:
+    name: Publish
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      # To create the release and attach the archives.
+      contents: write
+      # To sign the provenance attestations with GitHub's Sigstore instance.
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # main's history, so the next step can tell whether the tag is on it.
+          fetch-depth: 0
+      # Nothing is published unless GitHub verified the tag's signature, the tagged
+      # commit is on main, and the tag names the version in Cargo.toml.
+      - name: Check the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          ref=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG")
+          if [ "$(jq -r .object.type <<<"$ref")" != tag ]; then
+            echo "$TAG is a lightweight tag. Delete it, then push a signed one: git tag --sign $TAG"
+            exit 1
+          fi
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$(jq -r .object.sha <<<"$ref")")
+          if [ "$(jq -r .verification.verified <<<"$tag")" != true ]; then
+            echo "GitHub couldn't verify $TAG's signature ($(jq -r .verification.reason <<<"$tag"))."
+            echo "Sign it with a key on your GitHub account as a signing key, then push it again."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "$TAG points at a commit that isn't on main. Tag a commit on main instead."
+            exit 1
+          fi
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
+          if [ "$TAG" != "v$version" ]; then
+            echo "$TAG doesn't match Cargo.toml's version, $version. Tag v$version, or change the version first."
+            exit 1
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Write the checksums
+        working-directory: dist
+        run: |
+          sha256sum -- *.tar.gz > SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: dist/SHA256SUMS
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" --verify-tag --title "$TAG" --notes-from-tag dist/*.tar.gz dist/SHA256SUMS

@@ -25,6 +25,7 @@ Update this section as soon as that stops being true.
 | `src/overgrowth.rs`, `src/npm.rs`, or `src/flake_inputs.rs` | [cargo-overgrowth](docs/decisions/cargo-overgrowth.md), [javascript-overgrowth](docs/decisions/javascript-overgrowth.md), [stale-flake-inputs](docs/decisions/stale-flake-inputs.md), and the requirements in [overgrowth](docs/requirements/overgrowth.md) |
 | `src/vcs.rs`, `src/prune.rs`, `src/press.rs`, or anything that writes to a repository | [writing-changes](docs/decisions/writing-changes.md), [prune](docs/decisions/prune.md), [press](docs/decisions/press.md), the requirements in [prune-and-press](docs/requirements/prune-and-press.md), and the scope in [SECURITY.md](SECURITY.md) |
 | `src/tend.rs`, `src/migrate.rs`, or the decision record format they check | [tend](docs/decisions/tend.md), [tend-migrate](docs/decisions/tend-migrate.md), the requirements in [tend](docs/requirements/tend.md), and Muniment's [decision-records](https://github.com/vixygrey/muniment/blob/main/docs/decisions/decision-records.md) |
+| `.github/workflows/release.yml`, or how Hedgewitch is released | [releases](docs/decisions/releases.md) |
 | Any user-facing text, command output, or wording a model reads | The [Theme rules](#theme-rules) below and [.assets/BRAND.md](.assets/BRAND.md) |
 
 Add a row whenever a decision record governs a specific area of the code.
@@ -202,6 +203,15 @@ Run all four before every pull request; the CI workflow in `.github/workflows/ci
 - No `unwrap()` or `expect()` outside tests, except for invariants documented in a comment.
 - An `#[allow(...)]` needs a comment explaining why the lint is wrong in that exact place.
 - Where the project works with git, shell out to `git` for anything git decides, so it agrees with the user's git.
+
+## Releasing
+
+1. In a pull request, set `version` in `Cargo.toml` to the new version, and run `cargo check` so `Cargo.lock` follows.
+2. Once it has landed, tag the merge commit on `main` with a signed, annotated tag whose message is the release notes: `git tag --sign v<version> <commit>`.
+3. Push the tag alone: `git push origin v<version>`.
+   `.github/workflows/release.yml` checks the tag, builds, and publishes the release ([releases](docs/decisions/releases.md)).
+
+A tag the workflow refuses publishes nothing: delete it (`git push origin :refs/tags/v<version>`, then `git tag -d v<version>`), fix what it named, and tag again.
 
 ## When you're unsure
 

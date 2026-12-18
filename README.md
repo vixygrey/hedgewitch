@@ -181,12 +181,25 @@ An under-scoped one is reported against each repository it can't read, with an e
 
 ## Planting
 
-Not yet published. When it is:
+Each release carries static Linux binaries for x86-64 and arm64, built by GitHub Actions from a signed tag ([releases](docs/decisions/releases.md)).
+None is published yet.
 
-- Static Linux (x86-64, arm64) binaries on each release
-- Homebrew
-- `cargo install hedgewitch`
+Download the archive for your machine and `SHA256SUMS` from the release, then check both before unpacking:
 
+```sh
+sha256sum --check --ignore-missing SHA256SUMS
+gh attestation verify hedgewitch-v<version>-x86_64-unknown-linux-musl.tar.gz --repo vixygrey/hedgewitch
+```
+
+The attestation shows the archive was built by this repository's release workflow, from the tagged commit.
+
+To build from source, with Rust 1.100 or newer:
+
+```sh
+cargo install --locked --git https://github.com/vixygrey/hedgewitch hedgewitch
+```
+
+macOS binaries and Homebrew ([#69](https://github.com/vixygrey/hedgewitch/issues/69)), and `cargo install hedgewitch` from crates.io ([#70](https://github.com/vixygrey/hedgewitch/issues/70)), aren't available yet.
 No curl-pipe-to-shell installer.
 
 ## Contributing
