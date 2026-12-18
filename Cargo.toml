@@ -6,22 +6,22 @@ rust-version = "1.100"
 license = "MIT"
 
 [dependencies]
-# Command-line parsing with generated help (ADR-0002).
+# Command-line parsing with generated help (decisions/dependencies.md).
 clap = { version = "4", features = ["derive"] }
 # Parses grounds.kdl (KDL 2.0) with source spans, for errors that name the line and column
-# (ADR-0002).
+# (decisions/dependencies.md).
 kdl = "6"
-# Serialize the walk report as JSON for agents and scripts (ADR-0006).
+# Serialize the walk report as JSON for agents and scripts (decisions/walk-report.md).
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Matches leavings patterns with .gitignore semantics, as git check-ignore can't in a
-# bare clone (ADR-0009).
+# bare clone (decisions/walk-report.md).
 ignore = "0.4"
 # Reads decision records' Markdown with source offsets, so tend names the line of each
-# problem (ADR-0018).
+# problem (decisions/tend.md).
 pulldown-cmark = { version = "0.13", default-features = false }
 
 [dev-dependencies]
 # Validates walk --json against its checked-in JSON Schema in tests, with no schema
-# fetched over the network (ADR-0009).
+# fetched over the network (decisions/walk-report.md).
 jsonschema = { version = "0.66", default-features = false }

@@ -1,5 +1,5 @@
 //! `prune` (#8): turns a repository's leavings into a Writ, a signed commit on its own
-//! branch, and a pull request, never touching the default branch (ADR-0004, ADR-0012).
+//! branch, and a pull request, never touching the default branch (decisions/writing-changes.md, decisions/prune.md).
 //!
 //! A dry run, the default, reads everything and changes nothing.
 

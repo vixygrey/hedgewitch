@@ -1,5 +1,5 @@
 //! What Hedgewitch reads about a repository itself, rather than its files, through `gh`
-//! (ADR-0003).
+//! (decisions/reading-repositories.md).
 
 use crate::gh::{self, Gh};
 

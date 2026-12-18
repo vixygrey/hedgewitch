@@ -1,5 +1,5 @@
 //! `tend`: checks a repository's decision records from inside its own checkout, and writes
-//! their index (ADR-0018).
+//! their index (decisions/tend.md).
 //!
 //! The format is the one Muniment's `decision-records.md` sets: one file per topic in
 //! `docs/decisions/`, with frontmatter, a decision paragraph, four sections, and at most
@@ -31,7 +31,7 @@ pub const TOPICS_END: &str = "<!-- /tend:topics -->";
 const MUNIMENT_DECISIONS: &str = "https://github.com/vixygrey/muniment/";
 /// A record's sections, in order.
 const SECTIONS: [&str; 4] = ["Decision", "Options considered", "Consequences", "History"];
-/// What `tend --migrate` writes where a person has yet to write something (ADR-0019).
+/// What `tend --migrate` writes where a person has yet to write something (decisions/tend-migrate.md).
 pub const TO_BE_WRITTEN: &str = "(to be written";
 /// The most sentences a decision paragraph may have.
 pub const PARAGRAPH_SENTENCES: usize = 3;
@@ -450,7 +450,7 @@ fn parse_record(
         if line.contains(TO_BE_WRITTEN) {
             problem(
                 offset + 1,
-                "the migration left this for a person to write (ADR-0019).".to_string(),
+                "the migration left this for a person to write (tend --migrate).".to_string(),
             );
         }
     }

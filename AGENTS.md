@@ -16,17 +16,15 @@ Update this section as soon as that stops being true.
 
 | If you are changing... | Read first |
 | :--- | :--- |
-| Anything | The index in [docs/decisions/](docs/decisions/) |
+| Anything | The index in [docs/decisions/](docs/decisions/), and the estate-wide rules in [Muniment's decision records](https://github.com/vixygrey/muniment/tree/main/docs/decisions) |
 | A design choice | The relevant record in [docs/decisions/](docs/decisions/) |
-| `src/gh.rs`, `src/cache.rs`, or how Hedgewitch reaches GitHub and repositories | [ADR-0003](docs/decisions/0003-reading-the-estate.md) and [ADR-0008](docs/decisions/0008-clone-cache.md) |
-| `src/grounds.rs` or the grounds file's format | [ADR-0007](docs/decisions/0007-grounds-file.md) and [ADR-0002](docs/decisions/0002-dependencies-and-libraries.md) |
-| `src/walk.rs`, `src/report.rs`, `src/terminal.rs`, or `schema/` | [ADR-0006](docs/decisions/0006-json-report-schema.md) and [ADR-0009](docs/decisions/0009-what-walk-reports.md) |
-| `src/slow_roots.rs` | [ADR-0010](docs/decisions/0010-slow-roots.md) |
-| `src/overgrowth.rs` | [ADR-0005](docs/decisions/0005-detecting-overgrowth.md), [ADR-0011](docs/decisions/0011-overgrowth-scope.md), and [ADR-0016](docs/decisions/0016-walk-build.md) |
-| `src/flake_inputs.rs` | [ADR-0014](docs/decisions/0014-stale-flake-inputs.md) |
-| `src/npm.rs` | [ADR-0011](docs/decisions/0011-overgrowth-scope.md) and [ADR-0015](docs/decisions/0015-javascript-overgrowth.md) |
-| `src/vcs.rs`, `src/prune.rs`, `src/press.rs`, or anything that writes to a repository | [ADR-0004](docs/decisions/0004-writing-changes.md), [ADR-0012](docs/decisions/0012-prune-mechanics.md), [ADR-0013](docs/decisions/0013-press-mechanics.md), [ADR-0017](docs/decisions/0017-git-alone.md), and the scope in [SECURITY.md](SECURITY.md) |
-| `src/tend.rs`, `src/migrate.rs`, or the decision record format they check | [ADR-0018](docs/decisions/0018-tend-decision-records.md), [ADR-0019](docs/decisions/0019-tend-migrate.md), [ADR-0020](docs/decisions/0020-tend-decision-paragraph.md), and Muniment's [decision-records](https://github.com/vixygrey/muniment/blob/main/docs/decisions/decision-records.md) |
+| `src/gh.rs`, `src/cache.rs`, or how Hedgewitch reaches GitHub and repositories | [reading-repositories](docs/decisions/reading-repositories.md) |
+| `src/grounds.rs` or the grounds file's format | [grounds-file](docs/decisions/grounds-file.md) and [dependencies](docs/decisions/dependencies.md) |
+| `src/walk.rs`, `src/report.rs`, `src/terminal.rs`, or `schema/` | [walk-report](docs/decisions/walk-report.md), and the requirements in [walk](docs/requirements/walk.md) |
+| `src/slow_roots.rs` | [slow-roots](docs/decisions/slow-roots.md), and the requirements in [walk](docs/requirements/walk.md) |
+| `src/overgrowth.rs`, `src/npm.rs`, or `src/flake_inputs.rs` | [cargo-overgrowth](docs/decisions/cargo-overgrowth.md), [javascript-overgrowth](docs/decisions/javascript-overgrowth.md), [stale-flake-inputs](docs/decisions/stale-flake-inputs.md), and the requirements in [overgrowth](docs/requirements/overgrowth.md) |
+| `src/vcs.rs`, `src/prune.rs`, `src/press.rs`, or anything that writes to a repository | [writing-changes](docs/decisions/writing-changes.md), [prune](docs/decisions/prune.md), [press](docs/decisions/press.md), the requirements in [prune-and-press](docs/requirements/prune-and-press.md), and the scope in [SECURITY.md](SECURITY.md) |
+| `src/tend.rs`, `src/migrate.rs`, or the decision record format they check | [tend](docs/decisions/tend.md), [tend-migrate](docs/decisions/tend-migrate.md), the requirements in [tend](docs/requirements/tend.md), and Muniment's [decision-records](https://github.com/vixygrey/muniment/blob/main/docs/decisions/decision-records.md) |
 | Any user-facing text, command output, or wording a model reads | The [Theme rules](#theme-rules) below and [.assets/BRAND.md](.assets/BRAND.md) |
 
 Add a row whenever a decision record governs a specific area of the code.
@@ -35,7 +33,9 @@ Add a row whenever a decision record governs a specific area of the code.
 
 Documents are layered; derived documents must never contradict their sources.
 
-1. `docs/decisions/NNNN-*.md`: design decisions. **Never edit an accepted decision's substance.** Write a new record that supersedes it, and mark the old one `Superseded by ADR-NNNN`.
+1. `docs/decisions/<topic>.md`, and the estate-wide records in Muniment: design decisions, recorded only above the threshold in Muniment's [decision-records](https://github.com/vixygrey/muniment/blob/main/docs/decisions/decision-records.md).
+   **A changed decision is rewritten in place**, after the maintainer approves its decision paragraph in the issue, with a dated History line that links the last commit holding the old text.
+   Requirements, where an area needs them, live in `docs/requirements/<area>.md` (Muniment's [requirement-areas](https://github.com/vixygrey/muniment/blob/main/docs/decisions/requirement-areas.md)).
 2. Everything else: the other documents and the code.
 
 Behavior changes start in the documents. Code follows.
@@ -66,7 +66,7 @@ The correct solution is the only acceptable solution, however much work it takes
 - **Never silence a signal.** Do not disable, skip, or weaken tests, lints, CI checks, or compiler warnings to get a change through. A suppressed lint needs a comment explaining why the lint is wrong in that exact place.
 - **Never swallow errors.** No ignored results, empty catch-alls, or fallbacks that hide a failure.
 - **No special cases to pass a test.** Tests verify behavior; code never detects or bends around them.
-- **Fix the design when the design is wrong.** If the right solution conflicts with a decision record, stop, write a new record first, then implement.
+- **Fix the design when the design is wrong.** If the right solution conflicts with a decision record, stop, change the record first, then implement.
 - **If the right fix is bigger than the task, say so.** Stop, explain what the correct solution requires, and get agreement to widen the scope. Do not ship a smaller workaround in its place.
 - Effort, time, and the size of a diff are never reasons to choose a lesser solution. When in doubt, ask rather than compromise.
 
@@ -196,7 +196,7 @@ cargo deny check
 
 Run all four before every pull request; the CI workflow in `.github/workflows/ci.yml` runs the same commands on every pull request and every push to `main`.
 
-- Dependencies are allowed when justified, with the reason beside each in `Cargo.toml` or in an ADR, and `cargo deny check` enforces `deny.toml`: allowed licences, no advisories or yanked crates, no duplicate versions, crates.io only ([ADR-0002](docs/decisions/0002-dependencies-and-libraries.md)).
+- Dependencies are allowed when justified, with the reason beside each in `Cargo.toml` or in a decision record, and `cargo deny check` enforces `deny.toml`: allowed licences, no advisories or yanked crates, no duplicate versions, crates.io only ([dependencies](docs/decisions/dependencies.md)).
 - Rust 2024 edition. `rust-toolchain.toml` pins the Rust release the project builds with, and Dependabot moves it to each new stable release. `Cargo.toml`'s `rust-version` is the oldest Rust the project supports; raise it only when the code needs a newer release.
 - Every error is typed and carries what happened, why, and what to do next.
 - No `unwrap()` or `expect()` outside tests, except for invariants documented in a comment.

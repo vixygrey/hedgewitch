@@ -1,29 +1,54 @@
 # Decision records
 
-Each record captures one design decision: its context, the decision, and its consequences.
-Documents cite records by their id, for example "ADR-0001".
-An accepted record changes only through a new one that supersedes it.
-To add one, copy [0000-template.md](0000-template.md) to the next number and add a row below.
+Each file records Hedgewitch's current decision on one topic, in the format Muniment's [decision-records](https://github.com/vixygrey/muniment/blob/main/docs/decisions/decision-records.md) sets out.
+The rules every repository on the estate follows are estate-wide and live in [Muniment's decision records](https://github.com/vixygrey/muniment/tree/main/docs/decisions); Hedgewitch keeps no copy.
+Detailed rules live in requirement areas in [docs/requirements/](../requirements/).
+To add one, copy [_template.md](_template.md) to `<topic>.md`, then run `hedgewitch tend --index` to write its row in the table below, which Hedgewitch generates.
 
-| ADR | Decision | Status |
-| :--- | :--- | :--- |
-| [0001](0001-record-decisions.md) | Hedgewitch records its design decisions as numbered ADRs | Accepted |
-| [0002](0002-dependencies-and-libraries.md) | Dependencies are allowed when justified and checked by cargo deny, starting with clap and kdl | Accepted |
-| [0003](0003-reading-the-estate.md) | Hedgewitch reaches GitHub only through gh, and reads repositories from cached partial clones | Accepted |
-| [0004](0004-writing-changes.md) | Prune and press change repositories through a Writ, a pull request, and commits signed locally | Accepted, amended by [0017](0017-git-alone.md) |
-| [0005](0005-detecting-overgrowth.md) | Overgrowth comes from cargo update --dry-run and a static scan, with the compiler opt-in | Accepted |
-| [0006](0006-json-report-schema.md) | The JSON report carries an integer schema_version and a JSON Schema for each version | Accepted |
-| [0007](0007-grounds-file.md) | The grounds file lives in the user's config directory, and anything Hedgewitch doesn't know in it is an error | Accepted |
-| [0008](0008-clone-cache.md) | Clones are bare, kept in the XDG cache directory, and checked out only into temporary worktrees | Accepted |
-| [0009](0009-what-walk-reports.md) | Walk matches leavings like .gitignore, judges mastheads by a template, and exits 0 whenever it completes | Accepted |
-| [0010](0010-slow-roots.md) | A slow root is a job three times slower than its workflow's other jobs and over two minutes, over the last ten successful runs | Accepted |
-| [0011](0011-overgrowth-scope.md) | Overgrowth checks each committed Cargo.lock's project, reports direct dependencies, and runs Cargo from outside the checkout | Accepted |
-| [0012](0012-prune-mechanics.md) | Prune cuts leavings in a temporary checkout, signs and verifies each commit, and pushes only through the estate's secret scan | Accepted, amended by [0017](0017-git-alone.md) |
-| [0013](0013-press-mechanics.md) | Press presses only a default branch that matches its release, signs the tag it makes, and asks before each stage | Accepted |
-| [0014](0014-stale-flake-inputs.md) | A flake input is stale when the revision its flake.lock pins is older than 90 days | Accepted |
-| [0015](0015-javascript-overgrowth.md) | JavaScript overgrowth reads each committed lockfile through pnpm or npm, asks the registry for the newest releases, and scans leniently for unused packages | Accepted |
-| [0016](0016-walk-build.md) | walk --build finds unused crates with the compiler's lint, counting a crate unused only where every unit that receives it says so | Accepted |
-| [0017](0017-git-alone.md) | Prune and press use git alone, and refuse a repository whose hooks can't scan the push | Accepted |
-| [0018](0018-tend-decision-records.md) | tend checks a repository's decision records in its own CI, and writes their index | Accepted, amended by [0020](0020-tend-decision-paragraph.md) |
-| [0019](0019-tend-migrate.md) | tend --migrate drafts topic files from numbered records, for a person to finish | Accepted, amended by [0020](0020-tend-decision-paragraph.md) |
-| [0020](0020-tend-decision-paragraph.md) | tend checks a short decision paragraph, not the one-sentence decision | Accepted |
+<!-- tend:topics -->
+
+| Topic | Area | Scope | Status |
+| :--- | :--- | :--- | :--- |
+| [Cargo overgrowth](cargo-overgrowth.md) | overgrowth | repo | Accepted |
+| [Dependencies](dependencies.md) | build | repo | Accepted |
+| [The grounds file](grounds-file.md) | configuration | repo | Accepted |
+| [JavaScript overgrowth](javascript-overgrowth.md) | overgrowth | repo | Accepted |
+| [Press](press.md) | press | repo | Accepted |
+| [Prune](prune.md) | prune | repo | Accepted |
+| [Reading repositories](reading-repositories.md) | reading | repo | Accepted |
+| [Slow roots](slow-roots.md) | walk | repo | Accepted |
+| [Stale flake inputs](stale-flake-inputs.md) | overgrowth | repo | Accepted |
+| [tend --migrate](tend-migrate.md) | tend | repo | Accepted |
+| [tend](tend.md) | tend | repo | Accepted |
+| [The walk report](walk-report.md) | walk | repo | Accepted |
+| [Writing changes](writing-changes.md) | writing | repo | Accepted |
+
+<!-- /tend:topics -->
+
+## Former numbers
+
+Hedgewitch's numbered records, and the topic each now lives in.
+Each link in the first column is the record's last text.
+
+| Former record | Topic |
+| :--- | :--- |
+| [ADR-0001](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0001-record-decisions.md) | Muniment's [decision-records](https://github.com/vixygrey/muniment/blob/main/docs/decisions/decision-records.md) |
+| [ADR-0002](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0002-dependencies-and-libraries.md) | [Dependencies](dependencies.md) |
+| [ADR-0003](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0003-reading-the-estate.md) | [Reading repositories](reading-repositories.md) |
+| [ADR-0004](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0004-writing-changes.md) | [Writing changes](writing-changes.md) |
+| [ADR-0005](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0005-detecting-overgrowth.md) | [Cargo overgrowth](cargo-overgrowth.md) |
+| [ADR-0006](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0006-json-report-schema.md) | [The walk report](walk-report.md) |
+| [ADR-0007](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0007-grounds-file.md) | [The grounds file](grounds-file.md) |
+| [ADR-0008](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0008-clone-cache.md) | [Reading repositories](reading-repositories.md) |
+| [ADR-0009](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0009-what-walk-reports.md) | [The walk report](walk-report.md) |
+| [ADR-0010](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0010-slow-roots.md) | [Slow roots](slow-roots.md) |
+| [ADR-0011](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0011-overgrowth-scope.md) | [Cargo overgrowth](cargo-overgrowth.md) |
+| [ADR-0012](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0012-prune-mechanics.md) | [Prune](prune.md) |
+| [ADR-0013](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0013-press-mechanics.md) | [Press](press.md) |
+| [ADR-0014](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0014-stale-flake-inputs.md) | [Stale flake inputs](stale-flake-inputs.md) |
+| [ADR-0015](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0015-javascript-overgrowth.md) | [JavaScript overgrowth](javascript-overgrowth.md) |
+| [ADR-0016](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0016-walk-build.md) | [Cargo overgrowth](cargo-overgrowth.md) |
+| [ADR-0017](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0017-git-alone.md) | [Writing changes](writing-changes.md) |
+| [ADR-0018](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0018-tend-decision-records.md) | [tend](tend.md) |
+| [ADR-0019](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0019-tend-migrate.md) | [tend --migrate](tend-migrate.md) |
+| [ADR-0020](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0020-tend-decision-paragraph.md) | [tend](tend.md) |

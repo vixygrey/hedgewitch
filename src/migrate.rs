@@ -1,5 +1,5 @@
 //! `tend --migrate`: drafts topic files from a repository's numbered ADRs, for a person to
-//! finish (ADR-0019).
+//! finish (decisions/tend-migrate.md).
 //!
 //! Each ADR still in force becomes a draft topic file. What can be moved, moves: the title,
 //! status, date, Decision, Alternatives considered, and Consequences. What a person must write,

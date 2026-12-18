@@ -99,7 +99,7 @@ enum Rite {
     },
 }
 
-/// The kinds of finding prune can cut (ADR-0012).
+/// The kinds of finding prune can cut (decisions/prune.md).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 enum Kind {
     /// Files left over from past work.
@@ -145,7 +145,7 @@ fn main() -> ExitCode {
 }
 
 /// Runs `tend`, printing each problem and a summary on stdout and anything that stopped it
-/// on stderr. Exits 1 when a rule fails and 3 when tend itself fails (ADR-0018).
+/// on stderr. Exits 1 when a rule fails and 3 when tend itself fails (decisions/tend.md).
 fn run_tend(root: &std::path::Path, index: bool, migrate: bool) -> ExitCode {
     const FAILED: u8 = 3;
     if migrate {
@@ -230,7 +230,7 @@ fn run_press(request: press::Request, dry_run: bool, grounds: Option<PathBuf>) -
             return Ok(());
         }
         // Press never archives without asking, so it asks only a person at a terminal
-        // (ADR-0013).
+        // (decisions/press.md).
         if !std::io::stdin().is_terminal() {
             return Err(
                 "press asks before it changes anything, and there's no terminal to \
@@ -309,7 +309,7 @@ fn run_prune(repo: &str, cut: bool, grounds: Option<PathBuf>) -> ExitCode {
 }
 
 /// Runs `walk`, printing the report on stdout and anything that stopped it on stderr.
-/// The exit status is 0 when every repository was walked, whatever was found (ADR-0009).
+/// The exit status is 0 when every repository was walked, whatever was found (decisions/walk-report.md).
 fn run_walk(grounds: Option<PathBuf>, json: bool, build: bool) -> ExitCode {
     let env = |name: &str| std::env::var(name).ok();
     let report = grounds::locate(grounds.as_deref(), env)

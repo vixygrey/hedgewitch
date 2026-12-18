@@ -1,5 +1,5 @@
 //! Overgrowth (#5): Cargo dependencies that are behind their newest releases, or that no
-//! Rust file names (ADR-0005, ADR-0011).
+//! Rust file names (decisions/cargo-overgrowth.md).
 //!
 //! Each directory with a committed `Cargo.lock` and a `Cargo.toml` beside it is a project.
 //! Cargo runs in a temporary checkout, from the cache directory with `--manifest-path`, so
@@ -60,7 +60,7 @@ pub struct Found {
 
 /// The overgrowth findings and notes for the clone at `clone`, whose default branch has
 /// `files`. With `build`, a directory for build output, each project is compiled to find
-/// unused crates (ADR-0016).
+/// unused crates (decisions/cargo-overgrowth.md).
 pub fn check(
     cache: &Cache,
     clone: &Path,
@@ -296,7 +296,7 @@ fn cargo_both(
 }
 
 /// The direct dependencies no unit of their package uses, by the compiler's
-/// `unused_crate_dependencies` lint, building into `target` (ADR-0016).
+/// `unused_crate_dependencies` lint, building into `target` (decisions/cargo-overgrowth.md).
 fn compiler_unused(
     cwd: &Path,
     manifest: &Path,
@@ -1097,7 +1097,7 @@ note: to see how you depend on a package, run `cargo tree --invert <dep>@<ver>`
         };
         run("cargo", &["generate-lockfile", "--offline"]);
         // Configuration Cargo can't parse: Cargo must not read the repository's own
-        // (ADR-0011), or every command here fails.
+        // (decisions/cargo-overgrowth.md), or every command here fails.
         write(".cargo/config.toml", "this is not toml [[[\n");
         run("git", &["init", "--quiet", "--initial-branch=main"]);
         run("git", &["add", "--all"]);

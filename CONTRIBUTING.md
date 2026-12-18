@@ -19,4 +19,4 @@ This page is the short version for people; [AGENTS.md](AGENTS.md) has the full r
    Your commits land unchanged, with your signatures, and GitHub signs the merge commit.
    Keep the branch current by rebasing it, never by merging `main` into it.
 
-A change to a design decision starts with a new decision record, never an edit to an accepted one.
+A change to a design decision starts in its issue: once the maintainer approves the decision paragraph there, the record is rewritten in place with a History line.

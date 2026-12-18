@@ -1,5 +1,5 @@
 //! `press` (#9): retires a repository on purpose, in two stages that each ask first
-//! (ADR-0004, ADR-0013).
+//! (decisions/writing-changes.md, decisions/press.md).
 //!
 //! The first stage tags and publishes the final release, if they don't exist, and files a
 //! Writ and opens the pull request that adds the Pressed note to the README. Once that

@@ -1,5 +1,5 @@
 //! JavaScript overgrowth (#35): direct dependencies behind their newest release on the
-//! npm registry, and ones no file in their project names (ADR-0015).
+//! npm registry, and ones no file in their project names (decisions/javascript-overgrowth.md).
 //!
 //! Each directory with a committed `package.json` and a pnpm or npm lockfile beside it is
 //! a project. Locked versions come from pnpm or npm reading the lockfile in a temporary
