@@ -291,3 +291,19 @@ fn tend_exits_3_when_it_fails_itself_and_2_for_wrong_usage() {
     );
     assert_eq!(hedgewitch(&["tend", "--weed"]).status.code(), Some(2));
 }
+
+#[test]
+fn tend_migrates_only_on_its_own_and_fails_itself_with_nothing_to_migrate() {
+    assert_eq!(
+        hedgewitch(&["tend", "--migrate", "--index"]).status.code(),
+        Some(2)
+    );
+    let dir = checkout("migrate-nothing", &[("README.md", "# Bare\n")]);
+    let output = hedgewitch(&["tend", "--migrate", dir.to_str().unwrap()]);
+    assert_eq!(output.status.code(), Some(3));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.starts_with("hedgewitch tend: there are no numbered records"),
+        "{stderr}"
+    );
+}

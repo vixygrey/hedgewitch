@@ -10,6 +10,7 @@ pub mod gh;
 pub mod github;
 pub mod grounds;
 pub mod leavings;
+pub mod migrate;
 pub mod npm;
 pub mod overgrowth;
 pub mod press;

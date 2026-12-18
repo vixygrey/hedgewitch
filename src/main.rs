@@ -91,6 +91,11 @@ enum Rite {
         /// Write the topic table in docs/decisions/README.md first, then check.
         #[arg(long)]
         index: bool,
+        /// Draft topic files from the numbered records in docs/decisions, write a new index
+        /// with a Former numbers table, and delete the numbered records, then check. Commits
+        /// nothing: finish each draft until tend passes.
+        #[arg(long, conflicts_with = "index")]
+        migrate: bool,
     },
 }
 
@@ -131,14 +136,38 @@ fn main() -> ExitCode {
             dry_run,
             grounds,
         ),
-        Rite::Tend { dir, index } => run_tend(&dir.unwrap_or_else(|| PathBuf::from(".")), index),
+        Rite::Tend {
+            dir,
+            index,
+            migrate,
+        } => run_tend(&dir.unwrap_or_else(|| PathBuf::from(".")), index, migrate),
     }
 }
 
 /// Runs `tend`, printing each problem and a summary on stdout and anything that stopped it
 /// on stderr. Exits 1 when a rule fails and 3 when tend itself fails (ADR-0018).
-fn run_tend(root: &std::path::Path, index: bool) -> ExitCode {
+fn run_tend(root: &std::path::Path, index: bool, migrate: bool) -> ExitCode {
     const FAILED: u8 = 3;
+    if migrate {
+        match hedgewitch::migrate::migrate(root, &hedgewitch::dates::today()) {
+            Ok(done) => println!(
+                "Drafted {} topic files from {} numbered records, wrote a new {}, deleted the \
+                 numbered records, and pointed links to them in {} other files at their topics. \
+                 Nothing is committed.\n\
+                 Finish each draft until tend passes: write the one-sentence decision and the \
+                 area, merge topics that belong together, and cut each to {} words.\n",
+                done.drafts.len(),
+                done.numbered,
+                tend::INDEX,
+                done.relinked.len(),
+                tend::WORD_LIMIT
+            ),
+            Err(error) => {
+                eprintln!("hedgewitch tend: {error}");
+                return ExitCode::from(FAILED);
+            }
+        }
+    }
     if index {
         match tend::write_index(root) {
             Ok(tend::Written::Updated) => println!("Wrote the topic table in {}.", tend::INDEX),
