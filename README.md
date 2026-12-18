@@ -19,7 +19,7 @@ Every estate has a hedgewitch. She walks the grounds at dusk, notices what has g
 
 Hedgewitch does the same for a garden of repositories. It walks every repo you own, tells you what has withered — stale dependencies, leftovers from old experiments, descriptions that have drifted from the house style — and offers to cut it back. When a project's season is over, it **presses** it: a final release, a pinned version, an honest note about why it was kept, and an archive that reads as a choice, not an abandonment.
 
-> **Status: seedling.** `walk` works, with all five of its checks (overgrowth for Cargo, pnpm, and npm dependencies and flake inputs); `prune` cuts leavings; `press` retires a repository; and `tend` checks a repository's decision records. The issues are the beds.
+> **Status: seedling.** `walk` works, with all six of its checks (overgrowth for Cargo, pnpm, and npm dependencies and flake inputs); `prune` cuts leavings and merged branches; `press` retires a repository; and `tend` checks a repository's decision records. The issues are the beds.
 > Install a release's binary, or build it from source: see [Planting](#planting).
 
 ## The four rites
