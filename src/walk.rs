@@ -5,6 +5,7 @@
 use std::fmt;
 
 use crate::bare_soil;
+use crate::branches;
 use crate::cache::{self, Cache};
 use crate::dates;
 use crate::drift;
@@ -15,7 +16,7 @@ use crate::grounds::{Drift, Grounds, Repo};
 use crate::leavings;
 use crate::npm;
 use crate::overgrowth;
-use crate::report::{RepoReport, Report, Settings};
+use crate::report::{Finding, RepoReport, Report, Settings};
 use crate::slow_roots;
 
 /// Why a walk stopped before visiting every repository. A problem with one repository
@@ -171,6 +172,22 @@ fn walk_repo(
     }
     match leavings::check(&clone, &files, &grounds.leavings) {
         Ok(found) => report.findings.extend(found),
+        Err(error) => report.errors.push(error.to_string()),
+    }
+    match branches::merged(gh, cache, &clone, owner, &repo.name, &github.default_branch) {
+        Ok(tips) => report
+            .findings
+            .extend(tips.iter().map(|tip| Finding::MergedBranch {
+                branch: tip.name.clone(),
+                last_commit: branches::commit(tip),
+            })),
+        Err(branches::Error::Gh(error)) => {
+            let error = stop_on_gh(error)?;
+            report
+                .errors
+                .push(format!("Couldn't check for merged branches: {error}"));
+        }
+        Err(branches::Error::Cache(error)) => report.errors.push(stop_on_cache(error)?),
         Err(error) => report.errors.push(error.to_string()),
     }
     report.findings.extend(drift::check(
@@ -355,6 +372,7 @@ mod tests {
                 Finding::PossiblyUnused { dependency, .. } => format!("unused {dependency}"),
                 Finding::StaleInput { input, .. } => format!("stale {input}"),
                 Finding::SharedFile { path, .. } => format!("shared file {path}"),
+                Finding::MergedBranch { branch, .. } => format!("merged {branch}"),
             })
             .collect();
         assert_eq!(
@@ -512,6 +530,75 @@ mod tests {
             ]
         );
         assert_eq!(report.exit_status(), 1);
+    }
+
+    #[test]
+    fn a_walk_reports_merged_branches() {
+        let dir = temp_dir("walk-merged");
+        let remotes = dir.join("remotes");
+        remote(
+            &remotes,
+            "o",
+            "garden",
+            &["README.md", "LICENSE", "SECURITY.md"],
+        );
+        let work = remotes.join("work/garden");
+        git(&work, &["switch", "--quiet", "-c", "chore/9-landed"]);
+        git(
+            &work,
+            &["commit", "--quiet", "--allow-empty", "-m", "chore: landed"],
+        );
+        git(&work, &["switch", "--quiet", "main"]);
+        git(
+            &work,
+            &[
+                "merge",
+                "--quiet",
+                "--no-ff",
+                "-m",
+                "Merge",
+                "chore/9-landed",
+            ],
+        );
+        let bare = remotes.join("o/garden.git");
+        git(
+            &bare,
+            &[
+                "fetch",
+                "--quiet",
+                "../../work/garden",
+                "+refs/heads/*:refs/heads/*",
+            ],
+        );
+        let fake = dir.join("fake");
+        std::fs::create_dir_all(&fake).unwrap();
+        let gh = Gh::new(
+            fake_gh(&fake, r#"{"description":"A garden","default_branch":"main","archived":false,"enabled":true,"workflows":[]}"#, "", 0).to_string_lossy(),
+        );
+        std::fs::write(fake.join("stdout.api---paginate"), "main\n").unwrap();
+        std::fs::write(fake.join("stdout.pr-list"), "[]").unwrap();
+        let cache = Cache::with_remote(
+            dir.join("cache"),
+            gh.clone(),
+            format!("file://{}", remotes.display()),
+        );
+        let report = walk(&grounds(&[("garden", None)]), &gh, &cache, false).unwrap();
+        let [garden] = report.repos.as_slice() else {
+            panic!("one repository: {report:?}");
+        };
+        assert_eq!(garden.errors, Vec::<String>::new());
+        let merged: Vec<(&str, &str)> = garden
+            .findings
+            .iter()
+            .filter_map(|finding| match finding {
+                Finding::MergedBranch {
+                    branch,
+                    last_commit,
+                } => Some((branch.as_str(), last_commit.subject.as_str())),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(merged, [("chore/9-landed", "chore: landed")]);
     }
 
     #[test]

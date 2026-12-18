@@ -64,6 +64,13 @@ pub enum Finding {
         /// The last commit on the default branch that touched the path.
         last_commit: Commit,
     },
+    /// A branch whose work is already on the default branch (#48,
+    /// decisions/merged-branches.md).
+    MergedBranch {
+        branch: String,
+        /// The commit at the branch's tip.
+        last_commit: Commit,
+    },
     /// Something has wandered from the house style the grounds file sets (#6).
     Drift {
         drift: DriftKind,
@@ -291,6 +298,14 @@ pub(crate) mod tests {
                 },
             }])
             .chain([
+                Finding::MergedBranch {
+                    branch: "chore/12-prune-leavings".into(),
+                    last_commit: Commit {
+                        sha: "89abcdef0123456789abcdef0123456789abcdef".into(),
+                        date: "2026-12-14T09:30:00-06:00".into(),
+                        subject: "chore: remove leftover files".into(),
+                    },
+                },
                 Finding::Drift {
                     drift: DriftKind::Glyph,
                     expected: "🌿".into(),

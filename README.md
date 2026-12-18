@@ -30,6 +30,7 @@ Walks every repository listed in your `grounds.kdl` and reports, without touchin
 
 - **Overgrowth**: direct Cargo dependencies behind their newest release, and ones no Rust file in their package names, reported as possibly unused ([cargo-overgrowth](docs/decisions/cargo-overgrowth.md)); direct pnpm and npm dependencies behind their newest release, and ones no file in their project names ([javascript-overgrowth](docs/decisions/javascript-overgrowth.md)); and flake inputs whose `flake.lock` pins a revision more than 90 days old ([stale-flake-inputs](docs/decisions/stale-flake-inputs.md))
 - **Leavings**: files left over from past work on the default branch, matched by `.gitignore`-style patterns; built in are `.agent/`, `PLAN*.md`, `*.log`, and `scratch/`
+- **Merged branches**: branches whose work has landed on the default branch by a merge commit, other than protected branches and branches with an open pull request ([merged-branches](docs/decisions/merged-branches.md))
 - **Drift**: a description that doesn't start with the repository's glyph, a missing masthead, and shared files that have wandered from a baseline repository's copies ([shared-files](docs/decisions/shared-files.md))
 - **Slow roots**: CI jobs whose median time over the last 10 successful runs of the default branch is at least 3 times their workflow's other jobs' and at least 2 minutes ([slow-roots](docs/decisions/slow-roots.md))
 - **Bare soil**: a missing licence, README, or security policy, or private vulnerability reporting turned off
@@ -52,15 +53,17 @@ For a JavaScript project with a committed pnpm or npm lockfile, it reads the loc
 ### `hedgewitch prune` — cut it back
 
 Turns a walk's findings into changes, for one repository in your grounds file at a time.
-Only leavings can be cut so far ([prune](docs/decisions/prune.md)).
+Leavings and merged branches can be cut ([prune](docs/decisions/prune.md)).
 Pruning is **dry-run by default** and never pushes to your default branch.
 
 ```sh
 hedgewitch prune malefica-mcp --only leavings      # show what would go
 hedgewitch prune malefica-mcp --only leavings --cut # open the PR
+hedgewitch prune malefica-mcp --only branches       # show which merged branches would go
+hedgewitch prune malefica-mcp --only branches --cut # delete them
 ```
 
-`--cut` works as any estate change does ([writing-changes](docs/decisions/writing-changes.md)):
+For leavings, `--cut` works as any estate change does ([writing-changes](docs/decisions/writing-changes.md)):
 
 1. It files an issue, a Writ (the estate's planned-work issue), listing the files to remove.
 2. It removes them in a temporary checkout of the cached clone, as one commit on `chore/<issue>-prune-leavings`.
@@ -71,6 +74,10 @@ hedgewitch prune malefica-mcp --only leavings --cut # open the PR
 Run it again and it reuses its open issue and pull request rather than filing new ones.
 Hedgewitch never handles a key: git signs with whatever the person running it has configured.
 `--cut` runs the tools the repository's `.pre-commit-config.yaml` names, as every push in the estate does.
+
+For merged branches, `--cut` deletes each branch directly, with no issue or pull request, since deleting a branch has no commit to review ([merged-branches](docs/decisions/merged-branches.md)).
+It deletes a branch only while it still points where prune read it, and reports one that moved.
+A branch landed by squash or rebase never counts as merged.
 
 ### `hedgewitch press` — keep it, deliberately
 
@@ -183,7 +190,7 @@ What each rite needs, on the repositories in your grounds file:
 | Rite | Fine-grained token permissions | Classic token scopes |
 | --- | --- | --- |
 | `walk` | Metadata: read; Contents: read; Actions: read (CI timings); Administration: read (whether private vulnerability reporting is on) | `repo`, or `public_repo` if every repository is public |
-| `prune` | `walk`'s, plus Contents: write; Pull requests: write; Issues: write; Workflows: write (only when a cut removes a workflow file) | `repo`, and `workflow` when a cut removes a workflow file |
+| `prune` | `walk`'s, plus Contents: write (also to delete merged branches); Pull requests: write; Issues: write; Workflows: write (only when a cut removes a workflow file) | `repo`, and `workflow` when a cut removes a workflow file |
 | `press` | `prune`'s, plus Administration: write (to archive) | `repo` |
 
 The token `gh auth login` creates has the `repo` and `workflow` scopes, which covers all three.

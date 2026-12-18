@@ -309,6 +309,77 @@ impl Cache {
             .collect())
     }
 
+    /// The branches of the clone at `clone` whose work is on `default`: each tip is
+    /// reachable from `default` without being one of its own first-parent commits, so a
+    /// branch landed by a merge commit counts, and a branch with no commits of its own
+    /// doesn't (decisions/merged-branches.md). `default` itself is never listed.
+    pub fn merged_branches(&self, clone: &Path, default: &str) -> Result<Vec<BranchTip>, Error> {
+        let default_ref = format!("refs/heads/{default}");
+        let own: std::collections::HashSet<String> = self
+            .git_output(
+                Some(clone),
+                &["rev-list", "--first-parent", &default_ref, "--"],
+            )?
+            .lines()
+            .map(str::to_string)
+            .collect();
+        let listed = self.git_output(
+            Some(clone),
+            &[
+                "for-each-ref",
+                &format!("--merged={default_ref}"),
+                "--format=%(objectname)%00%(refname)%00%(committerdate:iso-strict)%00%(contents:subject)",
+                "refs/heads/",
+            ],
+        )?;
+        Ok(listed
+            .lines()
+            .filter_map(|line| {
+                let mut parts = line.splitn(4, '\0');
+                let sha = parts.next()?;
+                let name = parts.next()?.strip_prefix("refs/heads/")?;
+                let date = parts.next()?;
+                let subject = parts.next().unwrap_or_default();
+                (name != default && !own.contains(sha)).then(|| BranchTip {
+                    name: name.to_string(),
+                    sha: sha.to_string(),
+                    date: date.to_string(),
+                    subject: subject.to_string(),
+                })
+            })
+            .collect())
+    }
+
+    /// Deletes `branch` on the clone's remote, but only while it still points at `sha`.
+    pub fn delete_branch(&self, clone: &Path, branch: &str, sha: &str) -> Result<Deletion, Error> {
+        let remote_ref = format!("refs/heads/{branch}");
+        match self.git(
+            Some(clone),
+            &[
+                "push",
+                "--quiet",
+                &format!("--force-with-lease={remote_ref}:{sha}"),
+                "origin",
+                &format!(":{remote_ref}"),
+            ],
+        ) {
+            Ok(()) => Ok(Deletion::Deleted),
+            // A lease fails as stale whether the branch moved or is gone, so ask which.
+            Err(Error::Git { detail, .. }) if detail.contains("stale info") => {
+                let listed = self.git_output(
+                    Some(clone),
+                    &["ls-remote", "--heads", "origin", &remote_ref],
+                )?;
+                Ok(if listed.trim().is_empty() {
+                    Deletion::Gone
+                } else {
+                    Deletion::Moved
+                })
+            }
+            Err(error) => Err(error),
+        }
+    }
+
     /// The contents of `path` in the commit `commit`, fetching them if the partial clone
     /// lacks them, or `None` when the commit has no such file.
     pub fn read(&self, clone: &Path, commit: &str, path: &str) -> Result<Option<String>, Error> {
@@ -336,6 +407,27 @@ impl Cache {
         )
         .map(Some)
     }
+}
+
+/// A branch and the commit at its tip.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BranchTip {
+    pub name: String,
+    pub sha: String,
+    /// The tip's committer date, in ISO 8601.
+    pub date: String,
+    /// The first line of the tip's message.
+    pub subject: String,
+}
+
+/// What became of a branch prune set out to delete.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Deletion {
+    Deleted,
+    /// It no longer points where it did when it was read, so it was left alone.
+    Moved,
+    /// It was already gone.
+    Gone,
 }
 
 /// Every file path on the default branch of the bare clone at `clone`, as `git ls-tree`
