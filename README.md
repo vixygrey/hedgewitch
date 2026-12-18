@@ -20,7 +20,7 @@ Every estate has a hedgewitch. She walks the grounds at dusk, notices what has g
 Hedgewitch does the same for a garden of repositories. It walks every repo you own, tells you what has withered — stale dependencies, leftovers from old experiments, descriptions that have drifted from the house style — and offers to cut it back. When a project's season is over, it **presses** it: a final release, a pinned version, an honest note about why it was kept, and an archive that reads as a choice, not an abandonment.
 
 > **Status: seedling.** `walk` works, with all five of its checks (overgrowth for Cargo, pnpm, and npm dependencies and flake inputs); `prune` cuts leavings; `press` retires a repository; and `tend` checks a repository's decision records. The issues are the beds.
-> Nothing is released yet: build it from source with `cargo build --release`.
+> Install a release's binary, or build it from source: see [Planting](#planting).
 
 ## The four rites
 
@@ -187,8 +187,7 @@ An under-scoped one is reported against each repository it can't read, with an e
 
 ## Planting
 
-Each release carries static Linux binaries for x86-64 and arm64, built by GitHub Actions from a signed tag ([releases](docs/decisions/releases.md)).
-None is published yet.
+Each release carries static Linux binaries for x86-64 and arm64, built by GitHub Actions from a signed tag ([releases](docs/decisions/releases.md)), on the [Releases](https://github.com/vixygrey/hedgewitch/releases) page.
 
 Download the archive for your machine and `SHA256SUMS` from the release, then check both before unpacking:
 
