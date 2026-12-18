@@ -30,7 +30,7 @@ Walks every repository listed in your `grounds.kdl` and reports, without touchin
 
 - **Overgrowth**: direct Cargo dependencies behind their newest release, and ones no Rust file in their package names, reported as possibly unused ([cargo-overgrowth](docs/decisions/cargo-overgrowth.md)); direct pnpm and npm dependencies behind their newest release, and ones no file in their project names ([javascript-overgrowth](docs/decisions/javascript-overgrowth.md)); and flake inputs whose `flake.lock` pins a revision more than 90 days old ([stale-flake-inputs](docs/decisions/stale-flake-inputs.md))
 - **Leavings**: files left over from past work on the default branch, matched by `.gitignore`-style patterns; built in are `.agent/`, `PLAN*.md`, `*.log`, and `scratch/`
-- **Drift**: a description that doesn't start with the repository's glyph, and a missing masthead
+- **Drift**: a description that doesn't start with the repository's glyph, a missing masthead, and shared files that have wandered from a baseline repository's copies ([shared-files](docs/decisions/shared-files.md))
 - **Slow roots**: CI jobs whose median time over the last 10 successful runs of the default branch is at least 3 times their workflow's other jobs' and at least 2 minutes ([slow-roots](docs/decisions/slow-roots.md))
 - **Bare soil**: a missing licence, README, or security policy, or private vulnerability reporting turned off
 
@@ -138,8 +138,11 @@ leavings {
 }
 
 drift {
-    brand "vixygrey/vixygrey/.assets/BRAND.md"
     masthead ".assets/{repo}-masthead.png"
+    baseline "vixygrey/quickening" path="templates/base"
+    file ".editorconfig"
+    file ".markdownlint.jsonc"
+    sections "AGENTS.md"
 }
 
 slow-roots {
@@ -157,7 +160,9 @@ overgrowth {
 `leavings` patterns add to the built-in ones; `leavings replace=#true { … }` replaces them.
 A repository's description is checked for its `glyph` only where one is given.
 `masthead` is where each repository's masthead should be, with `{repo}` standing for its name; this is the default.
-`brand` is read but not yet used: checking the art against it comes later.
+`baseline` is the repository holding the estate's copies of the shared files, and `path` the directory they're in; the copy of `.editorconfig` is `dot-editorconfig` there, as Quickening names its templates.
+Each `file` must match the baseline's copy byte for byte, and each `sections` file must contain every `##` heading of the baseline's copy, and may add its own ([shared-files](docs/decisions/shared-files.md)).
+A file with template markers in the baseline, or one a project's kind replaces, belongs in neither list.
 `slow-roots` sets how many successful runs of each workflow are read, how many it needs to be judged, and how many times slower than its workflow's other jobs, and how many seconds at least, a job must be; these are the defaults.
 `overgrowth` sets how many days old a flake input's locked revision may be; this is the default.
 

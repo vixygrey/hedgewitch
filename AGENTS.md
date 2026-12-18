@@ -21,6 +21,7 @@ Update this section as soon as that stops being true.
 | `src/gh.rs`, `src/cache.rs`, or how Hedgewitch reaches GitHub and repositories | [reading-repositories](docs/decisions/reading-repositories.md) |
 | `src/grounds.rs` or the grounds file's format | [grounds-file](docs/decisions/grounds-file.md) and [dependencies](docs/decisions/dependencies.md) |
 | `src/walk.rs`, `src/report.rs`, `src/terminal.rs`, or `schema/` | [walk-report](docs/decisions/walk-report.md), and the requirements in [walk](docs/requirements/walk.md) |
+| `src/drift.rs`, or the grounds file's `drift` | [walk-report](docs/decisions/walk-report.md), [shared-files](docs/decisions/shared-files.md), and the requirements in [drift](docs/requirements/drift.md) |
 | `src/slow_roots.rs` | [slow-roots](docs/decisions/slow-roots.md), and the requirements in [walk](docs/requirements/walk.md) |
 | `src/overgrowth.rs`, `src/npm.rs`, or `src/flake_inputs.rs` | [cargo-overgrowth](docs/decisions/cargo-overgrowth.md), [javascript-overgrowth](docs/decisions/javascript-overgrowth.md), [stale-flake-inputs](docs/decisions/stale-flake-inputs.md), and the requirements in [overgrowth](docs/requirements/overgrowth.md) |
 | `src/vcs.rs`, `src/prune.rs`, `src/press.rs`, or anything that writes to a repository | [writing-changes](docs/decisions/writing-changes.md), [prune](docs/decisions/prune.md), [press](docs/decisions/press.md), the requirements in [prune](docs/requirements/prune.md) and [press](docs/requirements/press.md), and the scope in [SECURITY.md](SECURITY.md) |

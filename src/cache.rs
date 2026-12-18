@@ -228,6 +228,12 @@ impl Cache {
 
     /// Runs `git` as [`Cache::git`] does, and returns what it printed.
     fn git_output(&self, dir: Option<&Path>, args: &[&str]) -> Result<String, Error> {
+        self.git_bytes(dir, args)
+            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    /// Runs `git` as [`Cache::git`] does, and returns the bytes it printed, unchanged.
+    fn git_bytes(&self, dir: Option<&Path>, args: &[&str]) -> Result<Vec<u8>, Error> {
         let helper = format!(
             "credential.helper=!{} auth git-credential",
             self.gh.program()
@@ -252,7 +258,7 @@ impl Cache {
             },
         })?;
         if output.status.success() {
-            Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+            Ok(output.stdout)
         } else {
             Err(Error::Git {
                 command: shown,
@@ -306,12 +312,25 @@ impl Cache {
     /// The contents of `path` in the commit `commit`, fetching them if the partial clone
     /// lacks them, or `None` when the commit has no such file.
     pub fn read(&self, clone: &Path, commit: &str, path: &str) -> Result<Option<String>, Error> {
+        Ok(self
+            .read_bytes(clone, commit, path)?
+            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned()))
+    }
+
+    /// The bytes of `path` in the commit `commit`, exactly as committed, fetching them if
+    /// the partial clone lacks them, or `None` when the commit has no such file.
+    pub fn read_bytes(
+        &self,
+        clone: &Path,
+        commit: &str,
+        path: &str,
+    ) -> Result<Option<Vec<u8>>, Error> {
         let listed =
             self.git_output(Some(clone), &["ls-tree", "--name-only", commit, "--", path])?;
         if listed.trim().is_empty() {
             return Ok(None);
         }
-        self.git_output(
+        self.git_bytes(
             Some(clone),
             &["cat-file", "blob", &format!("{commit}:{path}")],
         )

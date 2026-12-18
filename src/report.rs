@@ -74,6 +74,20 @@ pub enum Finding {
         /// What to change, in plain words.
         fix: String,
     },
+    /// A shared file that has wandered from the baseline's copy (#49,
+    /// decisions/shared-files.md).
+    SharedFile {
+        /// The file, from the repository's root.
+        path: String,
+        /// The baseline's copy, as `owner/repository:path`.
+        baseline: String,
+        state: SharedState,
+        /// The baseline's `##` headings the file lacks, when `state` is
+        /// `missing_sections`; empty otherwise.
+        sections: Vec<String>,
+        /// What to change, in plain words.
+        fix: String,
+    },
     /// A CI job far slower than the other jobs of its workflow (#22, decisions/slow-roots.md).
     SlowRoot {
         /// The workflow file, such as `.github/workflows/ci.yml`.
@@ -193,6 +207,18 @@ pub enum DriftKind {
     Masthead,
 }
 
+/// How a shared file differs from the baseline's copy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SharedState {
+    /// The repository has no such file.
+    Missing,
+    /// A file compared byte for byte isn't the same as the baseline's.
+    Differs,
+    /// A file compared by sections lacks some of the baseline's `##` headings.
+    MissingSections,
+}
+
 /// What bare soil lacks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -275,6 +301,27 @@ pub(crate) mod tests {
                     drift: DriftKind::Masthead,
                     expected: ".assets/hedgewitch-masthead.png".into(),
                     found: None,
+                    fix: "add it".into(),
+                },
+                Finding::SharedFile {
+                    path: ".editorconfig".into(),
+                    baseline: "vixygrey/quickening:templates/base/dot-editorconfig".into(),
+                    state: SharedState::Differs,
+                    sections: vec![],
+                    fix: "make it match".into(),
+                },
+                Finding::SharedFile {
+                    path: "AGENTS.md".into(),
+                    baseline: "vixygrey/quickening:templates/base/AGENTS.md".into(),
+                    state: SharedState::MissingSections,
+                    sections: vec!["Version control".into(), "Theme rules".into()],
+                    fix: "add them".into(),
+                },
+                Finding::SharedFile {
+                    path: ".gitattributes".into(),
+                    baseline: "vixygrey/quickening:templates/base/dot-gitattributes".into(),
+                    state: SharedState::Missing,
+                    sections: vec![],
                     fix: "add it".into(),
                 },
                 Finding::SlowRoot {

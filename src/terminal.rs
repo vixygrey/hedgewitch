@@ -9,7 +9,8 @@
 use std::fmt;
 
 use crate::report::{
-    Commit, DependencyKind, DriftKind, Ecosystem, Finding, Missing, Report, UnusedMethod,
+    Commit, DependencyKind, DriftKind, Ecosystem, Finding, Missing, Report, SharedState,
+    UnusedMethod,
 };
 
 /// The estate palette's Crimson, `#C2185B`.
@@ -153,6 +154,28 @@ fn describe(finding: &Finding) -> (&'static str, Vec<String>) {
                     format!("The repository has no description to start with {expected}.")
                 }
                 (DriftKind::Masthead, _) => "No masthead.".to_string(),
+            };
+            ("drift", vec![problem, fix.clone()])
+        }
+        Finding::SharedFile {
+            path,
+            state,
+            sections,
+            fix,
+            ..
+        } => {
+            let problem = match state {
+                SharedState::Missing => format!("{path} is missing."),
+                SharedState::Differs => format!("{path} differs from the baseline's copy."),
+                SharedState::MissingSections => format!(
+                    "{path} lacks the baseline's {}: {}.",
+                    if sections.len() == 1 {
+                        "section"
+                    } else {
+                        "sections"
+                    },
+                    sections.join(", ")
+                ),
             };
             ("drift", vec![problem, fix.clone()])
         }
@@ -413,7 +436,7 @@ mod tests {
         assert_eq!(
             text,
             "\
-Walked 2 repositories owned by vixygrey: 14 findings, 1 error.
+Walked 2 repositories owned by vixygrey: 17 findings, 1 error.
 Leavings are files left over from past work, drift is a departure from the house style, overgrowth is dependencies that are behind or possibly unused, slow roots are CI jobs whose median time over the last 10 successful runs is at least 3 times their workflow's other jobs' and at least 2m 0s, and bare soil is something every repository should have that's missing.
 
 hedgewitch
@@ -429,6 +452,12 @@ hedgewitch
   drift       The description doesn't start with 🌿: \"A walker of grounds\".
               start the description with it
   drift       No masthead.
+              add it
+  drift       .editorconfig differs from the baseline's copy.
+              make it match
+  drift       AGENTS.md lacks the baseline's sections: Version control, Theme rules.
+              add them
+  drift       .gitattributes is missing.
               add it
   slow roots  .github/workflows/ci.yml: `test (ubuntu-latest)` takes 12m 30s (median of 10 runs), 4.2 times its other jobs' 3m 0s.
   overgrowth  clap 4.5.0 can be updated to 4.5.20 with `cargo update`.

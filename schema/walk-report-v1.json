@@ -135,6 +135,9 @@
           "$ref": "#/$defs/drift"
         },
         {
+          "$ref": "#/$defs/shared_file"
+        },
+        {
           "$ref": "#/$defs/slow_root"
         },
         {
@@ -240,6 +243,51 @@
             "null"
           ],
           "description": "What the repository has instead: its description, or null when it has none."
+        },
+        "fix": {
+          "type": "string",
+          "description": "What to change, in plain words."
+        }
+      }
+    },
+    "shared_file": {
+      "type": "object",
+      "description": "A shared file that has wandered from the baseline's copy (#49, decisions/shared-files.md).",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "path",
+        "baseline",
+        "state",
+        "sections",
+        "fix"
+      ],
+      "properties": {
+        "kind": {
+          "const": "shared_file"
+        },
+        "path": {
+          "type": "string",
+          "description": "The file, from the repository's root."
+        },
+        "baseline": {
+          "type": "string",
+          "description": "The baseline's copy, as owner/repository:path."
+        },
+        "state": {
+          "enum": [
+            "missing",
+            "differs",
+            "missing_sections"
+          ],
+          "description": "missing: the repository has no such file. differs: a file compared byte for byte isn't the same as the baseline's. missing_sections: a file compared by sections lacks some of the baseline's ## headings."
+        },
+        "sections": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The baseline's ## headings the file lacks, when state is missing_sections; empty otherwise."
         },
         "fix": {
           "type": "string",
