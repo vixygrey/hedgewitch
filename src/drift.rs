@@ -1,6 +1,6 @@
 //! Drift (#6): a repository whose GitHub description doesn't start with the glyph the
 //! grounds file gives it, or that has no masthead where the grounds file says mastheads
-//! go (ADR-0009).
+//! go (decisions/walk-report.md).
 //!
 //! Reading `BRAND.md` and Gildframe's palette to judge the art itself comes later.
 

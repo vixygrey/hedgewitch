@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/vixygrey/hedgewitch/blob/main/schema/walk-report-v1.json",
   "title": "Hedgewitch walk report, schema version 1",
-  "description": "The output of `hedgewitch walk --json` (ADR-0006, ADR-0009). Fields may be added within a version; consumers should ignore fields they don't know.",
+  "description": "The output of `hedgewitch walk --json` (decisions/walk-report.md). Fields may be added within a version; consumers should ignore fields they don't know.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -30,7 +30,7 @@
       "properties": {
         "slow_roots": {
           "type": "object",
-          "description": "How slow roots were judged (ADR-0010).",
+          "description": "How slow roots were judged (decisions/slow-roots.md).",
           "additionalProperties": false,
           "required": [
             "runs",
@@ -64,7 +64,7 @@
         },
         "overgrowth": {
           "type": "object",
-          "description": "How overgrowth was judged (ADR-0014).",
+          "description": "How overgrowth was judged (decisions/stale-flake-inputs.md).",
           "additionalProperties": false,
           "required": [
             "stale_input_days"
@@ -249,7 +249,7 @@
     },
     "slow_root": {
       "type": "object",
-      "description": "A CI job far slower than the other jobs of its workflow (#22, ADR-0010).",
+      "description": "A CI job far slower than the other jobs of its workflow (#22, decisions/slow-roots.md).",
       "additionalProperties": false,
       "required": [
         "kind",
@@ -290,7 +290,7 @@
     },
     "outdated": {
       "type": "object",
-      "description": "A direct dependency behind its newest release (#5, #35, ADR-0011, ADR-0015).",
+      "description": "A direct dependency behind its newest release (#5, #35, decisions/cargo-overgrowth.md, decisions/javascript-overgrowth.md).",
       "additionalProperties": false,
       "required": [
         "kind",
@@ -342,7 +342,7 @@
     },
     "possibly_unused": {
       "type": "object",
-      "description": "A direct dependency no Rust file in its package names (#5, #35, ADR-0011, ADR-0015).",
+      "description": "A direct dependency no Rust file in its package names (#5, #35, decisions/cargo-overgrowth.md, decisions/javascript-overgrowth.md).",
       "additionalProperties": false,
       "required": [
         "kind",
@@ -397,7 +397,7 @@
     },
     "stale_input": {
       "type": "object",
-      "description": "A flake input whose locked revision is older than the grounds file allows (#36, ADR-0014).",
+      "description": "A flake input whose locked revision is older than the grounds file allows (#36, decisions/stale-flake-inputs.md).",
       "additionalProperties": false,
       "required": [
         "kind",

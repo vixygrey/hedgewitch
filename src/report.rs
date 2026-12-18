@@ -1,5 +1,5 @@
 //! The walk report: what Hedgewitch found in each repository, for people and for
-//! `--json` (ADR-0006, ADR-0009).
+//! `--json` (decisions/walk-report.md).
 //!
 //! The JSON form is described by `schema/walk-report-v1.json`. Adding a field updates that
 //! file in the same change; removing, renaming, or changing what a field means increments
@@ -9,7 +9,7 @@ use serde::Serialize;
 
 use crate::grounds::{Overgrowth, SlowRoots};
 
-/// The version of the JSON report's shape (ADR-0006).
+/// The version of the JSON report's shape (decisions/walk-report.md).
 pub const SCHEMA_VERSION: u32 = 1;
 
 /// Everything one walk found.
@@ -74,7 +74,7 @@ pub enum Finding {
         /// What to change, in plain words.
         fix: String,
     },
-    /// A CI job far slower than the other jobs of its workflow (#22, ADR-0010).
+    /// A CI job far slower than the other jobs of its workflow (#22, decisions/slow-roots.md).
     SlowRoot {
         /// The workflow file, such as `.github/workflows/ci.yml`.
         workflow: String,
@@ -87,7 +87,7 @@ pub enum Finding {
         /// How many successful runs the job's median covers.
         runs: usize,
     },
-    /// A direct dependency behind its newest release (#5, #35, ADR-0011, ADR-0015).
+    /// A direct dependency behind its newest release (#5, #35, decisions/cargo-overgrowth.md, decisions/javascript-overgrowth.md).
     Outdated {
         ecosystem: Ecosystem,
         /// The Cargo project's directory, from the repository's root: `.` for the root.
@@ -103,7 +103,7 @@ pub enum Finding {
         newest: Option<String>,
     },
     /// A flake input whose locked revision is older than the grounds file allows (#36,
-    /// ADR-0014).
+    /// decisions/stale-flake-inputs.md).
     StaleInput {
         /// The flake's directory, from the repository's root: `.` for the root.
         project: String,
@@ -118,7 +118,7 @@ pub enum Finding {
         /// How many days before the walk that was.
         age_days: u64,
     },
-    /// A direct dependency its package's files don't name (#5, #35, ADR-0011, ADR-0015).
+    /// A direct dependency its package's files don't name (#5, #35, decisions/cargo-overgrowth.md, decisions/javascript-overgrowth.md).
     PossiblyUnused {
         ecosystem: Ecosystem,
         /// The Cargo project's directory, from the repository's root: `.` for the root.
@@ -166,10 +166,10 @@ pub enum UnusedMethod {
     /// flagged although it is used.
     StaticScan,
     /// Its name appears in none of its JavaScript project's text files or file names,
-    /// other than package.json's dependency lists and the lockfiles (ADR-0015).
+    /// other than package.json's dependency lists and the lockfiles (decisions/javascript-overgrowth.md).
     NameScan,
     /// No unit of its package that receives it uses it, by rustc's
-    /// `unused_crate_dependencies` lint, from `walk --build` (ADR-0016).
+    /// `unused_crate_dependencies` lint, from `walk --build` (decisions/cargo-overgrowth.md).
     Compiler,
 }
 
@@ -221,7 +221,7 @@ impl Report {
         serde_json::to_string_pretty(self).expect("the report always serializes")
     }
 
-    /// The exit status ADR-0009 gives a walk that produced this report: 0 when every
+    /// The exit status the walk-report decision gives a walk that produced this report: 0 when every
     /// repository was walked, whatever was found, and 1 when any couldn't be.
     pub fn exit_status(&self) -> u8 {
         u8::from(self.repos.iter().any(|repo| !repo.errors.is_empty()))

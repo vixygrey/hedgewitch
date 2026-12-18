@@ -1,5 +1,5 @@
 //! Leavings (#4): debris from past work, such as agent scratch folders and stray plans and
-//! logs, found by `.gitignore`-style patterns (ADR-0009).
+//! logs, found by `.gitignore`-style patterns (decisions/walk-report.md).
 
 use std::collections::BTreeMap;
 use std::fmt;

@@ -1,5 +1,5 @@
-//! Making, signing, and pushing a commit in a temporary checkout, with git (ADR-0004,
-//! ADR-0012, ADR-0017).
+//! Making, signing, and pushing a commit in a temporary checkout, with git
+//! (decisions/writing-changes.md, decisions/prune.md).
 //!
 //! Hedgewitch never handles a key: git signs with whatever the person running it
 //! configured. Every commit is checked for a signature before it is pushed, and every push
@@ -287,7 +287,7 @@ pub fn sign_and_push_tag(
         });
     }
     // A tag adds no commits, so there's nothing new for the secret scan to read
-    // (ADR-0013).
+    // (decisions/press.md).
     git(&["push", "--quiet", "origin", &format!("refs/tags/{tag}")])?;
     Ok(())
 }

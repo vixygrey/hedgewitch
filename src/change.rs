@@ -1,5 +1,5 @@
 //! How prune and press change a repository: a Writ, one signed commit on its own branch,
-//! and a pull request that closes the Writ (ADR-0004, ADR-0012).
+//! and a pull request that closes the Writ (decisions/writing-changes.md, decisions/prune.md).
 //!
 //! A hidden marker in the Writ lets a rerun find it, and reuse it and its pull request.
 

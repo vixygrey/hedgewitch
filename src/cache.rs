@@ -1,5 +1,5 @@
 //! The clone cache: one bare, partial clone of each repository, refreshed at each run and
-//! shared by every rite (ADR-0003, ADR-0008).
+//! shared by every rite (decisions/reading-repositories.md).
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -147,7 +147,7 @@ impl Cache {
         }
         // Branches are kept twice: as local branches, which `HEAD` and the checks read,
         // and as `origin/*`, which tell the push scan what GitHub already has
-        // (ADR-0012).
+        // (decisions/prune.md).
         self.git(
             Some(&path),
             &[
@@ -165,7 +165,7 @@ impl Cache {
     }
 
     /// Environment variables that make git authenticate with `gh`, as
-    /// the cache's own commands do, without writing it to any configuration (ADR-0008).
+    /// the cache's own commands do, without writing it to any configuration (decisions/reading-repositories.md).
     pub fn git_env(&self) -> Vec<(String, String)> {
         vec![
             ("GIT_CONFIG_COUNT".into(), "2".into()),
@@ -181,13 +181,13 @@ impl Cache {
     }
 
     /// The cache's directory: a working directory no repository controls, for tools such as
-    /// Cargo that read configuration from where they run (ADR-0011).
+    /// Cargo that read configuration from where they run (decisions/cargo-overgrowth.md).
     pub fn root(&self) -> &Path {
         &self.root
     }
 
     /// Runs `work` on a temporary checkout of the default branch of the clone at `clone`,
-    /// then removes the checkout (ADR-0008). Checking out fetches the contents of files the
+    /// then removes the checkout (decisions/reading-repositories.md). Checking out fetches the contents of files the
     /// partial clone doesn't have yet.
     pub fn with_checkout<T>(
         &self,
@@ -221,7 +221,7 @@ impl Cache {
     }
 
     /// Runs `git` in `dir`, authenticating through `gh auth git-credential` so no token is
-    /// stored in git's configuration (ADR-0008).
+    /// stored in git's configuration (decisions/reading-repositories.md).
     fn git(&self, dir: Option<&Path>, args: &[&str]) -> Result<(), Error> {
         self.git_output(dir, args).map(|_| ())
     }

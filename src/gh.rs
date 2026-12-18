@@ -1,5 +1,5 @@
 //! Every GitHub request goes through the `gh` CLI, so Hedgewitch never handles a token
-//! (ADR-0003). This module runs `gh` and turns its failures into errors that say what to do.
+//! (decisions/reading-repositories.md). This module runs `gh` and turns its failures into errors that say what to do.
 
 use std::fmt;
 use std::io;

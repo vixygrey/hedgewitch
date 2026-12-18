@@ -28,10 +28,10 @@ Hedgewitch does the same for a garden of repositories. It walks every repo you o
 
 Walks every repository listed in your `grounds.kdl` and reports, without touching anything:
 
-- **Overgrowth**: direct Cargo dependencies behind their newest release, and ones no Rust file in their package names, reported as possibly unused ([ADR-0011](docs/decisions/0011-overgrowth-scope.md)); direct pnpm and npm dependencies behind their newest release, and ones no file in their project names ([ADR-0015](docs/decisions/0015-javascript-overgrowth.md)); and flake inputs whose `flake.lock` pins a revision more than 90 days old ([ADR-0014](docs/decisions/0014-stale-flake-inputs.md))
+- **Overgrowth**: direct Cargo dependencies behind their newest release, and ones no Rust file in their package names, reported as possibly unused ([cargo-overgrowth](docs/decisions/cargo-overgrowth.md)); direct pnpm and npm dependencies behind their newest release, and ones no file in their project names ([javascript-overgrowth](docs/decisions/javascript-overgrowth.md)); and flake inputs whose `flake.lock` pins a revision more than 90 days old ([stale-flake-inputs](docs/decisions/stale-flake-inputs.md))
 - **Leavings**: files left over from past work on the default branch, matched by `.gitignore`-style patterns; built in are `.agent/`, `PLAN*.md`, `*.log`, and `scratch/`
 - **Drift**: a description that doesn't start with the repository's glyph, and a missing masthead
-- **Slow roots**: CI jobs whose median time over the last 10 successful runs of the default branch is at least 3 times their workflow's other jobs' and at least 2 minutes ([ADR-0010](docs/decisions/0010-slow-roots.md))
+- **Slow roots**: CI jobs whose median time over the last 10 successful runs of the default branch is at least 3 times their workflow's other jobs' and at least 2 minutes ([slow-roots](docs/decisions/slow-roots.md))
 - **Bare soil**: a missing licence, README, or security policy, or private vulnerability reporting turned off
 
 ```sh
@@ -42,17 +42,17 @@ hedgewitch walk --build               # also compile Rust projects to find unuse
 ```
 
 The report is plain text in the terminal, coloured only when the output is a terminal and `NO_COLOR` isn't set, or JSON with `--json`, described by [`schema/walk-report-v1.json`](schema/walk-report-v1.json).
-`walk` exits with status 0 when it walked every repository, whatever it found, and 1 when it couldn't read a repository (the report says why) or couldn't start at all ([ADR-0009](docs/decisions/0009-what-walk-reports.md)).
+`walk` exits with status 0 when it walked every repository, whatever it found, and 1 when it couldn't read a repository (the report says why) or couldn't start at all ([walk-report](docs/decisions/walk-report.md)).
 It reads each repository through a cached partial clone, which holds file names and history but no file contents, and never runs a repository's code.
 For a repository with a committed `Cargo.lock`, it checks the files out into a temporary directory and runs `cargo metadata` and `cargo update --dry-run` there, which read the crates.io index over the network; Cargo must be installed, and runs with your default toolchain and configuration, not the repository's.
-With `--build`, it also compiles each Rust project with `cargo check` to find unused crates by the compiler's own verdict rather than a scan ([ADR-0016](docs/decisions/0016-walk-build.md)).
+With `--build`, it also compiles each Rust project with `cargo check` to find unused crates by the compiler's own verdict rather than a scan ([cargo-overgrowth](docs/decisions/cargo-overgrowth.md)).
 That runs each repository's build scripts and procedural macros on your machine, so use it only on repositories you trust; build output is kept in the cache, under `targets/`, and can take gigabytes.
 For a JavaScript project with a committed pnpm or npm lockfile, it reads the locked versions with pnpm or npm in the same kind of checkout, installing nothing and running no scripts, and asks the npm registry for each direct dependency's newest release; pnpm or npm must be installed.
 
 ### `hedgewitch prune` — cut it back
 
 Turns a walk's findings into changes, for one repository in your grounds file at a time.
-Only leavings can be cut so far ([ADR-0012](docs/decisions/0012-prune-mechanics.md)).
+Only leavings can be cut so far ([prune](docs/decisions/prune.md)).
 Pruning is **dry-run by default** and never pushes to your default branch.
 
 ```sh
@@ -60,12 +60,12 @@ hedgewitch prune malefica-mcp --only leavings      # show what would go
 hedgewitch prune malefica-mcp --only leavings --cut # open the PR
 ```
 
-`--cut` works as any estate change does ([ADR-0004](docs/decisions/0004-writing-changes.md)):
+`--cut` works as any estate change does ([writing-changes](docs/decisions/writing-changes.md)):
 
 1. It files an issue, a Writ (the estate's planned-work issue), listing the files to remove.
 2. It removes them in a temporary checkout of the cached clone, as one commit on `chore/<issue>-prune-leavings`.
 3. It signs the commit with your own signing setup, checks that the signature is there, and stops before pushing if it isn't.
-4. It pushes with git, after `pre-commit` runs the repository's pre-push hooks, which scan for secrets. Without `pre-commit`, or in a repository with no `.pre-commit-config.yaml`, `--cut` stops before changing anything ([ADR-0017](docs/decisions/0017-git-alone.md)).
+4. It pushes with git, after `pre-commit` runs the repository's pre-push hooks, which scan for secrets. Without `pre-commit`, or in a repository with no `.pre-commit-config.yaml`, `--cut` stops before changing anything.
 5. It opens a pull request that closes the issue, for you to review and land as that repository lands changes.
 
 Run it again and it reuses its open issue and pull request rather than filing new ones.
@@ -75,7 +75,7 @@ Hedgewitch never handles a key: git signs with whatever the person running it ha
 ### `hedgewitch press` — keep it, deliberately
 
 Retiring a project is not the same as abandoning it.
-`press` does the whole ceremony, in two runs ([ADR-0013](docs/decisions/0013-press-mechanics.md)):
+`press` does the whole ceremony, in two runs ([press](docs/decisions/press.md)):
 
 ```sh
 hedgewitch press truenorth-mcp --at 2.0.1 --reason "Its ideas live on in malefica-mcp." --successor malefica-mcp
@@ -94,7 +94,7 @@ Archiving makes a repository read-only, and only its Settings on GitHub can undo
 
 ### `hedgewitch tend` — keep the records in order
 
-Runs inside one repository's checkout, in its CI or on your machine, and checks its decision records against the format Muniment's [decision-records](https://github.com/vixygrey/muniment/blob/main/docs/decisions/decision-records.md) sets ([ADR-0018](docs/decisions/0018-tend-decision-records.md), [ADR-0020](docs/decisions/0020-tend-decision-paragraph.md)):
+Runs inside one repository's checkout, in its CI or on your machine, and checks its decision records against the format Muniment's [decision-records](https://github.com/vixygrey/muniment/blob/main/docs/decisions/decision-records.md) sets ([tend](docs/decisions/tend.md)):
 
 ```sh
 hedgewitch tend            # check, changing nothing
@@ -109,7 +109,7 @@ hedgewitch tend --migrate  # draft topic files from numbered ADRs, then check
 Each problem is printed as `path:line: what is wrong`.
 `tend` exits 0 when all is in order, 1 when a rule fails, 2 for wrong usage, and 3 when it fails itself, such as outside a git checkout; anything but 0 fails a CI check.
 A repository still on numbered ADRs fails until it moves to topic files.
-`--migrate` drafts that move and commits nothing ([ADR-0019](docs/decisions/0019-tend-migrate.md)). Each record still in force becomes a draft topic file, with its decision, options, consequences, and a History linking its last text; the index gets a Former numbers table; and links to the numbered files lead to their topics.
+`--migrate` drafts that move and commits nothing ([tend-migrate](docs/decisions/tend-migrate.md)). Each record still in force becomes a draft topic file, with its decision, options, consequences, and a History linking its last text; the index gets a Former numbers table; and links to the numbered files lead to their topics.
 What only a person can write, such as each decision paragraph, is left marked `(to be written: …)`, and `tend` fails until every mark is gone and each record is within the limits.
 Checking requirement areas ([#61](https://github.com/vixygrey/hedgewitch/issues/61)) and a GitHub Action to run it ([#62](https://github.com/vixygrey/hedgewitch/issues/62)) are not built yet.
 

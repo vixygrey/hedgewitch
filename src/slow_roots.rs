@@ -1,5 +1,5 @@
 //! Slow roots (#22): CI jobs far slower than the other jobs of their workflow, judged by
-//! their median durations over recent successful runs of the default branch (ADR-0010).
+//! their median durations over recent successful runs of the default branch (decisions/slow-roots.md).
 
 use std::collections::BTreeMap;
 

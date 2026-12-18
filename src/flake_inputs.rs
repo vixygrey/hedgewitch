@@ -1,5 +1,5 @@
 //! Stale flake inputs (#36): the inputs a committed `flake.lock` pins to revisions older
-//! than the grounds file allows (ADR-0014). Nothing is evaluated, and Nix isn't needed.
+//! than the grounds file allows (decisions/stale-flake-inputs.md). Nothing is evaluated, and Nix isn't needed.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -36,7 +36,7 @@ struct Node {
 }
 
 /// An input is a node's name, or the path of input names it follows, which isn't judged
-/// on its own (ADR-0014), so its contents aren't read.
+/// on its own (decisions/stale-flake-inputs.md), so its contents aren't read.
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum InputRef {

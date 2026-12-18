@@ -1,5 +1,5 @@
 //! The grounds file, `grounds.kdl`: which repositories Hedgewitch tends, and how it judges
-//! them (ADR-0007).
+//! them (decisions/grounds-file.md).
 //!
 //! The file is found by [`locate`] and read by [`parse`]. Parsing is strict: anything
 //! Hedgewitch doesn't know is an error naming the file, line, column, and the names allowed,
@@ -45,7 +45,7 @@ pub struct Repo {
     pub glyph: Option<String>,
 }
 
-/// The `leavings` patterns the grounds file sets (ADR-0009).
+/// The `leavings` patterns the grounds file sets (decisions/walk-report.md).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Leavings {
     /// Patterns in `.gitignore` syntax.
@@ -63,7 +63,7 @@ pub struct Drift {
     pub masthead: Option<String>,
 }
 
-/// How slow roots are judged (ADR-0010).
+/// How slow roots are judged (decisions/slow-roots.md).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct SlowRoots {
     /// How many of each workflow's latest successful runs to read: 1 to 100.
@@ -87,7 +87,7 @@ impl Default for SlowRoots {
     }
 }
 
-/// How overgrowth is judged (ADR-0014).
+/// How overgrowth is judged (decisions/stale-flake-inputs.md).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Overgrowth {
     /// How many days old a flake input's locked revision may be before it is stale.

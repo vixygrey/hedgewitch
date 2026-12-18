@@ -1,6 +1,6 @@
 //! `walk` (#7): visits every repository in the grounds file and reports its leavings (#4),
 //! drift (#6), overgrowth (#5, #35, #36), slow roots (#22), and bare soil (#23), touching nothing
-//! (ADR-0009).
+//! (decisions/walk-report.md).
 
 use std::fmt;
 
@@ -44,7 +44,7 @@ impl std::error::Error for Error {}
 
 /// Walks every repository in `grounds`, reading GitHub through `gh` and the files of each
 /// default branch from `cache`. With `build`, each Cargo project is compiled to find
-/// unused crates, running its build scripts (ADR-0016).
+/// unused crates, running its build scripts (decisions/cargo-overgrowth.md).
 pub fn walk(grounds: &Grounds, gh: &Gh, cache: &Cache, build: bool) -> Result<Report, Error> {
     // A bad pattern is a mistake in the grounds file, so it stops the walk before any
     // repository is read, rather than being reported against each one.
