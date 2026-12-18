@@ -94,7 +94,7 @@ Archiving makes a repository read-only, and only its Settings on GitHub can undo
 
 ### `hedgewitch tend` — keep the records in order
 
-Runs inside one repository's checkout, in its CI or on your machine, and checks its decision records against the format Muniment's [decision-records](https://github.com/vixygrey/muniment/blob/main/docs/decisions/decision-records.md) sets ([ADR-0018](docs/decisions/0018-tend-decision-records.md)):
+Runs inside one repository's checkout, in its CI or on your machine, and checks its decision records against the format Muniment's [decision-records](https://github.com/vixygrey/muniment/blob/main/docs/decisions/decision-records.md) sets ([ADR-0018](docs/decisions/0018-tend-decision-records.md), [ADR-0020](docs/decisions/0020-tend-decision-paragraph.md)):
 
 ```sh
 hedgewitch tend            # check, changing nothing
@@ -102,7 +102,7 @@ hedgewitch tend --index    # write the index's topic table, then check
 hedgewitch tend --migrate  # draft topic files from numbered ADRs, then check
 ```
 
-- Each record in `docs/decisions/` has its frontmatter, its one-sentence decision, its four sections, one to three options with one chosen, dated History lines, and at most 250 words without History.
+- Each record in `docs/decisions/` has its frontmatter, a decision paragraph of at most 3 sentences and 60 words, its four sections, one to three options with one chosen, dated History lines, and at most 250 words without History.
 - Every link into `docs/decisions/` from the repository's Markdown leads to a file.
 - The index, `docs/decisions/README.md`, links to Muniment's estate-wide records, and holds the topic table that `--index` writes between the lines `<!-- tend:topics -->` and `<!-- /tend:topics -->`.
 
@@ -110,7 +110,7 @@ Each problem is printed as `path:line: what is wrong`.
 `tend` exits 0 when all is in order, 1 when a rule fails, 2 for wrong usage, and 3 when it fails itself, such as outside a git checkout; anything but 0 fails a CI check.
 A repository still on numbered ADRs fails until it moves to topic files.
 `--migrate` drafts that move and commits nothing ([ADR-0019](docs/decisions/0019-tend-migrate.md)). Each record still in force becomes a draft topic file, with its decision, options, consequences, and a History linking its last text; the index gets a Former numbers table; and links to the numbered files lead to their topics.
-What only a person can write, such as each one-sentence decision, is left marked `(to be written: …)`, and `tend` fails until every mark is gone and each record is within the limits.
+What only a person can write, such as each decision paragraph, is left marked `(to be written: …)`, and `tend` fails until every mark is gone and each record is within the limits.
 Checking requirement areas ([#61](https://github.com/vixygrey/hedgewitch/issues/61)) and a GitHub Action to run it ([#62](https://github.com/vixygrey/hedgewitch/issues/62)) are not built yet.
 
 ## The grounds file

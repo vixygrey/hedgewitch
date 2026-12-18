@@ -26,7 +26,7 @@ Update this section as soon as that stops being true.
 | `src/flake_inputs.rs` | [ADR-0014](docs/decisions/0014-stale-flake-inputs.md) |
 | `src/npm.rs` | [ADR-0011](docs/decisions/0011-overgrowth-scope.md) and [ADR-0015](docs/decisions/0015-javascript-overgrowth.md) |
 | `src/vcs.rs`, `src/prune.rs`, `src/press.rs`, or anything that writes to a repository | [ADR-0004](docs/decisions/0004-writing-changes.md), [ADR-0012](docs/decisions/0012-prune-mechanics.md), [ADR-0013](docs/decisions/0013-press-mechanics.md), [ADR-0017](docs/decisions/0017-git-alone.md), and the scope in [SECURITY.md](SECURITY.md) |
-| `src/tend.rs`, `src/migrate.rs`, or the decision record format they check | [ADR-0018](docs/decisions/0018-tend-decision-records.md), [ADR-0019](docs/decisions/0019-tend-migrate.md), and Muniment's [decision-records](https://github.com/vixygrey/muniment/blob/main/docs/decisions/decision-records.md) |
+| `src/tend.rs`, `src/migrate.rs`, or the decision record format they check | [ADR-0018](docs/decisions/0018-tend-decision-records.md), [ADR-0019](docs/decisions/0019-tend-migrate.md), [ADR-0020](docs/decisions/0020-tend-decision-paragraph.md), and Muniment's [decision-records](https://github.com/vixygrey/muniment/blob/main/docs/decisions/decision-records.md) |
 | Any user-facing text, command output, or wording a model reads | The [Theme rules](#theme-rules) below and [.assets/BRAND.md](.assets/BRAND.md) |
 
 Add a row whenever a decision record governs a specific area of the code.
