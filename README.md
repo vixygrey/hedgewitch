@@ -19,10 +19,10 @@ Every estate has a hedgewitch. She walks the grounds at dusk, notices what has g
 
 Hedgewitch does the same for a garden of repositories. It walks every repo you own, tells you what has withered — stale dependencies, leftovers from old experiments, descriptions that have drifted from the house style — and offers to cut it back. When a project's season is over, it **presses** it: a final release, a pinned version, an honest note about why it was kept, and an archive that reads as a choice, not an abandonment.
 
-> **Status: seedling.** `walk` works, with all five of its checks (overgrowth for Cargo, pnpm, and npm dependencies and flake inputs); `prune` cuts leavings; and `press` retires a repository. The issues are the beds.
+> **Status: seedling.** `walk` works, with all five of its checks (overgrowth for Cargo, pnpm, and npm dependencies and flake inputs); `prune` cuts leavings; `press` retires a repository; and `tend` checks a repository's decision records. The issues are the beds.
 > Nothing is released yet: build it from source with `cargo build --release`.
 
-## The three rites
+## The four rites
 
 ### `hedgewitch walk` — survey the grounds
 
@@ -91,6 +91,24 @@ Press presses only a default branch whose files match the release, the note asid
 It shows its whole plan and asks before each stage, only ever at a terminal; `--dry-run` shows the plan and changes nothing.
 Each run reads what is already done, such as a tag or a release that exists, and does only the rest.
 Archiving makes a repository read-only, and only its Settings on GitHub can undo it.
+
+### `hedgewitch tend` — keep the records in order
+
+Runs inside one repository's checkout, in its CI or on your machine, and checks its decision records against the format Muniment's [decision-records](https://github.com/vixygrey/muniment/blob/main/docs/decisions/decision-records.md) sets ([ADR-0018](docs/decisions/0018-tend-decision-records.md)):
+
+```sh
+hedgewitch tend            # check, changing nothing
+hedgewitch tend --index    # write the index's topic table, then check
+```
+
+- Each record in `docs/decisions/` has its frontmatter, its one-sentence decision, its four sections, one to three options with one chosen, dated History lines, and at most 250 words without History.
+- Every link into `docs/decisions/` from the repository's Markdown leads to a file.
+- The index, `docs/decisions/README.md`, links to Muniment's estate-wide records, and holds the topic table that `--index` writes between the lines `<!-- tend:topics -->` and `<!-- /tend:topics -->`.
+
+Each problem is printed as `path:line: what is wrong`.
+`tend` exits 0 when all is in order, 1 when a rule fails, 2 for wrong usage, and 3 when it fails itself, such as outside a git checkout; anything but 0 fails a CI check.
+A repository still on numbered ADRs fails until it moves to topic files ([#60](https://github.com/vixygrey/hedgewitch/issues/60)).
+Checking requirement areas ([#61](https://github.com/vixygrey/hedgewitch/issues/61)) and a GitHub Action to run it ([#62](https://github.com/vixygrey/hedgewitch/issues/62)) are not built yet.
 
 ## The grounds file
 

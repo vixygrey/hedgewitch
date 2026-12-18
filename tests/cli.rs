@@ -30,6 +30,7 @@ fn help_offers_every_rite() {
     // Unfinished capabilities stay unwired (AGENTS.md): each rite appears only once it works.
     assert!(help.contains("prune"), "{help}");
     assert!(help.contains("press"), "{help}");
+    assert!(help.contains("tend"), "{help}");
 }
 
 #[test]
@@ -220,4 +221,73 @@ fn walk_stops_when_the_grounds_file_is_missing() {
     assert_eq!(output.status.code(), Some(1));
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("/nonexistent/grounds.kdl"), "{stderr}");
+}
+
+/// A git repository for a `tend` test, holding `files`.
+fn checkout(name: &str, files: &[(&str, &str)]) -> PathBuf {
+    let dir =
+        std::env::temp_dir().join(format!("hedgewitch-cli-tend-{name}-{}", std::process::id()));
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+    std::fs::create_dir_all(&dir).unwrap();
+    let status = Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(&dir)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    for (path, text) in files {
+        let path = dir.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    dir
+}
+
+#[test]
+fn tend_exits_0_for_records_in_order_and_1_for_a_broken_rule() {
+    let dir = checkout(
+        "rules",
+        &[
+            (
+                "docs/decisions/README.md",
+                "<!-- tend:topics -->\n<!-- /tend:topics -->\n\n[Muniment's](https://github.com/vixygrey/muniment/tree/main/docs/decisions)\n",
+            ),
+            ("README.md", "[Planting](docs/decisions/planting.md)\n"),
+        ],
+    );
+    let path = dir.to_str().unwrap();
+    let output = hedgewitch(&["tend", "--index", path]);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(output.status.code(), Some(1), "{stdout}");
+    assert_eq!(
+        stdout,
+        "Wrote the topic table in docs/decisions/README.md.\n\
+         README.md:1: the link to docs/decisions/planting.md leads nowhere: there is no \
+         docs/decisions/planting.md.\n1 problem in 0 decision records and their links.\n"
+    );
+    std::fs::write(dir.join("README.md"), "No links.\n").unwrap();
+    let output = hedgewitch(&["tend", path]);
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "0 decision records, all in order.\n"
+    );
+}
+
+#[test]
+fn tend_exits_3_when_it_fails_itself_and_2_for_wrong_usage() {
+    let dir = std::env::temp_dir().join(format!(
+        "hedgewitch-cli-tend-nowhere-{}",
+        std::process::id()
+    ));
+    let output = hedgewitch(&["tend", dir.to_str().unwrap()]);
+    assert_eq!(output.status.code(), Some(3));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.starts_with("hedgewitch tend: `git ls-files"),
+        "{stderr}"
+    );
+    assert_eq!(hedgewitch(&["tend", "--weed"]).status.code(), Some(2));
 }

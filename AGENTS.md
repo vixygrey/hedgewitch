@@ -8,7 +8,7 @@ People should start with the [README](README.md), [CONTRIBUTING.md](CONTRIBUTING
 Hedgewitch is a Rust command-line tool that checks every repository you own for stale dependencies, leftover files, and descriptions that have drifted from the house style, and turns what it finds into pull requests for you to review. It can also retire a project on purpose: a final release, a note saying why, and an archive.
 
 **Current status: early development.**
-`hedgewitch walk` works, reporting leavings, drift, overgrowth in Cargo, pnpm, and npm projects and flake inputs, slow roots, and bare soil; `hedgewitch prune` cuts leavings; and `hedgewitch press` retires a repository. `walk --build` confirms unused crates with the compiler. Other kinds of cut are specified in the README and the issues, and not built yet.
+`hedgewitch walk` works, reporting leavings, drift, overgrowth in Cargo, pnpm, and npm projects and flake inputs, slow roots, and bare soil; `hedgewitch prune` cuts leavings; and `hedgewitch press` retires a repository. `walk --build` confirms unused crates with the compiler. `hedgewitch tend` checks a repository's decision records and their index from inside its checkout; requirement areas and its GitHub Action are not built yet. Other kinds of cut are specified in the README and the issues, and not built yet.
 The accepted decisions are in [docs/decisions/](docs/decisions/).
 Update this section as soon as that stops being true.
 
@@ -26,6 +26,7 @@ Update this section as soon as that stops being true.
 | `src/flake_inputs.rs` | [ADR-0014](docs/decisions/0014-stale-flake-inputs.md) |
 | `src/npm.rs` | [ADR-0011](docs/decisions/0011-overgrowth-scope.md) and [ADR-0015](docs/decisions/0015-javascript-overgrowth.md) |
 | `src/vcs.rs`, `src/prune.rs`, `src/press.rs`, or anything that writes to a repository | [ADR-0004](docs/decisions/0004-writing-changes.md), [ADR-0012](docs/decisions/0012-prune-mechanics.md), [ADR-0013](docs/decisions/0013-press-mechanics.md), [ADR-0017](docs/decisions/0017-git-alone.md), and the scope in [SECURITY.md](SECURITY.md) |
+| `src/tend.rs`, or the decision record format it checks | [ADR-0018](docs/decisions/0018-tend-decision-records.md), and Muniment's [decision-records](https://github.com/vixygrey/muniment/blob/main/docs/decisions/decision-records.md) |
 | Any user-facing text, command output, or wording a model reads | The [Theme rules](#theme-rules) below and [.assets/BRAND.md](.assets/BRAND.md) |
 
 Add a row whenever a decision record governs a specific area of the code.
