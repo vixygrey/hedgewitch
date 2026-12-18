@@ -17,6 +17,9 @@ serde_json = "1"
 # Matches leavings patterns with .gitignore semantics, as git check-ignore can't in a
 # bare clone (ADR-0009).
 ignore = "0.4"
+# Reads decision records' Markdown with source offsets, so tend names the line of each
+# problem (ADR-0018).
+pulldown-cmark = { version = "0.13", default-features = false }
 
 [dev-dependencies]
 # Validates walk --json against its checked-in JSON Schema in tests, with no schema

@@ -12,7 +12,7 @@ use clap::{Parser, Subcommand};
 
 use hedgewitch::cache::{self, Cache};
 use hedgewitch::gh::Gh;
-use hedgewitch::{grounds, press, prune, terminal, walk};
+use hedgewitch::{grounds, press, prune, tend, terminal, walk};
 
 /// Checks your repositories for stale dependencies, leftover files, and drift from the
 /// house style.
@@ -81,6 +81,17 @@ enum Rite {
         #[arg(long, value_name = "PATH")]
         grounds: Option<PathBuf>,
     },
+    /// Check a repository's decision records and their index, from inside its checkout,
+    /// changing nothing. Exits 0 when all is in order, 1 when a rule fails, 2 for wrong usage,
+    /// and 3 when tend itself fails.
+    Tend {
+        /// The repository's root. Defaults to the current directory.
+        #[arg(value_name = "DIR")]
+        dir: Option<PathBuf>,
+        /// Write the topic table in docs/decisions/README.md first, then check.
+        #[arg(long)]
+        index: bool,
+    },
 }
 
 /// The kinds of finding prune can cut (ADR-0012).
@@ -120,6 +131,49 @@ fn main() -> ExitCode {
             dry_run,
             grounds,
         ),
+        Rite::Tend { dir, index } => run_tend(&dir.unwrap_or_else(|| PathBuf::from(".")), index),
+    }
+}
+
+/// Runs `tend`, printing each problem and a summary on stdout and anything that stopped it
+/// on stderr. Exits 1 when a rule fails and 3 when tend itself fails (ADR-0018).
+fn run_tend(root: &std::path::Path, index: bool) -> ExitCode {
+    const FAILED: u8 = 3;
+    if index {
+        match tend::write_index(root) {
+            Ok(tend::Written::Updated) => println!("Wrote the topic table in {}.", tend::INDEX),
+            Ok(tend::Written::Current | tend::Written::Nowhere) => {}
+            Err(error) => {
+                eprintln!("hedgewitch tend: {error}");
+                return ExitCode::from(FAILED);
+            }
+        }
+    }
+    match tend::check(root) {
+        Ok(outcome) => {
+            for problem in &outcome.problems {
+                println!("{problem}");
+            }
+            let records = match outcome.records {
+                1 => "1 decision record".to_string(),
+                n => format!("{n} decision records"),
+            };
+            match outcome.problems.len() {
+                0 => {
+                    println!("{records}, all in order.");
+                    ExitCode::SUCCESS
+                }
+                n => {
+                    let problems = if n == 1 { "problem" } else { "problems" };
+                    println!("{n} {problems} in {records} and their links.");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        Err(error) => {
+            eprintln!("hedgewitch tend: {error}");
+            ExitCode::from(FAILED)
+        }
     }
 }
 

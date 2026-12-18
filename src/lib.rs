@@ -16,6 +16,7 @@ pub mod press;
 pub mod prune;
 pub mod report;
 pub mod slow_roots;
+pub mod tend;
 pub mod terminal;
 pub mod vcs;
 pub mod walk;
