@@ -12,6 +12,12 @@ on:
 permissions:
   contents: read
 
+# bash with pipefail, so a failing command before a pipe, such as tar in the Package step,
+# fails its step.
+defaults:
+  run:
+    shell: bash
+
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
@@ -66,16 +72,64 @@ jobs:
           tar --sort=name --mtime="@$epoch" --owner=0 --group=0 --numeric-owner \
             -C dist -cf - "$name" | gzip -n > "dist/$name.tar.gz"
           echo "ARCHIVE=dist/$name.tar.gz" >> "$GITHUB_ENV"
+          # The binary's own SHA-256, which action.yml carries: the archive's differs with its
+          # name and dates, and the binary's doesn't.
+          sha256sum "target/$TARGET/release/hedgewitch" > "dist/$TARGET.sha256"
+          cat "dist/$TARGET.sha256"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.target }}
-          path: ${{ env.ARCHIVE }}
+          path: |
+            ${{ env.ARCHIVE }}
+            dist/${{ matrix.target }}.sha256
           if-no-files-found: error
+
+  action:
+    name: Action
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      # A version not yet released, or a tag being published, must reproduce the checksums
+      # action.yml carries (decisions/github-action.md).
+      - name: Check that action.yml installs this version's binaries
+        id: checksums
+        run: .github/scripts/action-checksums.sh dist
+      # The action as a consumer runs it, once the release it names exists.
+      - name: Run the action on this repository
+        if: steps.checksums.outputs.released == 'true'
+        uses: ./
+
+  estate:
+    name: Estate
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: x86_64-unknown-linux-musl
+          path: dist
+      # A new or stricter rule warns for one release before it fails: the candidate may
+      # report no problem in the estate that the latest release doesn't
+      # (decisions/github-action.md).
+      - name: Compare tend with the latest release's on the estate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/estate-tend.sh dist
 
   publish:
     name: Publish
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [build, action, estate]
     runs-on: ubuntu-latest
     permissions:
       # To create the release and attach the archives.
@@ -123,6 +177,7 @@ jobs:
       - name: Write the checksums
         working-directory: dist
         run: |
+          rm -- *.sha256
           sha256sum -- *.tar.gz > SHA256SUMS
           cat SHA256SUMS
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2

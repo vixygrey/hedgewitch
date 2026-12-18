@@ -1,0 +1,71 @@
+# Runs `hedgewitch tend` on a repository checked out in the workflow, with the release
+# binary this commit names, checked against the SHA-256 this commit carries
+# (docs/decisions/github-action.md). Pin it to a full commit SHA, with the version in a
+# comment, and let Dependabot move it.
+name: Hedgewitch tend
+description: Check a repository's decision records and requirement areas with hedgewitch tend.
+author: vixygrey
+branding:
+  icon: check-circle
+  color: green
+
+inputs:
+  directory:
+    description: The repository's root, from the workspace.
+    default: "."
+  tests:
+    description: >
+      A file holding the output of the repository's test-listing command, such as
+      `cargo test -- --list`. Anchored requirement areas need it.
+    default: ""
+  base:
+    description: >
+      The commit a pull request starts from, such as origin/main, fetched in the checkout.
+      An anchored requirement area fails when the change touches its paths but not the area.
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Install hedgewitch
+      shell: bash
+      env:
+        # The release this commit installs, and its binaries' SHA-256. A release pull request
+        # sets all three, and the release workflow refuses a tag whose builds don't reproduce
+        # them.
+        HEDGEWITCH_VERSION: "0.1.0"
+        HEDGEWITCH_SHA256_X86_64: "9f9fdf6119f33b01dccaa17b653a68d0c5ec082cf637b921649d47c85a5e322d"
+        HEDGEWITCH_SHA256_AARCH64: "07a2586a542fa455980cfb525fa82824224671df026a1507e3521f0a43bd8943"
+        RUNNER_OS_NAME: ${{ runner.os }}
+        RUNNER_ARCH_NAME: ${{ runner.arch }}
+      run: |
+        case "$RUNNER_OS_NAME/$RUNNER_ARCH_NAME" in
+          Linux/X64) target=x86_64-unknown-linux-musl sum=$HEDGEWITCH_SHA256_X86_64 ;;
+          Linux/ARM64) target=aarch64-unknown-linux-musl sum=$HEDGEWITCH_SHA256_AARCH64 ;;
+          *)
+            echo "::error::Hedgewitch's releases have binaries for Linux on x86-64 and arm64 only, and this runner is $RUNNER_OS_NAME on $RUNNER_ARCH_NAME. Run this step on ubuntu-latest."
+            exit 1
+            ;;
+        esac
+        name="hedgewitch-v$HEDGEWITCH_VERSION-$target"
+        dir="$RUNNER_TEMP/hedgewitch-$HEDGEWITCH_VERSION"
+        mkdir -p "$dir"
+        curl --fail --silent --show-error --location --retry 3 \
+          "https://github.com/vixygrey/hedgewitch/releases/download/v$HEDGEWITCH_VERSION/$name.tar.gz" |
+          tar -xz -C "$dir"
+        if ! echo "$sum  $dir/$name/hedgewitch" | sha256sum --check --quiet; then
+          echo "::error::The hedgewitch binary in release v$HEDGEWITCH_VERSION doesn't match the SHA-256 this action carries, so it wasn't run. Report it: https://github.com/vixygrey/hedgewitch/security/advisories/new"
+          exit 1
+        fi
+        echo "$dir/$name" >> "$GITHUB_PATH"
+    - name: Run hedgewitch tend
+      shell: bash
+      env:
+        INPUT_DIRECTORY: ${{ inputs.directory }}
+        INPUT_TESTS: ${{ inputs.tests }}
+        INPUT_BASE: ${{ inputs.base }}
+      run: |
+        args=(tend "$INPUT_DIRECTORY")
+        if [ -n "$INPUT_TESTS" ]; then args+=(--tests "$INPUT_TESTS"); fi
+        if [ -n "$INPUT_BASE" ]; then args+=(--base "$INPUT_BASE"); fi
+        hedgewitch "${args[@]}"

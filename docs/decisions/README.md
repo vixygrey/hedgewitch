@@ -11,6 +11,7 @@ To add one, copy [_template.md](_template.md) to `<topic>.md`, then run `hedgewi
 | :--- | :--- | :--- | :--- |
 | [Cargo overgrowth](cargo-overgrowth.md) | overgrowth | repo | Accepted |
 | [Dependencies](dependencies.md) | build | repo | Accepted |
+| [The GitHub Action](github-action.md) | build | repo | Accepted |
 | [The grounds file](grounds-file.md) | configuration | repo | Accepted |
 | [JavaScript overgrowth](javascript-overgrowth.md) | overgrowth | repo | Accepted |
 | [Press](press.md) | press | repo | Accepted |
