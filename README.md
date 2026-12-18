@@ -117,7 +117,7 @@ An area with more than 15 requirements, and a requirement with a vague word such
 A repository still on numbered ADRs fails until it moves to topic files.
 `--migrate` drafts that move and commits nothing ([tend-migrate](docs/decisions/tend-migrate.md)). Each record still in force becomes a draft topic file, with its decision, options, consequences, and a History linking its last text; the index gets a Former numbers table; and links to the numbered files lead to their topics.
 What only a person can write, such as each decision paragraph, is left marked `(to be written: …)`, and `tend` fails until every mark is gone and each record is within the limits.
-A GitHub Action to run it ([#62](https://github.com/vixygrey/hedgewitch/issues/62)) is not built yet.
+In CI, the Action in this repository runs it ([Planting](#planting)).
 
 ## The grounds file
 
@@ -187,6 +187,22 @@ An under-scoped one is reported against each repository it can't read, with an e
 
 ## Planting
 
+In GitHub Actions, run `tend` with the Action in this repository, pinned to a full commit SHA with the version in a comment, so Dependabot can move it ([github-action](docs/decisions/github-action.md)):
+
+```yaml
+- uses: actions/checkout@<sha> # v7.0.1
+  with:
+    fetch-depth: 0 # for base: the history back to the base commit
+- run: cargo test --workspace --locked -- --list > "$RUNNER_TEMP/tests.txt"
+- uses: vixygrey/hedgewitch@<sha> # v<version>, from v0.2.0
+  with:
+    tests: ${{ runner.temp }}/tests.txt                 # for anchored requirement areas
+    base: origin/${{ github.base_ref }}                # on pull requests
+```
+
+The Action installs the release binary its commit names, runs it only if it matches the SHA-256 that commit carries, and needs no token and no Rust.
+It runs on Linux, on x86-64 or arm64.
+
 Each release carries static Linux binaries for x86-64 and arm64, built by GitHub Actions from a signed tag ([releases](docs/decisions/releases.md)), on the [Releases](https://github.com/vixygrey/hedgewitch/releases) page.
 
 Download the archive for your machine and `SHA256SUMS` from the release, then check both before unpacking:
@@ -197,6 +213,7 @@ gh attestation verify hedgewitch-v<version>-x86_64-unknown-linux-musl.tar.gz --r
 ```
 
 The attestation shows the archive was built by this repository's release workflow, from the tagged commit.
+`gh attestation verify` exits 0 when it verifies; add `--format json` to see the workflow, tag, and commit it names.
 
 To build from source, with Rust 1.100 or newer:
 

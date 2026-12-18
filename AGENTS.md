@@ -8,7 +8,7 @@ People should start with the [README](README.md), [CONTRIBUTING.md](CONTRIBUTING
 Hedgewitch is a Rust command-line tool that checks every repository you own for stale dependencies, leftover files, and descriptions that have drifted from the house style, and turns what it finds into pull requests for you to review. It can also retire a project on purpose: a final release, a note saying why, and an archive.
 
 **Current status: early development.**
-`hedgewitch walk` works, reporting leavings, drift, overgrowth in Cargo, pnpm, and npm projects and flake inputs, slow roots, and bare soil; `hedgewitch prune` cuts leavings; and `hedgewitch press` retires a repository. `walk --build` confirms unused crates with the compiler. `hedgewitch tend` checks a repository's decision records, their index, and its requirement areas from inside its checkout, and `tend --migrate` drafts topic files from numbered records; its GitHub Action is not built yet. Other kinds of cut are specified in the README and the issues, and not built yet.
+`hedgewitch walk` works, reporting leavings, drift, overgrowth in Cargo, pnpm, and npm projects and flake inputs, slow roots, and bare soil; `hedgewitch prune` cuts leavings; and `hedgewitch press` retires a repository. `walk --build` confirms unused crates with the compiler. `hedgewitch tend` checks a repository's decision records, their index, and its requirement areas from inside its checkout, and `tend --migrate` drafts topic files from numbered records; `action.yml` runs `tend` in other repositories' CI. Other kinds of cut are specified in the README and the issues, and not built yet.
 The accepted decisions are in [docs/decisions/](docs/decisions/).
 Update this section as soon as that stops being true.
 
@@ -25,7 +25,7 @@ Update this section as soon as that stops being true.
 | `src/overgrowth.rs`, `src/npm.rs`, or `src/flake_inputs.rs` | [cargo-overgrowth](docs/decisions/cargo-overgrowth.md), [javascript-overgrowth](docs/decisions/javascript-overgrowth.md), [stale-flake-inputs](docs/decisions/stale-flake-inputs.md), and the requirements in [overgrowth](docs/requirements/overgrowth.md) |
 | `src/vcs.rs`, `src/prune.rs`, `src/press.rs`, or anything that writes to a repository | [writing-changes](docs/decisions/writing-changes.md), [prune](docs/decisions/prune.md), [press](docs/decisions/press.md), the requirements in [prune](docs/requirements/prune.md) and [press](docs/requirements/press.md), and the scope in [SECURITY.md](SECURITY.md) |
 | `src/tend.rs`, `src/migrate.rs`, `src/requirements.rs`, or the formats they check | [tend](docs/decisions/tend.md), [tend-migrate](docs/decisions/tend-migrate.md), [requirement-area-checks](docs/decisions/requirement-area-checks.md), the requirements in [tend](docs/requirements/tend.md) and [requirement-areas](docs/requirements/requirement-areas.md), and Muniment's [decision-records](https://github.com/vixygrey/muniment/blob/main/docs/decisions/decision-records.md) and [requirement-areas](https://github.com/vixygrey/muniment/blob/main/docs/decisions/requirement-areas.md) |
-| `.github/workflows/release.yml`, or how Hedgewitch is released | [releases](docs/decisions/releases.md) |
+| `.github/workflows/release.yml`, `action.yml`, `.github/scripts/`, `.github/estate.txt`, or how Hedgewitch is released | [releases](docs/decisions/releases.md) and [github-action](docs/decisions/github-action.md) |
 | Any user-facing text, command output, or wording a model reads | The [Theme rules](#theme-rules) below and [.assets/BRAND.md](.assets/BRAND.md) |
 
 Add a row whenever a decision record governs a specific area of the code.
@@ -206,10 +206,12 @@ Run all four before every pull request; the CI workflow in `.github/workflows/ci
 
 ## Releasing
 
-1. In a pull request, set `version` in `Cargo.toml` to the new version, and run `cargo check` so `Cargo.lock` follows.
+1. In a pull request, set `version` in `Cargo.toml` to the new version, run `cargo check` so `Cargo.lock` follows, and set `HEDGEWITCH_VERSION` in `action.yml` to match.
+   The release workflow's `Action` job then fails, printing the SHA-256 of each binary it built: set `action.yml`'s checksums to them in a second commit.
+   Its next run must reproduce them ([github-action](docs/decisions/github-action.md)).
 2. Once it has landed, tag the merge commit on `main` with a signed, annotated tag whose message is the release notes: `git tag --sign v<version> <commit>`.
 3. Push the tag alone: `git push origin v<version>`.
-   `.github/workflows/release.yml` checks the tag, builds, and publishes the release ([releases](docs/decisions/releases.md)).
+   `.github/workflows/release.yml` checks the tag, builds, checks the builds reproduce `action.yml`'s checksums, and publishes the release ([releases](docs/decisions/releases.md)).
 
 A tag the workflow refuses publishes nothing: delete it (`git push origin :refs/tags/v<version>`, then `git tag -d v<version>`), fix what it named, and tag again.
 

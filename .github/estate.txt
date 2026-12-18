@@ -1,0 +1,12 @@
+# The estate's repositories, which each release candidate's `tend` runs on
+# (.github/scripts/estate-tend.sh, docs/decisions/github-action.md).
+briarcrypt
+gildframe
+hallow
+hedgewitch
+hexward-mcp
+malefica-mcp
+muniment
+quickening
+wychhollow
+wyrdleaf
