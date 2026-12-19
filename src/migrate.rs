@@ -72,6 +72,10 @@ pub enum Error {
     Exists {
         path: String,
     },
+    /// A record's status can't be read, so the migration can't tell whether it is in force.
+    NoStatus {
+        path: String,
+    },
     /// A record is superseded by one that doesn't exist.
     UnknownSuccessor {
         path: String,
@@ -109,6 +113,12 @@ impl fmt::Display for Error {
                 "{path} is already there, and the migration won't overwrite it. Rename or move \
                  it, then migrate again."
             ),
+            Self::NoStatus { path } => write!(
+                f,
+                "{path} has no status the migration can read, so it can't tell whether the \
+                 record is in force. Give it a `Status:` field, such as `Status: Accepted`, \
+                 then migrate again."
+            ),
             Self::UnknownSuccessor { path, number } => write!(
                 f,
                 "{path} is superseded by ADR-{number}, which isn't in {DECISIONS}. Fix its \
@@ -139,8 +149,11 @@ struct Numbered {
     file: String,
     title: String,
     status: Status,
-    /// The status line as written, which can name the records that amend this one.
+    /// The status as written.
     status_line: String,
+    /// The lines between the title and the first section, bold removed, which can name
+    /// the records that amend this one.
+    header: String,
     date: Option<String>,
     sections: BTreeMap<String, String>,
 }
@@ -199,6 +212,11 @@ pub fn migrate(root: &Path, today: &str) -> Result<Migrated, Error> {
         let text =
             std::fs::read_to_string(&path).map_err(|source| tend::Error::Read { path, source })?;
         if let Some(record) = parse(file, &text) {
+            if record.status_line.is_empty() {
+                return Err(Error::NoStatus {
+                    path: format!("{DECISIONS}/{file}"),
+                });
+            }
             records.push(record);
         }
     }
@@ -274,7 +292,7 @@ pub fn migrate(root: &Path, today: &str) -> Result<Migrated, Error> {
             ),
         ));
         for other in &records {
-            if amending_numbers(&record.status_line).contains(&other.number) {
+            if amending_numbers(&record.header).contains(&other.number) {
                 let number = &other.number;
                 history.push((
                     other.date.clone().unwrap_or_default(),
@@ -480,14 +498,14 @@ fn parse(file: &str, text: &str) -> Option<Numbered> {
         return None;
     }
     let mut title = None;
-    let mut status = None;
-    let mut date = None;
+    let mut header = String::new();
     let mut sections: BTreeMap<String, String> = BTreeMap::new();
     let mut section: Option<String> = None;
     for line in text.lines() {
         if let Some(heading) = line.strip_prefix("## ") {
-            section = Some(heading.trim().to_string());
-            sections.entry(heading.trim().to_string()).or_default();
+            let name = section_name(heading);
+            sections.entry(name.clone()).or_default();
+            section = Some(name);
             continue;
         }
         if let Some(name) = &section {
@@ -503,66 +521,147 @@ fn parse(file: &str, text: &str) -> Option<Numbered> {
                 .unwrap_or(heading)
                 .trim();
             title = Some(heading.to_string());
-        } else if let Some(value) = line.strip_prefix("**Status:**") {
-            status = Some(value.trim().to_string());
-        } else if let Some(value) = line.strip_prefix("**Date:**") {
-            let value = value.trim();
-            date = value
-                .get(..10)
-                .filter(|d| tend::is_date(d))
-                .map(str::to_string);
+        } else {
+            header.push_str(&line.replace("**", ""));
+            header.push('\n');
         }
     }
-    let status = status.unwrap_or_default();
-    let status_line = status.clone();
+    let fields = header_fields(&header);
+    let field = |label: &str| {
+        fields
+            .iter()
+            .find(|(name, _)| name == label)
+            .map(|(_, value)| value.clone())
+    };
+    let date = field("Date").and_then(|value| {
+        value
+            .get(..10)
+            .filter(|d| tend::is_date(d))
+            .map(str::to_string)
+    });
+    let status = field("Status").unwrap_or_default();
     let lower = status.to_ascii_lowercase();
-    let status = if lower.starts_with("superseded") {
+    let parsed = if lower.starts_with("superseded") {
         match superseding_number(&status) {
             Some(number) => Status::Superseded(number),
-            None => Status::Retired(status),
+            None => Status::Retired(status.clone()),
         }
     } else if lower.starts_with("accepted") {
         Status::Accepted
     } else if lower.starts_with("proposed") {
         Status::Proposed
     } else {
-        Status::Retired(if status.is_empty() {
-            "no status".to_string()
-        } else {
-            status
-        })
+        Status::Retired(status.clone())
     };
     Some(Numbered {
         number,
         file: file.to_string(),
         title: title.unwrap_or_else(|| format!("{TO_BE_WRITTEN}: the topic)")),
-        status,
-        status_line,
+        status: parsed,
+        status_line: status,
+        header,
         date,
         sections,
     })
 }
 
-/// The numbers in "Accepted, amended by [ADR-0011](0011-shared-layers.md) and ADR-17".
-fn amending_numbers(status: &str) -> Vec<String> {
-    let Some(at) = status.to_ascii_lowercase().find("amended by") else {
-        return Vec::new();
-    };
-    status[at..]
-        .split("ADR-")
-        .skip(1)
-        .filter_map(|part| superseding_number(&format!("ADR-{part}")))
-        .collect()
+/// The labels a numbered record's header may carry, each followed by a colon: one to a
+/// line, as `**Status:** Accepted`, or several to a line, as
+/// `Status: Accepted Date: 2026-12-10 Issue: #9`.
+const LABELS: &[&str] = &[
+    "Status",
+    "Date",
+    "Issue",
+    "Issues",
+    "Refs",
+    "Requirements",
+    "Deciders",
+    "Supersedes",
+    "Superseded by",
+    "Amends",
+    "Amended by",
+    "Extends",
+    "Extended by",
+    "Related",
+];
+
+/// Each labelled field in `header`, its bold already removed, as (label, value), in order.
+fn header_fields(header: &str) -> Vec<(String, String)> {
+    let mut fields = Vec::new();
+    for line in header.lines() {
+        // Where each label starts, at the start of the line or after a space.
+        let mut starts: Vec<(usize, &str)> = Vec::new();
+        for (at, _) in line.char_indices() {
+            if at > 0 && !line[..at].ends_with(char::is_whitespace) {
+                continue;
+            }
+            if let Some(label) = LABELS
+                .iter()
+                .filter(|label| line[at..].starts_with(&format!("{label}:")))
+                .max_by_key(|label| label.len())
+            {
+                starts.push((at, label));
+            }
+        }
+        for (i, (at, label)) in starts.iter().enumerate() {
+            let from = at + label.len() + 1;
+            let to = starts.get(i + 1).map_or(line.len(), |(next, _)| *next);
+            fields.push((label.to_string(), line[from..to].trim().to_string()));
+        }
+    }
+    fields
 }
 
-/// The number in "Superseded by [ADR-0021](0021-git-alone.md)", or in "Superseded by ADR-21".
+/// A section's name, without a trailing note in parentheses, so `Decision (proposed)` is
+/// the Decision.
+fn section_name(heading: &str) -> String {
+    let heading = heading.trim();
+    match heading
+        .strip_suffix(')')
+        .and_then(|rest| rest.rsplit_once(" ("))
+    {
+        Some((name, _)) => name.trim().to_string(),
+        None => heading.to_string(),
+    }
+}
+
+/// Every record number in `text` written as `ADR-0010`, `ADR 0010`, or `ADR-10`, in order.
+fn record_numbers(text: &str) -> Vec<String> {
+    let mut numbers = Vec::new();
+    for (at, _) in text.match_indices("ADR") {
+        let rest = &text[at + 3..];
+        let rest = rest.strip_prefix(['-', ' ']).unwrap_or(rest);
+        let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+        if !digits.is_empty() {
+            numbers.push(format!("{digits:0>4}"));
+        }
+    }
+    numbers
+}
+
+/// The numbers after "amended by" in a record's header, as in "Accepted, amended by
+/// [ADR-0011](0011-shared-layers.md) and ADR-17" or "Amended by: [ADR 0010](…)".
+fn amending_numbers(header: &str) -> Vec<String> {
+    let Some(at) = header.to_ascii_lowercase().find("amended by") else {
+        return Vec::new();
+    };
+    let rest = &header[at..];
+    // Only to the end of the field: the next label, or the end of the line.
+    let end = rest.find('\n').unwrap_or(rest.len());
+    let field = &rest[..end];
+    let end = LABELS
+        .iter()
+        .filter(|label| **label != "Amended by")
+        .filter_map(|label| field.find(&format!(" {label}:")))
+        .min()
+        .unwrap_or(field.len());
+    record_numbers(&field[..end])
+}
+
+/// The number in "Superseded by [ADR-0021](0021-git-alone.md)", "Superseded by ADR-21", or
+/// "Superseded by ADR 0021".
 fn superseding_number(status: &str) -> Option<String> {
-    let at = status.find("ADR-")? + 4;
-    let digits: String = status[at..]
-        .chars()
-        .take_while(char::is_ascii_digit)
-        .collect();
-    (!digits.is_empty()).then(|| format!("{:0>4}", digits))
+    record_numbers(status).into_iter().next()
 }
 
 /// The draft topic file for `record`.
@@ -584,16 +683,22 @@ fn draft(record: &Numbered, history: &[(String, String)]) -> String {
         .date
         .clone()
         .unwrap_or_else(|| format!("{TO_BE_WRITTEN}: YYYY-MM-DD)"));
-    let mut options = format!(
-        "- **{} (chosen):** {TO_BE_WRITTEN}: why, in one line.)\n",
-        record.title
-    );
-    if let Some(alternatives) = record.sections.get("Alternatives considered") {
-        let alternatives = alternatives.trim();
-        if !alternatives.is_empty() {
-            options.push_str(alternatives);
-            options.push('\n');
-        }
+    let considered = ["Options considered", "Alternatives considered"]
+        .iter()
+        .filter_map(|name| record.sections.get(*name))
+        .map(|body| body.trim())
+        .find(|body| !body.is_empty());
+    // A list that already marks its chosen option is carried as it is.
+    let mut options = match considered {
+        Some(listed) if listed.contains("(chosen)") => String::new(),
+        _ => format!(
+            "- **{} (chosen):** {TO_BE_WRITTEN}: why, in one line.)\n",
+            record.title
+        ),
+    };
+    if let Some(listed) = considered {
+        options.push_str(listed);
+        options.push('\n');
     }
     let history: String = history
         .iter()
@@ -931,6 +1036,123 @@ mod tests {
         assert!(
             matches!(&error, Error::UnknownSuccessor { number, .. } if number == "0009"),
             "{error}"
+        );
+    }
+
+    /// A committed repository whose records keep their header on one line, without bold,
+    /// as Briarcrypt's do, holding `records` as (file, text).
+    fn one_line_headers(name: &str, records: &[(&str, &str)]) -> PathBuf {
+        let dir = temp_dir(&format!("migrate-{name}"));
+        git(&dir, &["init", "-q"]);
+        git(
+            &dir,
+            &[
+                "remote",
+                "add",
+                "origin",
+                "https://github.com/someone/vault.git",
+            ],
+        );
+        for (file, text) in records {
+            let path = dir.join(DECISIONS).join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        git(&dir, &["add", "-A"]);
+        git(&dir, &["commit", "-q", "-m", "records"]);
+        dir
+    }
+
+    #[test]
+    fn headers_with_several_fields_to_a_line_are_read() {
+        let format = "# Encrypted vault format\n\nStatus: Accepted Date: 2026-12-10 Issue: [#9](https://github.com/someone/vault/issues/9) Requirements: 2, 4 Amended by: [ADR 0002](0002-slots.md) (slot layout).\n\n## Context\n\nWhy.\n\n## Options considered\n\n- **One file (chosen):** simple.\n- **Many files:** leaky.\n\n## Decision\n\n- One encrypted file.\n\n## Consequences\n\n- Cost.\n";
+        let slots = "# Multi-slot envelope\n\nStatus: Accepted Date: 2026-12-11 Issue: [#15](https://github.com/someone/vault/issues/15) Amends: [ADR 0001](0001-format.md) (envelope layout).\n\n## Decision\n\n- Slots.\n\n## Consequences\n\n- More bytes.\n";
+        let agent = "# Unlock agent\n\nStatus: Proposed Issue: [#33](https://github.com/someone/vault/issues/33) (post-MLP) Requirements: 21\n\n## Decision (proposed)\n\n- An agent holds the key.\n\n## Consequences\n\n- A process to trust.\n";
+        let dir = one_line_headers(
+            "one-line",
+            &[
+                ("0001-format.md", format),
+                ("0002-slots.md", slots),
+                ("0003-agent.md", agent),
+            ],
+        );
+        let done = migrate(&dir, "2026-12-19").unwrap();
+        assert_eq!(
+            done.drafts,
+            [
+                "docs/decisions/format.md",
+                "docs/decisions/slots.md",
+                "docs/decisions/agent.md"
+            ]
+        );
+        let format = read(&dir, "docs/decisions/format.md");
+        assert!(
+            format.starts_with("---\nstatus: accepted\ndate: 2026-12-10\n"),
+            "{format}"
+        );
+        assert!(
+            format.contains("## Options considered\n\n- **One file (chosen):** simple.\n- **Many files:** leaky.\n\n## Consequences"),
+            "the list keeps its own chosen option, and gains no second one: {format}"
+        );
+        assert!(
+            format.contains(
+                "- 2026-12-11: amended by ADR-0002, now [Multi-slot envelope](slots.md).\n"
+            ),
+            "{format}"
+        );
+        let agent = read(&dir, "docs/decisions/agent.md");
+        assert!(agent.starts_with("---\nstatus: proposed\n"), "{agent}");
+        assert!(
+            agent.contains("## Decision\n\n- An agent holds the key.\n"),
+            "{agent}"
+        );
+    }
+
+    #[test]
+    fn a_record_with_no_status_it_can_read_stops_the_migration_before_any_change() {
+        let dir = one_line_headers(
+            "no-status",
+            &[
+                (
+                    "0001-format.md",
+                    "# Format\n\nStatus: Accepted Date: 2026-12-10\n\n## Decision\n\n- One file.\n",
+                ),
+                (
+                    "0002-mystery.md",
+                    "# Mystery\n\nState of play: settled\n\n## Decision\n\n- Something.\n",
+                ),
+            ],
+        );
+        let error = migrate(&dir, "2026-12-19").unwrap_err();
+        assert!(
+            matches!(&error, Error::NoStatus { path } if path == "docs/decisions/0002-mystery.md"),
+            "{error:?}"
+        );
+        assert_eq!(git(&dir, &["status", "--porcelain"]), "", "nothing changed");
+    }
+
+    #[test]
+    fn header_fields_are_split_at_their_labels() {
+        assert_eq!(
+            header_fields(
+                "Status: Superseded by ADR 0004 Date: 2026-12-10 Amended by: [ADR 0002](x.md)\nRefs: #1\n"
+            ),
+            [
+                ("Status".to_string(), "Superseded by ADR 0004".to_string()),
+                ("Date".to_string(), "2026-12-10".to_string()),
+                ("Amended by".to_string(), "[ADR 0002](x.md)".to_string()),
+                ("Refs".to_string(), "#1".to_string()),
+            ]
+        );
+        assert_eq!(
+            superseding_number("Superseded by ADR 4"),
+            Some("0004".into())
+        );
+        assert_eq!(
+            amending_numbers(
+                "Status: Accepted Amended by: [ADR 0010](a.md) and [ADR-15](b.md) Related: [ADR 0003](c.md)\n"
+            ),
+            ["0010", "0015"]
         );
     }
 

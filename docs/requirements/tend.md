@@ -36,10 +36,10 @@ Requirements for `hedgewitch tend` and `tend --migrate`, in the format Muniment'
   Test: `tend_exits_0_for_records_in_order_and_1_for_a_broken_rule`, `tend_exits_3_when_it_fails_itself_and_2_for_wrong_usage`, `tend::tests::outside_a_repository_tend_fails_itself`
 - **TEND-11:** A record holding `(to be written` MUST fail.
   Test: `migrate::tests::drafts_fail_tend_until_a_person_finishes_them`
-- **TEND-12:** `--migrate` MUST change nothing when the numbered records are uncommitted, `origin` isn't on GitHub, a draft would overwrite a file, a successor is missing, or nothing is left to migrate.
-  Test: `migrate::tests::migration_refuses_what_it_cannot_link_or_would_overwrite`, `migrate::tests::a_missing_successor_is_named`, `tend_migrates_only_on_its_own_and_fails_itself_with_nothing_to_migrate`
-- **TEND-13:** Each accepted or proposed record MUST become a draft with its title, status, date, Decision, Consequences, and alternatives under a chosen option, and a History linking at the last commit its own text, those it superseded, and those that amended it.
-  Test: `migrate::tests::records_in_force_become_drafts_and_the_rest_are_linked`, `migrate::tests::a_superseded_record_with_its_successors_name_is_drafted_once`
+- **TEND-12:** `--migrate` MUST change nothing when the numbered records are uncommitted, `origin` isn't on GitHub, a record's status can't be read, a draft would overwrite a file, a successor is missing, or nothing is left to migrate.
+  Test: `migrate::tests::migration_refuses_what_it_cannot_link_or_would_overwrite`, `migrate::tests::a_missing_successor_is_named`, `migrate::tests::a_record_with_no_status_it_can_read_stops_the_migration_before_any_change`, `tend_migrates_only_on_its_own_and_fails_itself_with_nothing_to_migrate`
+- **TEND-13:** Each accepted or proposed record, its header fields one to a line or several to a line, MUST become a draft with its title, status, date, Decision, Consequences, and options with one chosen, and a History linking at the last commit its own text, those it superseded, and those that amended it.
+  Test: `migrate::tests::records_in_force_become_drafts_and_the_rest_are_linked`, `migrate::tests::a_superseded_record_with_its_successors_name_is_drafted_once`, `migrate::tests::headers_with_several_fields_to_a_line_are_read`, `migrate::tests::header_fields_are_split_at_their_labels`
 - **TEND-14:** `--migrate` MUST write the index with its markers and a Former numbers table, write a missing `_template.md`, and point relative links to numbered records at their topics, or their last text when they have none.
   Test: `migrate::tests::records_in_force_become_drafts_and_the_rest_are_linked`
 - **TEND-15:** A new or stricter rule SHOULD warn for one release before it fails, from the second release on.
