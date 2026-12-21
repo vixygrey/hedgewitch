@@ -35,6 +35,7 @@ To add one, copy [_template.md](_template.md) to `<topic>.md`, then run `hedgewi
 | [Touched tests](touched-tests.md) | tend | repo | Accepted |
 | [Traceability matrix](traceability-matrix.md) | tend | repo | Accepted |
 | [Test vector checks](vector-checks.md) | tend | repo | Accepted |
+| [Walk document reports](walk-document-reports.md) | walk | repo | Accepted |
 | [The walk report](walk-report.md) | walk | repo | Accepted |
 | [Writing changes](writing-changes.md) | writing | repo | Accepted |
 
