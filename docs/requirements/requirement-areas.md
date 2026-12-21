@@ -42,9 +42,13 @@ Requirements for how `tend` checks requirement areas, in the format Muniment's [
   Test: `requirements::tests::a_repository_adds_its_own_vague_words`
 - **AREAS-14:** `tend` MUST match a vague word as a whole word, ignoring case, with a hyphen between words, and never inside code.
   Test: `requirements::tests::vague_words_match_whole_words_outside_code`
+- **AREAS-15:** If a requirement's text before its first MUST, SHOULD, or MAY, outside code, is in neither EARS form, `tend` MUST warn, naming both: a `When`, `While`, or `If` clause ending in a comma and then a subject, or a subject alone, the subject being one code span or words starting `The`.
+  Example: `With --base, tend MUST` and `Every area MUST` warn, and `If no list is given, the check MUST` doesn't.
+  Test: `requirements::tests::a_requirement_opens_in_an_ears_form`
 
 ## Non-goals
 
+- Conditions after the response, and whether a requirement is one behaviour: cold reads and review find those.
 - Running the tests: the listing command and CI do that.
 - Judging whether a requirement is right: that is review's.
 
