@@ -558,3 +558,45 @@ fn tend_history_refuses_other_modes() {
         assert_eq!(String::from_utf8_lossy(&output.stdout), "", "{args:?}");
     }
 }
+
+#[test]
+fn tend_notes_requirements_whose_tests_a_change_touches() {
+    let area = "---\narea: vault\npaths: [src/**]\nanchored: false\n---\n\n# Vault\n\n## Purpose\n\nThe vault.\n\n## Requirements\n\n- **VAULT-1:** ¦vault¦ MUST lock 1 time.\n  Test: ¦vault::tests::locks¦\n\n## Non-goals\n\n- None.\n\n## Related decisions\n\n- None yet.\n";
+    let dir = checkout(
+        "touched",
+        &[
+            ("docs/requirements/vault.md", &area.replace('¦', "`")),
+            (
+                "src/lib.rs",
+                "mod tests {\n    fn locks() {\n        let a = 1;\n    }\n}\n",
+            ),
+        ],
+    );
+    git_test(&dir, &["checkout", "-q", "-b", "main"]);
+    git_test(&dir, &["add", "-A"]);
+    git_test(&dir, &["commit", "-q", "-m", "base"]);
+    let path = dir.to_str().unwrap();
+    let quiet = hedgewitch(&["tend", "--base", "main", path]);
+    std::fs::write(
+        dir.join("src/lib.rs"),
+        "mod tests {\n    fn locks() {\n        let a = 2;\n    }\n}\n",
+    )
+    .unwrap();
+    git_test(&dir, &["commit", "-q", "-am", "change"]);
+    let output = hedgewitch(&["tend", "--base", "main~1", path]);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains("docs/requirements/vault.md:15: note: VAULT-1 cites tests this change touches: vault::tests::locks\n"),
+        "{stdout}"
+    );
+    assert_eq!(output.status.code(), quiet.status.code());
+    let summary = stdout.lines().last().unwrap();
+    assert!(!summary.contains("note"), "{summary}");
+    assert_eq!(
+        String::from_utf8_lossy(&quiet.stdout)
+            .lines()
+            .last()
+            .unwrap(),
+        summary
+    );
+}

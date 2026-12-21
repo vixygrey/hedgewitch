@@ -308,6 +308,12 @@ fn run_tend(
                     warning.path, warning.line, warning.message
                 ));
             }
+            for note in &outcome.notes {
+                report(&format!(
+                    "{}:{}: note: {}",
+                    note.path, note.line, note.message
+                ));
+            }
             let records = match outcome.records {
                 1 => "1 decision record".to_string(),
                 n => format!("{n} decision records"),

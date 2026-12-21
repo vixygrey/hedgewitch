@@ -70,6 +70,9 @@ pub struct Outcome {
     pub warnings: Vec<Problem>,
     /// A traceability matrix row for each requirement it could read.
     pub rows: Vec<crate::matrix::Row>,
+    /// With a base, a note for each requirement whose tests the change touches, by area and
+    /// then line; notes never change the exit status (decisions/touched-tests.md).
+    pub notes: Vec<Problem>,
 }
 
 /// What [`write_index`] did.
@@ -146,6 +149,7 @@ pub fn check(root: &Path, inputs: &Inputs) -> Result<Outcome, Error> {
     }
     let mut warnings = Vec::new();
     let mut rows = Vec::new();
+    let mut notes = Vec::new();
     let known = requirements::check(
         root,
         &repository.area_paths,
@@ -153,6 +157,7 @@ pub fn check(root: &Path, inputs: &Inputs) -> Result<Outcome, Error> {
         &mut problems,
         &mut warnings,
         &mut rows,
+        &mut notes,
     )?;
     crate::threats::check(root, &repository.files, &known, &mut warnings)?;
     let searched: Vec<String> = (repository.record_paths.iter())
@@ -176,6 +181,7 @@ pub fn check(root: &Path, inputs: &Inputs) -> Result<Outcome, Error> {
         problems,
         warnings,
         rows,
+        notes,
     })
 }
 
@@ -1500,6 +1506,7 @@ The estate-wide records are [Muniment's](https://github.com/vixygrey/muniment/tr
                 problems: Vec::new(),
                 warnings: Vec::new(),
                 rows: Vec::new(),
+                notes: Vec::new(),
             }
         );
     }
