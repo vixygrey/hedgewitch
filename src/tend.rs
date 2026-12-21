@@ -160,6 +160,7 @@ pub fn check(root: &Path, inputs: &Inputs) -> Result<Outcome, Error> {
         .cloned()
         .collect();
     crate::glossary::check(root, &repository.files, &searched, &mut warnings)?;
+    crate::vectors::check(root, &repository.files, &mut warnings);
     for path in repository.markdown() {
         let text = read(root, path)?;
         problems.extend(link_problems(root, path, &text));
