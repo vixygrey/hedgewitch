@@ -5,6 +5,7 @@ pub mod branches;
 pub mod cache;
 pub mod change;
 pub mod dates;
+pub mod design;
 pub mod drift;
 pub mod flake_inputs;
 pub mod gh;
