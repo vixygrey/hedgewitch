@@ -12,6 +12,8 @@ use std::path::Path;
 
 use pulldown_cmark::HeadingLevel;
 
+use crate::matrix::Row;
+
 use crate::tend::{
     Block, Error, Kind, Problem, blocks, count_sentences, count_words, git, is_date, is_topic_name,
     list_item_text, only_list, read, run_git, split_frontmatter, staged,
@@ -48,6 +50,18 @@ const VAGUE: [&str; 14] = [
     "minimal",
     "timely",
 ];
+/// The types a requirement may have (Muniment's requirement-metadata).
+pub const TYPES: [&str; 6] = [
+    "functional",
+    "security",
+    "privacy",
+    "safety",
+    "regulatory",
+    "performance",
+];
+/// The methods a `Check:` may start with; a `Test:` is the test method.
+pub const CHECK_METHODS: [&str; 3] = ["inspection", "analysis", "demonstration"];
+
 /// A repository's own vague words, one word or phrase a line, beside its areas.
 pub const OWN_VAGUE_WORDS: &str = "docs/requirements/vague-words.txt";
 /// How many words an area has before tend says to split it, short of the limit.
@@ -161,12 +175,13 @@ pub(crate) fn check(
     inputs: &Inputs,
     problems: &mut Vec<Problem>,
     warnings: &mut Vec<Problem>,
+    rows: &mut Vec<Row>,
 ) -> Result<(), Error> {
     let vague = vague_words(root)?;
     let mut areas = Vec::new();
     for path in paths {
         let text = read(root, path)?;
-        if let Some(area) = parse_area(path, &text, &vague, problems, warnings) {
+        if let Some(area) = parse_area(path, &text, &vague, problems, warnings, rows) {
             areas.push(area);
         }
     }
@@ -324,6 +339,7 @@ fn parse_area(
     vague: &[Vague],
     problems: &mut Vec<Problem>,
     warnings: &mut Vec<Problem>,
+    rows: &mut Vec<Row>,
 ) -> Option<Area> {
     let mut problem = |line: usize, message: String| {
         problems.push(Problem {
@@ -360,6 +376,8 @@ fn parse_area(
     let mut area = None;
     let mut paths = None;
     let mut anchored = None;
+    let mut kind = None;
+    let mut sources = None;
     for (offset, line) in front.lines().enumerate() {
         let number = offset + 2;
         let Some((key, value)) = line.split_once(':') else {
@@ -374,11 +392,14 @@ fn parse_area(
             "area" => &mut area,
             "paths" => &mut paths,
             "anchored" => &mut anchored,
+            "type" => &mut kind,
+            "sources" => &mut sources,
             _ => {
                 problem(
                     number,
                     format!(
-                        "frontmatter has no key {key:?}; the keys are area, paths, and anchored."
+                        "frontmatter has no key {key:?}; the keys are area, paths, anchored, \
+                         type, and sources."
                     ),
                 );
                 continue;
@@ -424,6 +445,50 @@ fn parse_area(
             None
         }
     });
+    let area_type = match &kind {
+        None => {
+            warning(
+                1,
+                format!(
+                    "the area has no `type`; name one of {} (Muniment's requirement-metadata).",
+                    TYPES.join(", ")
+                ),
+            );
+            None
+        }
+        Some((_, value)) if TYPES.contains(&value.as_str()) => Some(value.clone()),
+        Some((line, value)) => {
+            warning(
+                *line,
+                staged(format!(
+                    "type is {value:?}; it is one of {}.",
+                    TYPES.join(", ")
+                )),
+            );
+            None
+        }
+    };
+    let area_sources = match &sources {
+        None => Vec::new(),
+        Some((line, value)) => parse_list(value).unwrap_or_else(|| {
+            warning(
+                *line,
+                staged(format!(
+                    "sources is {value:?}; it is a list, such as [GDPR, ISO 27001]."
+                )),
+            );
+            Vec::new()
+        }),
+    };
+    if area_sources.is_empty() {
+        warning(
+            sources.as_ref().map_or(1, |(line, _)| *line),
+            "the area has no `sources`; list the regulations, standards, or customers it \
+             answers to (Muniment's requirement-metadata)."
+                .to_string(),
+        );
+    }
+    let mut metadata_words = 0;
 
     let blocks = blocks(body);
     let line_of = |offset: usize| body_line + body[..offset].matches('\n').count();
@@ -520,9 +585,68 @@ fn parse_area(
                     for message in found.problems {
                         problem(line, format!("{}: {message}", found.id));
                     }
-                    for message in found.staged {
+                    for message in &found.staged {
                         warning(line, staged(format!("{}: {message}", found.id)));
                     }
+                    metadata_words += found.metadata_words;
+                    let rationale: Vec<String> = found
+                        .links
+                        .iter()
+                        .filter_map(|target| decision_link(path, target))
+                        .fold(Vec::new(), |mut seen, link| {
+                            if !seen.contains(&link) {
+                                seen.push(link);
+                            }
+                            seen
+                        });
+                    if rationale.is_empty() {
+                        warning(
+                            line,
+                            format!(
+                                "{} links no decision record; link the one that explains it, in \
+                                 its sentences or on a `Why:` line.",
+                                found.id
+                            ),
+                        );
+                    }
+                    let method = match &found.check {
+                        _ if !found.tests.is_empty() => "test".to_string(),
+                        Some(check) => first_letters(check),
+                        None => String::new(),
+                    };
+                    if found.check.is_some() && !CHECK_METHODS.contains(&method.as_str()) {
+                        warning(
+                            line,
+                            format!(
+                                "{}: its `Check:` starts with its method: {}.",
+                                found.id,
+                                CHECK_METHODS.join(", ")
+                            ),
+                        );
+                    }
+                    rows.push(Row {
+                        area: stem.to_string(),
+                        id: found.id.clone(),
+                        number: id_number(&found.id),
+                        kind: found
+                            .kind
+                            .clone()
+                            .or_else(|| area_type.clone())
+                            .unwrap_or_default(),
+                        sources: found.source.clone().unwrap_or_else(|| area_sources.clone()),
+                        rationale,
+                        method,
+                        proof: if found.tests.is_empty() {
+                            found.check.clone().unwrap_or_default()
+                        } else {
+                            found
+                                .tests
+                                .iter()
+                                .map(|(_, name)| name.as_str())
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        },
+                    });
                     for words in found.vague {
                         warning(
                             line,
@@ -656,7 +780,7 @@ fn parse_area(
         }
     }
     let counted = history.map_or(body, |(_, heading)| &body[..heading.start]);
-    let words = count_words(counted);
+    let words = count_words(counted).saturating_sub(metadata_words);
     if words > WORD_WARNING && words <= WORD_LIMIT {
         warning(
             body_line,
@@ -743,6 +867,69 @@ struct Requirement {
     staged: Vec<String>,
     /// For each sentence with a vague word and no number, the vague words it has.
     vague: Vec<Vec<String>>,
+    /// Its `Type:`, when it has one on the list.
+    kind: Option<String>,
+    /// Its `Source:` line's sources, when it has one.
+    source: Option<Vec<String>>,
+    /// Every link target in its sentences and on its `Why:` lines.
+    links: Vec<String>,
+    /// What its `Check:` says, when it has one.
+    check: Option<String>,
+    /// The words on its `Type:`, `Source:`, and `Why:` lines, outside the area's count.
+    metadata_words: usize,
+}
+
+/// The repository-relative path of the decision record `target` links to from the area at
+/// `from`, or the URL of one in another repository; nothing for any other link.
+fn decision_link(from: &str, target: &str) -> Option<String> {
+    let bare = target.split('#').next().unwrap_or(target);
+    if bare.starts_with("https://") || bare.starts_with("http://") {
+        return (bare.contains("/docs/decisions/") && bare.ends_with(".md"))
+            .then(|| bare.to_string());
+    }
+    let path = crate::tend::local_target(from, target)?;
+    let path = path
+        .components()
+        .map(|part| part.as_os_str().to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("/");
+    (path.starts_with("docs/decisions/") && path.ends_with(".md")).then_some(path)
+}
+
+/// Every Markdown link target in `text`: what sits between `](` and the next `)`.
+fn link_targets(text: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut rest = text;
+    while let Some(at) = rest.find("](") {
+        rest = &rest[at + 2..];
+        if let Some(end) = rest.find(')') {
+            found.push(rest[..end].trim().to_string());
+            rest = &rest[end..];
+        }
+    }
+    found
+}
+
+/// The first run of letters in `text`, lowercased: a `Check:` line's method.
+fn first_letters(text: &str) -> String {
+    text.chars()
+        .skip_while(|c| !c.is_alphabetic())
+        .take_while(|c| c.is_alphabetic())
+        .collect::<String>()
+        .to_lowercase()
+}
+
+/// The items of `[a, b]`, or none for `[]`; nothing when it isn't such a list.
+fn parse_list(value: &str) -> Option<Vec<String>> {
+    let inner = value.strip_prefix('[')?.strip_suffix(']')?;
+    if inner.trim().is_empty() {
+        return Some(Vec::new());
+    }
+    let items: Vec<String> = inner
+        .split(',')
+        .map(|item| item.trim().to_string())
+        .collect();
+    (!items.iter().any(String::is_empty)).then_some(items)
 }
 
 /// `"a"`, `"a" and "b"`, or `"a", "b", and "c"`.
@@ -798,6 +985,13 @@ fn requirement(text: &str, vague: &[Vague]) -> Result<Requirement, String> {
     let mut statement = String::new();
     let mut proofs = Vec::new();
     let mut examples = 0;
+    let mut kind: Option<String> = None;
+    let mut kinds = 0;
+    let mut source: Option<Vec<String>> = None;
+    let mut source_lines = 0;
+    let mut links = Vec::new();
+    let mut check_text = None;
+    let mut metadata_words = 0;
     for (offset, line) in rest.lines().enumerate() {
         let line = line.trim();
         if line.starts_with("- ") || line.starts_with("* ") || line.starts_with("+ ") {
@@ -805,10 +999,37 @@ fn requirement(text: &str, vague: &[Vague]) -> Result<Requirement, String> {
         }
         if line.starts_with("Example:") {
             examples += 1;
+        } else if let Some(value) = line.strip_prefix("Type:") {
+            metadata_words += count_words(line);
+            kinds += 1;
+            let value = value.trim();
+            if TYPES.contains(&value) {
+                kind = Some(value.to_string());
+            } else {
+                staged.push(format!(
+                    "its `Type:` is {value:?}; it is one of {}.",
+                    TYPES.join(", ")
+                ));
+            }
+        } else if let Some(value) = line.strip_prefix("Source:") {
+            metadata_words += count_words(line);
+            source_lines += 1;
+            source = Some(
+                value
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|item| !item.is_empty())
+                    .map(str::to_string)
+                    .collect(),
+            );
+        } else if let Some(value) = line.strip_prefix("Why:") {
+            metadata_words += count_words(line);
+            links.extend(link_targets(value));
         } else if let Some(names) = line.strip_prefix("Test:") {
             proofs.push((offset, Some(names.trim())));
         } else if let Some(check) = line.strip_prefix("Check:") {
             proofs.push((offset, None));
+            check_text = Some(check.trim().to_string());
             if check.trim().is_empty() {
                 problems.push("its `Check:` says nothing; say what shows it.".to_string());
             }
@@ -834,6 +1055,13 @@ fn requirement(text: &str, vague: &[Vague]) -> Result<Requirement, String> {
     {
         problems.push("it says MUST, SHOULD, or MAY.".to_string());
     }
+    if kinds > 1 {
+        staged.push("it has two `Type:` lines; a requirement has at most one.".to_string());
+    }
+    if source_lines > 1 {
+        staged.push("it has two `Source:` lines; a requirement has at most one.".to_string());
+    }
+    links.extend(link_targets(statement));
     if examples > 1 {
         staged.push(format!(
             "it has {examples} `Example:` lines; a requirement has at most one."
@@ -873,6 +1101,11 @@ fn requirement(text: &str, vague: &[Vague]) -> Result<Requirement, String> {
         problems,
         staged,
         vague,
+        kind,
+        source,
+        links,
+        check: check_text,
+        metadata_words,
     })
 }
 
@@ -893,6 +1126,8 @@ mod tests {
 area: vault
 paths: [src/vault/**, tests/vault.rs]
 anchored: false
+type: security
+sources: [GDPR]
 ---
 
 # The vault
@@ -905,11 +1140,11 @@ The vault keeps secrets.
 
 ## Requirements
 
-- **VAULT-1:** The vault MUST refuse a key shorter than 32 bytes.
+- **VAULT-1:** The vault MUST refuse a key shorter than 32 bytes ([keys](https://example.com/vault/docs/decisions/keys.md)).
   Test: `vault::tests::short_keys_are_refused`
   - Given a 31-byte key, when it is stored, then the vault refuses it.
-- **VAULT-2:** The vault SHOULD lock after 5 minutes idle.
-  Check: the manual lock test in the release checklist.
+- **VAULT-2:** The vault SHOULD lock after 5 minutes idle ([locking](https://example.com/vault/docs/decisions/locking.md)).
+  Check: demonstration, the manual lock test in the release checklist.
 
 ## Non-goals
 
@@ -954,6 +1189,18 @@ The vault keeps secrets.
 
     fn strings(problems: &[Problem]) -> Vec<String> {
         problems.iter().map(ToString::to_string).collect()
+    }
+
+    /// The warnings, less those about a requirement's decision link or its `Check:` method,
+    /// for tests of other rules whose requirements don't bother with either.
+    fn without_metadata(warnings: &[Problem]) -> Vec<String> {
+        strings(warnings)
+            .into_iter()
+            .filter(|warning| {
+                !warning.contains("links no decision record")
+                    && !warning.contains("its `Check:` starts with its method")
+            })
+            .collect()
     }
 
     /// The problems with `area` as docs/requirements/vault.md.
@@ -1033,7 +1280,7 @@ The vault keeps secrets.
     fn an_areas_sections_come_in_order() {
         assert_one(
             &problems("sections", &AREA.replace("## Non-goals", "## Out of scope")),
-            "docs/requirements/vault.md:23: the sections are `## Purpose`, `## Requirements`, \
+            "docs/requirements/vault.md:25: the sections are `## Purpose`, `## Requirements`, \
              `## Non-goals`, and `## Related decisions`, in that order, then an optional \
              `## History`, and no others; this area has `## Purpose`, `## Requirements`, \
              `## Out of scope`, `## Related decisions`.",
@@ -1047,7 +1294,7 @@ The vault keeps secrets.
                 "no-list",
                 &AREA.replace("- **VAULT-1:**", "Intro.\n\n- **VAULT-1:**"),
             ),
-            "vault.md:15: `## Requirements` holds one list",
+            "vault.md:17: `## Requirements` holds one list",
         );
     }
 
@@ -1069,15 +1316,15 @@ The vault keeps secrets.
             ),
         );
         let wanted = [
-            "vault.md:20: a requirement opens with its ID in bold",
-            "vault.md:22: \"VAULT-01\" isn't a requirement ID",
-            "vault.md:24: SAFE-3 doesn't use the area's prefix, VAULT",
-            "vault.md:26: VAULT-1 is used twice",
-            "vault.md:28: VAULT-4: it says MUST, SHOULD, or MAY.",
-            "vault.md:28: VAULT-4: it names a `Test:` or a `Check:`",
-            "vault.md:29: VAULT-5: its `Test:` names each test in backticks",
-            "vault.md:31: VAULT-6: it has one `Test:` or `Check:` line, not several.",
-            "vault.md:34: VAULT-7: its `Check:` says nothing",
+            "vault.md:22: a requirement opens with its ID in bold",
+            "vault.md:24: \"VAULT-01\" isn't a requirement ID",
+            "vault.md:26: SAFE-3 doesn't use the area's prefix, VAULT",
+            "vault.md:28: VAULT-1 is used twice",
+            "vault.md:30: VAULT-4: it says MUST, SHOULD, or MAY.",
+            "vault.md:30: VAULT-4: it names a `Test:` or a `Check:`",
+            "vault.md:31: VAULT-5: its `Test:` names each test in backticks",
+            "vault.md:33: VAULT-6: it has one `Test:` or `Check:` line, not several.",
+            "vault.md:36: VAULT-7: its `Check:` says nothing",
         ];
         assert_eq!(found.len(), wanted.len(), "{found:#?}");
         for (found, wanted) in found.iter().zip(wanted) {
@@ -1093,17 +1340,14 @@ The vault keeps secrets.
         assert_one(
             &problems(
                 "sentences",
-                &AREA.replace(
-                    "shorter than 32 bytes.",
-                    "shorter than 32 bytes. It says so. Then it stops.",
-                ),
+                &AREA.replace("keys.md)).", "keys.md)). It says so. Then it stops."),
             ),
-            "vault.md:17: VAULT-1: it has 3 sentences; a requirement has at most 2.",
+            "vault.md:19: VAULT-1: it has 3 sentences; a requirement has at most 2.",
         );
         let long = format!("The vault keeps secrets.{}", " And more.".repeat(400));
         assert_one(
             &problems("words", &AREA.replace("The vault keeps secrets.", &long)),
-            "vault.md:6: the area has 863 words without frontmatter or its History section; the \
+            "vault.md:8: the area has 866 words without frontmatter or its History section; the \
              limit is 800.",
         );
     }
@@ -1130,11 +1374,11 @@ The vault keeps secrets.
         let outcome = outcome(&dir, &Inputs::default());
         assert_eq!(outcome.problems, []);
         assert_eq!(
-            strings(&outcome.warnings),
+            without_metadata(&outcome.warnings),
             [
-                "docs/requirements/vault.md:15: the area has 18 requirements; about 15 keeps it \
+                "docs/requirements/vault.md:17: the area has 18 requirements; about 15 keeps it \
                  reviewable. Split it by subject rather than trimming it.",
-                "docs/requirements/vault.md:50: VAULT-17 says \"fast\" and \"secure\" with no \
+                "docs/requirements/vault.md:52: VAULT-17 says \"fast\" and \"secure\" with no \
                  number in the same sentence; say how much, so a test can show it.",
             ]
         );
@@ -1160,7 +1404,7 @@ The vault keeps secrets.
         assert_eq!(
             strings(&outcome(&dir, &Inputs::default()).problems),
             [
-                "docs/requirements/vault.md:18: the area is anchored and names tests, but tend was \
+                "docs/requirements/vault.md:20: the area is anchored and names tests, but tend was \
               given no test list. Pipe the repository's test-listing command to \
               `hedgewitch tend --tests -`."
             ]
@@ -1179,7 +1423,7 @@ The vault keeps secrets.
         assert_eq!(
             strings(&outcome(&dir, &other).problems),
             [
-                "docs/requirements/vault.md:18: the test list has no test named \
+                "docs/requirements/vault.md:20: the test list has no test named \
               `vault::tests::short_keys_are_refused`. Name a test as the repository's \
               test-listing command prints it."
             ]
@@ -1242,6 +1486,14 @@ The vault keeps secrets.
         let dir = repository(name, &[("docs/requirements/vault.md", area)]);
         let outcome = outcome(&dir, &Inputs::default());
         assert_eq!(outcome.problems, [], "{name}");
+        without_metadata(&outcome.warnings)
+    }
+
+    /// Every warning, those about decision links and `Check:` methods included.
+    fn all_warnings(name: &str, area: &str) -> Vec<String> {
+        let dir = repository(name, &[("docs/requirements/vault.md", area)]);
+        let outcome = outcome(&dir, &Inputs::default());
+        assert_eq!(outcome.problems, [], "{name}");
         strings(&outcome.warnings)
     }
 
@@ -1292,7 +1544,7 @@ The vault keeps secrets.
         );
         assert_eq!(found.len(), 1, "{found:#?}");
         assert!(
-            found[0].contains("vault.md:34: History items start with a date"),
+            found[0].contains("vault.md:36: History items start with a date"),
             "{found:#?}"
         );
     }
@@ -1341,10 +1593,10 @@ The vault keeps secrets.
         assert_eq!(
             warnings_only("gap", &area),
             [
-                "docs/requirements/vault.md:15: VAULT-3 is neither a requirement nor retired. \
+                "docs/requirements/vault.md:17: VAULT-3 is neither a requirement nor retired. \
                  Retire it with a History line, `YYYY-MM-DD: retired VAULT-3, <why> (#N)`. This \
                  warns until v0.5.0, then fails.",
-                "docs/requirements/vault.md:15: VAULT-4 is neither a requirement nor retired. \
+                "docs/requirements/vault.md:17: VAULT-4 is neither a requirement nor retired. \
                  Retire it with a History line, `YYYY-MM-DD: retired VAULT-4, <why> (#N)`. This \
                  warns until v0.5.0, then fails.",
             ]
@@ -1370,7 +1622,7 @@ The vault keeps secrets.
         assert_eq!(found.len(), 1, "{found:#?}");
         assert!(
             found[0].starts_with(
-                "docs/requirements/vault.md:20: VAULT-2 is retired in the History, and a retired \
+                "docs/requirements/vault.md:22: VAULT-2 is retired in the History, and a retired \
                  ID is never used again."
             ),
             "{found:#?}"
@@ -1394,14 +1646,14 @@ The vault keeps secrets.
         };
         let outcome = outcome(dir, &inputs);
         assert_eq!(outcome.problems, []);
-        strings(&outcome.warnings)
+        without_metadata(&outcome.warnings)
     }
 
     #[test]
     fn an_id_removed_since_the_base_needs_a_retirement_line() {
         let dir = based("removed", &[("docs/requirements/vault.md", AREA)]);
         let without = AREA.replace(
-            "- **VAULT-2:** The vault SHOULD lock after 5 minutes idle.\n  Check: the manual lock \
+            "- **VAULT-2:** The vault SHOULD lock after 5 minutes idle ([locking](https://example.com/vault/docs/decisions/locking.md)).\n  Check: demonstration, the manual lock \
              test in the release checklist.\n",
             "",
         );
@@ -1411,7 +1663,7 @@ The vault keeps secrets.
         assert_eq!(
             base_warnings(&dir),
             [
-                "docs/requirements/vault.md:15: VAULT-2 was in the area at main, and is now \
+                "docs/requirements/vault.md:17: VAULT-2 was in the area at main, and is now \
                  neither a requirement nor retired. Retire it with a History line, \
                  `YYYY-MM-DD: retired VAULT-2, <why> (#N)`. This warns until v0.5.0, then fails."
             ]
@@ -1457,8 +1709,8 @@ The vault keeps secrets.
     #[test]
     fn a_requirement_may_give_one_example() {
         let one = AREA.replace(
-            "  Check: the manual lock test",
-            "  Example: fast, as in a fast unlock.\n  Check: the manual lock test",
+            "  Check: demonstration, the manual lock test",
+            "  Example: fast, as in a fast unlock.\n  Check: demonstration, the manual lock test",
         );
         assert_ne!(one, AREA);
         assert_eq!(warnings_only("example", &one), Vec::<String>::new());
@@ -1469,7 +1721,7 @@ The vault keeps secrets.
         assert_eq!(
             warnings_only("examples", &two),
             [
-                "docs/requirements/vault.md:20: VAULT-2: it has 2 `Example:` lines; a \
+                "docs/requirements/vault.md:22: VAULT-2: it has 2 `Example:` lines; a \
                  requirement has at most one. This warns until v0.5.0, then fails."
             ]
         );
@@ -1481,7 +1733,7 @@ The vault keeps secrets.
         assert_eq!(
             warnings_only("near", &AREA.replace("The vault keeps secrets.", &long)),
             [
-                "docs/requirements/vault.md:6: the area has 703 words, near the limit of 800. \
+                "docs/requirements/vault.md:8: the area has 706 words, near the limit of 800. \
                  Split it by subject rather than trimming it."
             ]
         );
@@ -1515,11 +1767,11 @@ The vault keeps secrets.
         let outcome = outcome(&dir, &Inputs::default());
         assert_eq!(outcome.problems, []);
         assert_eq!(
-            strings(&outcome.warnings),
+            without_metadata(&outcome.warnings),
             [
-                "docs/requirements/vault.md:22: VAULT-3 says \"snappy\" with no number in the same \
+                "docs/requirements/vault.md:24: VAULT-3 says \"snappy\" with no number in the same \
                  sentence; say how much, so a test can show it.",
-                "docs/requirements/vault.md:24: VAULT-4 says \"As needed\" with no number in the \
+                "docs/requirements/vault.md:26: VAULT-4 says \"As needed\" with no number in the \
                  same sentence; say how much, so a test can show it.",
             ]
         );
@@ -1539,7 +1791,7 @@ The vault keeps secrets.
                 "The vault MUST be fast. It MUST keep version 1."
             ),
             [
-                "docs/requirements/vault.md:22: VAULT-3 says \"fast\" with no number in the same \
+                "docs/requirements/vault.md:24: VAULT-3 says \"fast\" with no number in the same \
                  sentence; say how much, so a test can show it."
             ]
         );
@@ -1561,10 +1813,154 @@ The vault keeps secrets.
         assert_eq!(
             vague_warnings("case", "Fast-moving vaults MUST lock."),
             [
-                "docs/requirements/vault.md:22: VAULT-3 says \"fast\" with no number in the same \
+                "docs/requirements/vault.md:24: VAULT-3 says \"fast\" with no number in the same \
                  sentence; say how much, so a test can show it."
             ]
         );
+    }
+
+    #[test]
+    fn an_area_names_its_type_and_sources() {
+        let dir = repository("metadata", &[("docs/requirements/vault.md", AREA)]);
+        let outcome = outcome(&dir, &Inputs::default());
+        assert_eq!(outcome.warnings, []);
+        assert_eq!(outcome.rows.len(), 2);
+        assert_eq!(outcome.rows[0].kind, "security");
+        assert_eq!(outcome.rows[0].sources, ["GDPR"]);
+        assert_eq!(
+            outcome.rows[1].rationale,
+            ["https://example.com/vault/docs/decisions/locking.md"]
+        );
+        assert_eq!(outcome.rows[1].method, "demonstration");
+    }
+
+    #[test]
+    fn a_requirement_overrides_its_areas_type_and_source() {
+        let area = AREA.replace(
+            "  Test: `vault::tests::short_keys_are_refused`",
+            "  Type: privacy\n  Source: ISO 27001, SOC 2\n  Test: `vault::tests::short_keys_are_refused`",
+        );
+        let dir = repository("override", &[("docs/requirements/vault.md", &area)]);
+        let outcome = outcome(&dir, &Inputs::default());
+        assert_eq!(outcome.problems, []);
+        assert_eq!(outcome.warnings, []);
+        assert_eq!(outcome.rows[0].kind, "privacy");
+        assert_eq!(outcome.rows[0].sources, ["ISO 27001", "SOC 2"]);
+        assert_eq!(outcome.rows[0].method, "test");
+        assert_eq!(outcome.rows[1].kind, "security");
+    }
+
+    #[test]
+    fn a_type_off_the_list_or_a_second_override_fails() {
+        let found = warnings_only(
+            "type-off",
+            &AREA.replace("type: security", "type: Security"),
+        );
+        assert_eq!(found.len(), 1, "{found:#?}");
+        assert!(
+            found[0]
+                .starts_with("docs/requirements/vault.md:5: type is \"Security\"; it is one of"),
+            "{found:#?}"
+        );
+        let twice = AREA.replace(
+            "  Test: `vault::tests::short_keys_are_refused`",
+            "  Type: privacy\n  Type: secret\n  Source: a\n  Source: b\n  Test: `vault::tests::short_keys_are_refused`",
+        );
+        let found = warnings_only("type-twice", &twice);
+        assert_eq!(found.len(), 3, "{found:#?}");
+        assert!(
+            found[0].contains("VAULT-1: its `Type:` is \"secret\""),
+            "{found:#?}"
+        );
+        assert!(
+            found[1].contains("VAULT-1: it has two `Type:` lines"),
+            "{found:#?}"
+        );
+        assert!(
+            found[2].contains("VAULT-1: it has two `Source:` lines"),
+            "{found:#?}"
+        );
+        assert!(found.iter().all(|warning| warning.ends_with("then fails.")));
+    }
+
+    #[test]
+    fn an_area_without_type_or_sources_warns() {
+        let bare = AREA.replace("type: security\nsources: [GDPR]\n", "");
+        let found = warnings_only("bare-metadata", &bare);
+        assert_eq!(found.len(), 2, "{found:#?}");
+        assert!(found[0].contains("the area has no `type`"), "{found:#?}");
+        assert!(found[1].contains("the area has no `sources`"), "{found:#?}");
+        let empty = AREA.replace("sources: [GDPR]", "sources: []");
+        let found = warnings_only("empty-sources", &empty);
+        assert_eq!(found.len(), 1, "{found:#?}");
+        assert!(found[0].starts_with("docs/requirements/vault.md:6: the area has no `sources`"));
+        let overridden = bare.replace(
+            "  Test: `vault::tests::short_keys_are_refused`",
+            "  Type: privacy\n  Source: GDPR\n  Test: `vault::tests::short_keys_are_refused`",
+        );
+        assert_eq!(warnings_only("overridden", &overridden).len(), 2);
+    }
+
+    #[test]
+    fn a_requirement_without_a_decision_link_warns() {
+        let unlinked = AREA.replace(
+            " ([keys](https://example.com/vault/docs/decisions/keys.md))",
+            "",
+        );
+        assert_ne!(unlinked, AREA);
+        assert_eq!(
+            all_warnings("unlinked", &unlinked),
+            [
+                "docs/requirements/vault.md:19: VAULT-1 links no decision record; link the one that \
+                 explains it, in its sentences or on a `Why:` line."
+            ]
+        );
+        let elsewhere = unlinked.replace(
+            "short_keys_are_refused`\n",
+            "short_keys_are_refused`\n  Why: [notes](https://example.com/vault/docs/notes.md)\n",
+        );
+        assert_eq!(all_warnings("elsewhere", &elsewhere).len(), 1);
+        let why = unlinked.replace(
+            "short_keys_are_refused`\n",
+            "short_keys_are_refused`\n  Why: [keys](https://example.com/vault/docs/decisions/keys.md)\n",
+        );
+        assert_eq!(all_warnings("why", &why), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_check_starts_with_its_method() {
+        let review = AREA.replace("  Check: demonstration, the", "  Check: review of the");
+        assert_eq!(
+            all_warnings("review", &review),
+            [
+                "docs/requirements/vault.md:22: VAULT-2: its `Check:` starts with its method: \
+                 inspection, analysis, demonstration."
+            ]
+        );
+        let inspection = AREA.replace(
+            "  Check: demonstration, the",
+            "  Check: *Inspection* of the",
+        );
+        assert_eq!(
+            all_warnings("inspection", &inspection),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn metadata_lines_are_outside_the_word_count() {
+        let long = format!("The vault keeps secrets.{}", " And more.".repeat(342));
+        let near = AREA.replace("The vault keeps secrets.", &long);
+        let found = warnings_only("near-limit", &near);
+        assert_eq!(found.len(), 1, "{found:#?}");
+        assert!(found[0].contains("the area has 750 words"), "{found:#?}");
+        let why = near.replace(
+            "short_keys_are_refused`\n",
+            "short_keys_are_refused`\n  Type: privacy\n  Source: one two three\n  Why: [keys](https://example.com/vault/docs/decisions/keys.md) four five six seven\n",
+        );
+        let found = warnings_only("near-limit-metadata", &why);
+        assert_eq!(found.len(), 1, "{found:#?}");
+        assert!(found[0].contains("the area has 750 words"), "{found:#?}");
     }
 
     #[test]

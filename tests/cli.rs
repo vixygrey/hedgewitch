@@ -328,12 +328,12 @@ fn hedgewitch_with_stdin(args: &[&str], stdin: &str) -> Output {
     child.wait_with_output().unwrap()
 }
 
-#[test]
-fn tend_checks_anchored_areas_against_a_test_list_from_stdin_or_a_file() {
-    let area = "---
+const MATRIX_AREA: &str = "---
 area: vault
 paths: [src/vault/**]
-anchored: true
+anchored: false
+type: security
+sources: [GDPR, ISO 27001]
 ---
 
 # The vault
@@ -344,7 +344,88 @@ The vault keeps secrets.
 
 ## Requirements
 
-- **VAULT-1:** The vault MUST refuse short keys, and stay fast.
+- **VAULT-1:** The vault MUST refuse short keys ([keys](https://example.com/v/docs/decisions/keys.md)).
+  Test: `vault::tests::short_keys_are_refused`, `vault::tests::long_keys_pass`
+- **VAULT-2:** The vault MUST log each unlock.
+  Type: privacy
+  Check: inspection of the unlock log.
+
+## Non-goals
+
+- Sharing secrets.
+
+## Related decisions
+
+- None yet.
+";
+
+#[test]
+fn tend_prints_a_matrix_in_markdown_or_csv() {
+    let dir = checkout("matrix", &[("docs/requirements/vault.md", MATRIX_AREA)]);
+    let path = dir.to_str().unwrap();
+    let output = hedgewitch(&["tend", "--matrix", path]);
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "| ID | Area | Type | Source | Rationale | Method | Tests or check |\n\
+         | --- | --- | --- | --- | --- | --- | --- |\n\
+         | VAULT-1 | vault | security | GDPR, ISO 27001 | https://example.com/v/docs/decisions/keys.md | test | vault::tests::short_keys_are_refused, vault::tests::long_keys_pass |\n\
+         | VAULT-2 | vault | privacy | GDPR, ISO 27001 |  | inspection | inspection of the unlock log. |\n"
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stderr),
+        "docs/requirements/vault.md:19: warning: VAULT-2 links no decision record; link the one \
+         that explains it, in its sentences or on a `Why:` line.\n\
+         0 decision records and 1 requirement area, all in order, with 1 warning.\n"
+    );
+    let output = hedgewitch(&["tend", "--matrix", "--format", "csv", path]);
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "ID,Area,Type,Source,Rationale,Method,Tests or check\r\n\
+         VAULT-1,vault,security,\"GDPR, ISO 27001\",https://example.com/v/docs/decisions/keys.md,\
+         test,\"vault::tests::short_keys_are_refused, vault::tests::long_keys_pass\"\r\n\
+         VAULT-2,vault,privacy,\"GDPR, ISO 27001\",,inspection,inspection of the unlock log.\r\n"
+    );
+    let broken = MATRIX_AREA.replace("anchored: false", "anchored: maybe");
+    let dir = checkout("matrix-broken", &[("docs/requirements/vault.md", &broken)]);
+    let output = hedgewitch(&["tend", "--matrix", dir.to_str().unwrap()]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("anchored is \"maybe\""));
+}
+
+#[test]
+fn tend_refuses_a_format_without_a_matrix_or_off_the_list() {
+    for args in [
+        &["tend", "--format", "csv"][..],
+        &["tend", "--matrix", "--format"],
+        &["tend", "--matrix", "--format", "json"],
+        &["tend", "--matrix", "--format", "CSV"],
+        &["tend", "--matrix", "--format", "md", "--format", "csv"],
+    ] {
+        assert_eq!(hedgewitch(args).status.code(), Some(2), "{args:?}");
+    }
+}
+
+#[test]
+fn tend_checks_anchored_areas_against_a_test_list_from_stdin_or_a_file() {
+    let area = "---
+area: vault
+paths: [src/vault/**]
+anchored: true
+type: security
+sources: [GDPR]
+---
+
+# The vault
+
+## Purpose
+
+The vault keeps secrets.
+
+## Requirements
+
+- **VAULT-1:** The vault MUST refuse short keys, and stay fast ([keys](https://example.com/v/docs/decisions/keys.md)).
   Test: `vault::tests::short_keys_are_refused`
 
 ## Non-goals
@@ -369,7 +450,7 @@ The vault keeps secrets.
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        "docs/requirements/vault.md:15: warning: VAULT-1 says \"fast\" with no number in the \
+        "docs/requirements/vault.md:17: warning: VAULT-1 says \"fast\" with no number in the \
          same sentence; say how much, so a test can show it.\n\
          0 decision records and 1 requirement area, all in order, with 1 warning.\n"
     );

@@ -108,7 +108,23 @@ enum Rite {
         /// fails when the change touches its paths but not the area.
         #[arg(long, value_name = "REV")]
         base: Option<String>,
+        /// Print a traceability matrix of every requirement on stdout, after every check runs,
+        /// with problems on stderr (decisions/traceability-matrix.md).
+        #[arg(long)]
+        matrix: bool,
+        /// The matrix's format: a Markdown table, the default, or CSV.
+        #[arg(long, value_enum, requires = "matrix", value_name = "FORMAT")]
+        format: Option<MatrixFormat>,
     },
+}
+
+/// How `tend --matrix` prints the matrix.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+enum MatrixFormat {
+    /// A Markdown table.
+    Md,
+    /// CSV, as RFC 4180 defines it.
+    Csv,
 }
 
 /// The kinds of finding prune can cut (decisions/prune.md).
@@ -162,12 +178,18 @@ fn main() -> ExitCode {
             migrate,
             tests,
             base,
+            matrix,
+            format,
         } => run_tend(
             &dir.unwrap_or_else(|| PathBuf::from(".")),
             index,
             migrate,
             tests,
             base,
+            matrix.then_some(match format {
+                Some(MatrixFormat::Csv) => hedgewitch::matrix::Format::Csv,
+                Some(MatrixFormat::Md) | None => hedgewitch::matrix::Format::Markdown,
+            }),
         ),
     }
 }
@@ -180,8 +202,17 @@ fn run_tend(
     migrate: bool,
     tests: Option<PathBuf>,
     base: Option<String>,
+    matrix: Option<hedgewitch::matrix::Format>,
 ) -> ExitCode {
     const FAILED: u8 = 3;
+    // With a matrix on stdout, everything else goes to stderr (decisions/traceability-matrix.md).
+    let report = |text: &str| {
+        if matrix.is_some() {
+            eprintln!("{text}");
+        } else {
+            println!("{text}");
+        }
+    };
     let tests = match tests.as_deref().map(read_test_list).transpose() {
         Ok(tests) => tests,
         Err(error) => {
@@ -192,7 +223,7 @@ fn run_tend(
     let inputs = hedgewitch::requirements::Inputs { tests, base };
     if migrate {
         match hedgewitch::migrate::migrate(root, &hedgewitch::dates::today()) {
-            Ok(done) => println!(
+            Ok(done) => report(&format!(
                 "Drafted {} topic files from {} numbered records, wrote a new {}, deleted the \
                  numbered records, and pointed links to them in {} other files at their topics. \
                  Nothing is committed.\n\
@@ -203,7 +234,7 @@ fn run_tend(
                 tend::INDEX,
                 done.relinked.len(),
                 tend::WORD_LIMIT
-            ),
+            )),
             Err(error) => {
                 eprintln!("hedgewitch tend: {error}");
                 return ExitCode::from(FAILED);
@@ -212,7 +243,9 @@ fn run_tend(
     }
     if index {
         match tend::write_index(root) {
-            Ok(tend::Written::Updated) => println!("Wrote the topic table in {}.", tend::INDEX),
+            Ok(tend::Written::Updated) => {
+                report(&format!("Wrote the topic table in {}.", tend::INDEX));
+            }
             Ok(tend::Written::Current | tend::Written::Nowhere) => {}
             Err(error) => {
                 eprintln!("hedgewitch tend: {error}");
@@ -222,14 +255,17 @@ fn run_tend(
     }
     match tend::check(root, &inputs) {
         Ok(outcome) => {
+            if let Some(format) = matrix {
+                print!("{}", hedgewitch::matrix::render(&outcome.rows, format));
+            }
             for problem in &outcome.problems {
-                println!("{problem}");
+                report(&problem.to_string());
             }
             for warning in &outcome.warnings {
-                println!(
+                report(&format!(
                     "{}:{}: warning: {}",
                     warning.path, warning.line, warning.message
-                );
+                ));
             }
             let records = match outcome.records {
                 1 => "1 decision record".to_string(),
@@ -248,18 +284,22 @@ fn run_tend(
             match outcome.problems.len() {
                 0 => {
                     match &areas {
-                        Some(areas) => println!("{records} and {areas}, all in order{warned}."),
-                        None => println!("{records}, all in order{warned}."),
+                        Some(areas) => {
+                            report(&format!("{records} and {areas}, all in order{warned}."))
+                        }
+                        None => report(&format!("{records}, all in order{warned}.")),
                     }
                     ExitCode::SUCCESS
                 }
                 n => {
                     let problems = if n == 1 { "problem" } else { "problems" };
                     match &areas {
-                        Some(areas) => println!(
+                        Some(areas) => report(&format!(
                             "{n} {problems} in {records}, {areas}, and their links{warned}."
-                        ),
-                        None => println!("{n} {problems} in {records} and their links{warned}."),
+                        )),
+                        None => report(&format!(
+                            "{n} {problems} in {records} and their links{warned}."
+                        )),
                     }
                     ExitCode::FAILURE
                 }
