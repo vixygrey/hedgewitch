@@ -113,6 +113,7 @@ cargo test --workspace --locked -- --list | hedgewitch tend --tests - --base ori
 # print a traceability matrix of every requirement, as Markdown or CSV
 hedgewitch tend --matrix --format csv > matrix.csv
 hedgewitch tend --history   # the Spec changes section for the next release's notes
+hedgewitch tend --adopt audited  # draft the audited profile's documents, then check
 ```
 
 - Each record in `docs/decisions/` has its frontmatter, a decision paragraph of at most 3 sentences and 60 words, its four sections, one to three options with one chosen, dated History lines, and at most 250 words without History.
@@ -123,6 +124,7 @@ hedgewitch tend --history   # the Spec changes section for the next release's no
 - Every link into `docs/decisions/` or `docs/requirements/` from the repository's Markdown leads to a file.
 - The index, `docs/decisions/README.md`, links to Muniment's estate-wide records, and holds the topic table that `--index` writes between the lines `<!-- tend:topics -->` and `<!-- /tend:topics -->`.
 - `docs/threat-model.md`, where there is one, has a `reviewed` date, its four sections, and one table of threats, each with a `THREAT-N` ID, a type, a strength, and the requirements that counter it or an Accepted risk; a cited requirement must exist in the repository's areas ([threat-model-checks](docs/decisions/threat-model-checks.md)).
+- A repository whose `docs/decisions/audited.md` is an accepted repo record follows Muniment's audited profile: it needs a threat model, a data inventory, `AI-DECLARATION.md`, and `## AI assistance` right after `## Verification` in its pull request template; the requirement-metadata and threat-model findings fail there and warn elsewhere; and areas without `sources` take the record's ([audited-profile-checks](docs/decisions/audited-profile-checks.md)).
 - `docs/glossary.md`, where there is one, holds one entry per term, `**Term**: meaning`, with an optional `Not:` line of phrases to avoid; a decision record or requirement area that uses one of those phrases is a warning ([glossary-checks](docs/decisions/glossary-checks.md)).
 - Each `docs/formats/vectors/<format>/manifest.json` is a JSON object whose `vectors` lists entries with a `name`, a `file` in its directory, and an `expected` result, `valid` with `hashes` or `refused` with a `reason`; a file no entry names is a warning ([vector-checks](docs/decisions/vector-checks.md)).
 - `README.md` and `AGENTS.md` each state the repository's status once, as `> **Status: <level>.**` and `**Current status: <level>.**`, with the same level from Muniment's list and no task IDs in the status paragraph ([status-checks](docs/decisions/status-checks.md)).
@@ -132,10 +134,12 @@ hedgewitch tend --history   # the Spec changes section for the next release's no
 Each problem is printed as `path:line: what is wrong`.
 An area with more than 15 requirements or 700 words, and a requirement sentence with a vague word such as "fast" and no number, are printed as warnings, which don't change the exit status.
 A repository adds its own vague words, one per line, in `docs/requirements/vague-words.txt`; words in code spans aren't checked.
-Each area also names its `type` and `sources` in its frontmatter, and a requirement may override them on indented `Type:` and `Source:` lines; a requirement with no link to a decision record, or a `Check:` that doesn't start with inspection, analysis, or demonstration, is a warning too ([requirement-metadata](docs/requirements/requirement-metadata.md)).
+Each area also names its `type` and `sources` in its frontmatter, and a requirement may override them on indented `Type:` and `Source:` lines; a requirement with no link to a decision record, or a `Check:` that doesn't start with inspection, analysis, or demonstration, is a warning too ([requirement-metadata](docs/requirements/requirement-metadata.md)). These warn in every release, and fail in an audited repository.
 `--matrix` prints one row per requirement, with its type, source, rationale, and how it is verified, and sends everything else to standard error ([traceability-matrix](docs/decisions/traceability-matrix.md)).
 
 `--history` prints the History items that decision records, requirement areas, and the threat model gained since the last `v*` tag, or since `--since <REF>`, as the Spec changes section Muniment's releases record asks of release notes, and checks nothing else ([spec-history](docs/decisions/spec-history.md)).
+
+`--adopt audited` writes a draft of each of `docs/decisions/audited.md` (proposed), `docs/data-inventory.md`, `docs/threat-model.md`, and `AI-DECLARATION.md` that is missing, adds `type: (to be written)` to each area without a `type`, prints what it did and the steps it can't take, then checks. It overwrites and commits nothing ([audited-profile-checks](docs/decisions/audited-profile-checks.md)).
 A requirement may give one `Example:` line beside its `Test:` or `Check:`.
 `tend` exits 0 when all is in order, 1 when a rule fails, 2 for wrong usage, and 3 when it fails itself, such as outside a git checkout; anything but 0 fails a CI check.
 A repository still on numbered ADRs fails until it moves to topic files.

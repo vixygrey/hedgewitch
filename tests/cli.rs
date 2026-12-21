@@ -600,3 +600,44 @@ fn tend_notes_requirements_whose_tests_a_change_touches() {
         summary
     );
 }
+
+#[test]
+fn tend_adopt_drafts_the_audited_documents_then_checks() {
+    let dir = checkout("adopt", &[]);
+    let path = dir.to_str().unwrap();
+    let output = hedgewitch(&["tend", "--adopt", "audited", path]);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.starts_with("wrote docs/decisions/audited.md\nwrote docs/data-inventory.md\n"),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("to do: add a Requirements affected field"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("docs/decisions/audited.md:"), "{stdout}");
+    assert_eq!(output.status.code(), Some(1), "{stdout}");
+    for document in [
+        "docs/decisions/audited.md",
+        "docs/data-inventory.md",
+        "docs/threat-model.md",
+        "AI-DECLARATION.md",
+    ] {
+        assert!(dir.join(document).exists(), "{document}");
+    }
+}
+
+#[test]
+fn tend_adopt_refuses_an_unknown_profile() {
+    let dir = checkout("adopt-unknown", &[]);
+    let path = dir.to_str().unwrap();
+    for args in [
+        &["tend", "--adopt", "strict", path][..],
+        &["tend", path, "--adopt"][..],
+    ] {
+        let output = hedgewitch(args);
+        assert_eq!(output.status.code(), Some(2), "{args:?}");
+        assert!(!dir.join("docs/decisions/audited.md").exists(), "{args:?}");
+        assert!(!dir.join("AI-DECLARATION.md").exists(), "{args:?}");
+    }
+}

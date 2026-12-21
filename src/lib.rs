@@ -1,5 +1,7 @@
 //! Hedgewitch's library: everything the `hedgewitch` command is built from.
 
+pub mod adopt;
+pub mod audited;
 pub mod bare_soil;
 pub mod branches;
 pub mod cache;

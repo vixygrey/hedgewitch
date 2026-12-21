@@ -150,6 +150,7 @@ pub fn check(root: &Path, inputs: &Inputs) -> Result<Outcome, Error> {
     let mut warnings = Vec::new();
     let mut rows = Vec::new();
     let mut notes = Vec::new();
+    let profile = crate::audited::profile(root, &repository.files, &mut warnings)?;
     let known = requirements::check(
         root,
         &repository.area_paths,
@@ -158,8 +159,23 @@ pub fn check(root: &Path, inputs: &Inputs) -> Result<Outcome, Error> {
         &mut warnings,
         &mut rows,
         &mut notes,
+        &profile,
     )?;
-    crate::threats::check(root, &repository.files, &known, &mut warnings)?;
+    crate::threats::check(
+        root,
+        &repository.files,
+        &known,
+        &profile,
+        &mut problems,
+        &mut warnings,
+    )?;
+    crate::audited::check(
+        root,
+        &repository.files,
+        &profile,
+        &mut problems,
+        &mut warnings,
+    )?;
     let searched: Vec<String> = (repository.record_paths.iter())
         .chain(&repository.area_paths)
         .cloned()
@@ -440,6 +456,8 @@ fn parse_record(
             "date" => &mut date,
             "area" => &mut area,
             "scope" => &mut scope,
+            // The audited record names its areas' default sources (AUDITED-2).
+            "sources" if path == crate::audited::AUDITED => continue,
             _ => {
                 problem(
                     number,
@@ -504,7 +522,8 @@ fn parse_record(
         if line.contains(TO_BE_WRITTEN) {
             problem(
                 offset + 1,
-                "the migration left this for a person to write (tend --migrate).".to_string(),
+                "this was left for a person to write (tend --migrate or --adopt); write it."
+                    .to_string(),
             );
         }
     }
