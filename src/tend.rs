@@ -161,6 +161,7 @@ pub fn check(root: &Path, inputs: &Inputs) -> Result<Outcome, Error> {
         .collect();
     crate::glossary::check(root, &repository.files, &searched, &mut warnings)?;
     crate::vectors::check(root, &repository.files, &mut warnings);
+    crate::status::check(root, &repository.files, &mut warnings)?;
     for path in repository.markdown() {
         let text = read(root, path)?;
         problems.extend(link_problems(root, path, &text));
@@ -1170,6 +1171,11 @@ The estate-wide records are [Muniment's](https://github.com/vixygrey/muniment/tr
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(path, text).unwrap();
         }
+        for (path, text) in crate::status::tests::FIXTURES {
+            if !files.iter().any(|(listed, _)| *listed == path) {
+                std::fs::write(dir.join(path), text).unwrap();
+            }
+        }
         dir
     }
 
@@ -1474,7 +1480,10 @@ The estate-wide records are [Muniment's](https://github.com/vixygrey/muniment/tr
 
     #[test]
     fn a_repository_without_records_passes() {
-        let dir = repository("bare", &[("README.md", "# Bare\n")]);
+        let dir = repository(
+            "bare",
+            &[("README.md", "# Bare\n\n> **Status: working.**\n")],
+        );
         assert_eq!(
             check(&dir, &Inputs::default()).unwrap(),
             Outcome {

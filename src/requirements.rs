@@ -1181,6 +1181,11 @@ The vault keeps secrets.
         for (path, text) in files {
             write(&dir, path, text);
         }
+        for (path, text) in crate::status::tests::FIXTURES {
+            if !files.iter().any(|(listed, _)| *listed == path) {
+                std::fs::write(dir.join(path), text).unwrap();
+            }
+        }
         dir
     }
 
@@ -1639,7 +1644,11 @@ The vault keeps secrets.
     /// A repository whose `main` holds `files`, switched to a branch named `change`.
     fn based(name: &str, files: &[(&str, &str)]) -> PathBuf {
         let dir = repository(name, files);
-        write(&dir, "README.md", "A repository.\n");
+        write(
+            &dir,
+            "README.md",
+            "A repository.\n\n> **Status: working.**\n",
+        );
         git(&dir, &["add", "-A"]);
         git(&dir, &["commit", "-q", "-m", "base"]);
         git(&dir, &["switch", "-q", "-c", "change"]);
