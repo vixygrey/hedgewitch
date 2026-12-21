@@ -25,6 +25,7 @@ To add one, copy [_template.md](_template.md) to `<topic>.md`, then run `hedgewi
 | [Stale flake inputs](stale-flake-inputs.md) | overgrowth | repo | Accepted |
 | [tend --migrate](tend-migrate.md) | tend | repo | Accepted |
 | [tend](tend.md) | tend | repo | Accepted |
+| [Threat model checks](threat-model-checks.md) | tend | repo | Accepted |
 | [Traceability matrix](traceability-matrix.md) | tend | repo | Accepted |
 | [The walk report](walk-report.md) | walk | repo | Accepted |
 | [Writing changes](writing-changes.md) | writing | repo | Accepted |
