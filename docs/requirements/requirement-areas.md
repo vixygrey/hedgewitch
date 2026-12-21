@@ -16,7 +16,7 @@ Requirements for how `tend` checks requirement areas, in the format Muniment's [
 
 - **AREAS-1:** Every `docs/requirements/*.md` but `README.md` and `_template.md` MUST be checked as an area, named in lowercase words joined by hyphens.
   Test: `requirements::tests::an_area_in_the_format_passes`
-- **AREAS-2:** Frontmatter MUST hold exactly `area` (the file's name), `paths` (a non-empty `[a, b]` list), and `anchored` (`true` or `false`).
+- **AREAS-2:** Frontmatter MUST hold `area` (the file's name), `paths` (a non-empty `[a, b]` list), and `anchored` (`true` or `false`), and MAY also hold either or both of `type` and `sources` ([META-1](requirement-metadata.md)), and nothing else.
   Test: `requirements::tests::frontmatter_names_the_area_its_paths_and_whether_it_is_anchored`
 - **AREAS-3:** An area MUST have one `#` title and the sections `Purpose`, `Requirements`, `Non-goals`, and `Related decisions`, in order, with one list under `Requirements`; a History section after them follows [IDS-1](requirement-ids.md).
   Test: `requirements::tests::an_areas_sections_come_in_order`
