@@ -730,6 +730,49 @@ pub fn count_sentences(text: &str) -> usize {
     count
 }
 
+/// `text` split into its sentences, at the ends [`count_sentences`] counts; what follows the
+/// last end, if anything, is a sentence too.
+pub fn sentences(text: &str) -> Vec<&str> {
+    let text = text.trim();
+    let chars: Vec<(usize, char)> = text.char_indices().collect();
+    let mut found = Vec::new();
+    let mut start = 0;
+    let mut i = 0;
+    while i < chars.len() {
+        if matches!(chars[i].1, '.' | '!' | '?') {
+            let mut j = i + 1;
+            while j < chars.len()
+                && matches!(chars[j].1, ')' | '"' | '\'' | '`' | '*' | '_' | '”' | '’')
+            {
+                j += 1;
+            }
+            let end = chars.get(j).map_or(text.len(), |(at, _)| *at);
+            let ends = j == chars.len()
+                || (chars[j].1.is_whitespace() && {
+                    let mut k = j;
+                    while k < chars.len() && chars[k].1.is_whitespace() {
+                        k += 1;
+                    }
+                    k < chars.len()
+                        && (chars[k].1.is_uppercase()
+                            || chars[k].1.is_ascii_digit()
+                            || matches!(chars[k].1, '`' | '"' | '*' | '_' | '[' | '(' | '“'))
+                });
+            if ends {
+                found.push(text[start..end].trim());
+                start = end;
+            }
+            i = j;
+        } else {
+            i += 1;
+        }
+    }
+    if !text[start..].trim().is_empty() {
+        found.push(text[start..].trim());
+    }
+    found
+}
+
 /// The words in `text`: whitespace-separated tokens with a letter or digit in them.
 pub fn count_words(text: &str) -> usize {
     text.split_whitespace()

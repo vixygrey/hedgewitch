@@ -120,7 +120,9 @@ cargo test --workspace --locked -- --list | hedgewitch tend --tests - --base ori
 - The index, `docs/decisions/README.md`, links to Muniment's estate-wide records, and holds the topic table that `--index` writes between the lines `<!-- tend:topics -->` and `<!-- /tend:topics -->`.
 
 Each problem is printed as `path:line: what is wrong`.
-An area with more than 15 requirements, and a requirement with a vague word such as "fast" and no number, are printed as warnings, which don't change the exit status.
+An area with more than 15 requirements or 700 words, and a requirement sentence with a vague word such as "fast" and no number, are printed as warnings, which don't change the exit status.
+A repository adds its own vague words, one per line, in `docs/requirements/vague-words.txt`; words in code spans aren't checked.
+A requirement may give one `Example:` line beside its `Test:` or `Check:`.
 `tend` exits 0 when all is in order, 1 when a rule fails, 2 for wrong usage, and 3 when it fails itself, such as outside a git checkout; anything but 0 fails a CI check.
 A repository still on numbered ADRs fails until it moves to topic files.
 `--migrate` drafts that move and commits nothing ([tend-migrate](docs/decisions/tend-migrate.md)). Each record still in force becomes a draft topic file, with its decision, options, consequences, and a History linking its last text; the index gets a Former numbers table; and links to the numbered files lead to their topics.
