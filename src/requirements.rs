@@ -176,7 +176,7 @@ pub(crate) fn check(
     problems: &mut Vec<Problem>,
     warnings: &mut Vec<Problem>,
     rows: &mut Vec<Row>,
-) -> Result<(), Error> {
+) -> Result<Vec<crate::threats::KnownArea>, Error> {
     let vague = vague_words(root)?;
     let mut areas = Vec::new();
     for path in paths {
@@ -205,7 +205,14 @@ pub(crate) fn check(
             warnings.extend(removed_since(root, area, base)?);
         }
     }
-    Ok(())
+    Ok(areas
+        .into_iter()
+        .map(|area| crate::threats::KnownArea {
+            path: area.path,
+            ids: area.ids,
+            retired: area.retired,
+        })
+        .collect())
 }
 
 /// A warning for each ID the area held at `base` that is now neither a requirement nor
