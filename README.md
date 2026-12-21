@@ -112,6 +112,7 @@ hedgewitch tend --migrate  # draft topic files from numbered ADRs, then check
 cargo test --workspace --locked -- --list | hedgewitch tend --tests - --base origin/main
 # print a traceability matrix of every requirement, as Markdown or CSV
 hedgewitch tend --matrix --format csv > matrix.csv
+hedgewitch tend --history   # the Spec changes section for the next release's notes
 ```
 
 - Each record in `docs/decisions/` has its frontmatter, a decision paragraph of at most 3 sentences and 60 words, its four sections, one to three options with one chosen, dated History lines, and at most 250 words without History.
@@ -132,6 +133,8 @@ An area with more than 15 requirements or 700 words, and a requirement sentence 
 A repository adds its own vague words, one per line, in `docs/requirements/vague-words.txt`; words in code spans aren't checked.
 Each area also names its `type` and `sources` in its frontmatter, and a requirement may override them on indented `Type:` and `Source:` lines; a requirement with no link to a decision record, or a `Check:` that doesn't start with inspection, analysis, or demonstration, is a warning too ([requirement-metadata](docs/requirements/requirement-metadata.md)).
 `--matrix` prints one row per requirement, with its type, source, rationale, and how it is verified, and sends everything else to standard error ([traceability-matrix](docs/decisions/traceability-matrix.md)).
+
+`--history` prints the History items that decision records, requirement areas, and the threat model gained since the last `v*` tag, or since `--since <REF>`, as the Spec changes section Muniment's releases record asks of release notes, and checks nothing else ([spec-history](docs/decisions/spec-history.md)).
 A requirement may give one `Example:` line beside its `Test:` or `Check:`.
 `tend` exits 0 when all is in order, 1 when a rule fails, 2 for wrong usage, and 3 when it fails itself, such as outside a git checkout; anything but 0 fails a CI check.
 A repository still on numbered ADRs fails until it moves to topic files.

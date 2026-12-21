@@ -320,7 +320,7 @@ impl Repository {
 
 /// Whether `path` is a decision record: a Markdown file directly in `docs/decisions/`, other
 /// than the index and the template.
-fn is_record_path(path: &str) -> bool {
+pub(crate) fn is_record_path(path: &str) -> bool {
     path.strip_prefix(DECISIONS)
         .and_then(|rest| rest.strip_prefix('/'))
         .is_some_and(|name| {

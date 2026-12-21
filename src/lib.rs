@@ -12,6 +12,7 @@ pub mod gh;
 pub mod github;
 pub mod glossary;
 pub mod grounds;
+pub mod history;
 pub mod leavings;
 pub mod matrix;
 pub mod migrate;
