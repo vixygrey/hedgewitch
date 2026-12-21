@@ -28,6 +28,7 @@ To add one, copy [_template.md](_template.md) to `<topic>.md`, then run `hedgewi
 | [tend](tend.md) | tend | repo | Accepted |
 | [Threat model checks](threat-model-checks.md) | tend | repo | Accepted |
 | [Traceability matrix](traceability-matrix.md) | tend | repo | Accepted |
+| [Test vector checks](vector-checks.md) | tend | repo | Accepted |
 | [The walk report](walk-report.md) | walk | repo | Accepted |
 | [Writing changes](writing-changes.md) | writing | repo | Accepted |
 
