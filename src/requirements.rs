@@ -159,6 +159,8 @@ struct Area {
     anchored: bool,
     /// Each test name a `Test:` line gives, and its line.
     tests: Vec<(usize, String)>,
+    /// Each requirement's line, ID, and the test names its `Test:` line gives.
+    cited: Vec<crate::touched::Cited>,
     /// The IDs under `Requirements`.
     ids: BTreeSet<String>,
     /// The IDs its History retires.
@@ -176,6 +178,7 @@ pub(crate) fn check(
     problems: &mut Vec<Problem>,
     warnings: &mut Vec<Problem>,
     rows: &mut Vec<Row>,
+    notes: &mut Vec<Problem>,
 ) -> Result<Vec<crate::threats::KnownArea>, Error> {
     let vague = vague_words(root)?;
     let mut areas = Vec::new();
@@ -204,6 +207,11 @@ pub(crate) fn check(
         for area in &areas {
             warnings.extend(removed_since(root, area, base)?);
         }
+        let cited: Vec<(&str, &[crate::touched::Cited])> = areas
+            .iter()
+            .map(|area| (area.path.as_str(), area.cited.as_slice()))
+            .collect();
+        notes.extend(crate::touched::notes(root, base, &cited)?);
     }
     Ok(areas
         .into_iter()
@@ -536,6 +544,7 @@ fn parse_area(
         && names[SECTIONS.len()] == HISTORY)
         .then(|| sections[SECTIONS.len()]);
     let mut tests = Vec::new();
+    let mut cited = Vec::new();
     let mut ids: Vec<(usize, String, String, u64)> = Vec::new();
     let mut requirements_line = body_line;
     if names == SECTIONS || history.is_some() {
@@ -665,6 +674,11 @@ fn parse_area(
                             ),
                         );
                     }
+                    cited.push(crate::touched::Cited {
+                        line,
+                        id: found.id.clone(),
+                        tests: found.tests.iter().map(|(_, name)| name.clone()).collect(),
+                    });
                     tests.extend(
                         found
                             .tests
@@ -812,6 +826,7 @@ fn parse_area(
         paths: paths?,
         anchored: anchored?,
         tests,
+        cited,
         ids: ids.into_iter().map(|(_, id, ..)| id).collect(),
         retired: retired.into_iter().map(|(_, id, ..)| id).collect(),
         requirements_line,
