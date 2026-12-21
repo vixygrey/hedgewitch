@@ -16,6 +16,7 @@ pub mod matrix;
 pub mod migrate;
 pub mod npm;
 pub mod overgrowth;
+pub mod placement;
 pub mod press;
 pub mod prune;
 pub mod report;
