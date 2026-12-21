@@ -146,7 +146,7 @@ pub fn check(root: &Path, inputs: &Inputs) -> Result<Outcome, Error> {
     }
     let mut warnings = Vec::new();
     let mut rows = Vec::new();
-    requirements::check(
+    let known = requirements::check(
         root,
         &repository.area_paths,
         inputs,
@@ -154,6 +154,7 @@ pub fn check(root: &Path, inputs: &Inputs) -> Result<Outcome, Error> {
         &mut warnings,
         &mut rows,
     )?;
+    crate::threats::check(root, &repository.files, &known, &mut warnings)?;
     for path in repository.markdown() {
         let text = read(root, path)?;
         problems.extend(link_problems(root, path, &text));
