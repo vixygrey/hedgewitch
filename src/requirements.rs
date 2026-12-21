@@ -850,6 +850,64 @@ fn parse_area(
     })
 }
 
+/// Whether a requirement's text before its first MUST, SHOULD, or MAY, outside code, is in an
+/// EARS form: a `When`, `While`, or `If` clause ending in a comma and then a subject, or a
+/// subject alone, the subject being one code span or words starting `The` (AREAS-15). Text
+/// with no such word passes, since another check fails it.
+fn ears_opening(statement: &str) -> bool {
+    // Each code span becomes one placeholder, so code is never read as words or commas.
+    const CODE: char = '\u{1}';
+    let masked: String = statement
+        .split('`')
+        .enumerate()
+        .map(|(at, part)| {
+            if at % 2 == 1 {
+                CODE.to_string()
+            } else {
+                part.to_string()
+            }
+        })
+        .collect();
+    let is_word = |c: char| c.is_alphanumeric() || c == '_';
+    let keyword = masked.match_indices(['M', 'S']).find(|(at, _)| {
+        ["MUST", "SHOULD", "MAY"].iter().any(|word| {
+            masked[*at..].starts_with(word)
+                && !masked[..*at].chars().next_back().is_some_and(is_word)
+                && !masked[at + word.len()..]
+                    .chars()
+                    .next()
+                    .is_some_and(is_word)
+        })
+    });
+    let Some((at, _)) = keyword else {
+        return true;
+    };
+    let before = masked[..at].trim();
+    let opens_with = |text: &str, word: &str| {
+        text.strip_prefix(word)
+            .is_some_and(|rest| !rest.starts_with(is_word))
+    };
+    let subject = if ["When", "While", "If"]
+        .iter()
+        .any(|word| opens_with(before, word))
+    {
+        match before.rsplit_once(',') {
+            Some((_, subject)) => subject.trim(),
+            None => return false,
+        }
+    } else if before.contains(',') {
+        return false;
+    } else {
+        before
+    };
+    // After a clause the subject starts lowercase, as in "If none is given, the check MUST".
+    subject == CODE.to_string()
+        || subject
+            .get(..3)
+            .is_some_and(|the| the.eq_ignore_ascii_case("the"))
+            && !subject[3..].starts_with(is_word)
+}
+
 /// The number in an ID that `requirement` has already read as `PREFIX-N`.
 fn id_number(id: &str) -> u64 {
     id.rsplit_once('-')
@@ -1096,6 +1154,13 @@ fn requirement(text: &str, vague: &[Vague]) -> Result<Requirement, String> {
         .any(|word| matches!(*word, "MUST" | "SHOULD" | "MAY"))
     {
         problems.push("it says MUST, SHOULD, or MAY.".to_string());
+    } else if !ears_opening(statement) {
+        staged.push(
+            "its text before MUST, SHOULD, or MAY is in neither EARS form: a `When`, `While`, \
+             or `If` clause ending in a comma and then a subject, or a subject alone, the \
+             subject being one code span or words starting `The` (AREAS-15)."
+                .to_string(),
+        );
     }
     if kinds > 1 {
         metadata.push("it has two `Type:` lines; a requirement has at most one.".to_string());
@@ -1854,6 +1919,48 @@ The vault keeps secrets.
     }
 
     #[test]
+    fn a_requirement_opens_in_an_ears_form() {
+        for good in [
+            "¦tend¦ MUST warn.",
+            "The vault MUST lock.",
+            "When a key is stored, the vault MUST check it.",
+            "While idle, ¦walk¦ SHOULD wait.",
+            "If no list is given, the check MUST pass.",
+            "If ¦a, b¦ is given, ¦tend¦ MAY warn.",
+            "If a, b, or c is missing, ¦tend¦ MUST fail.",
+            "If no list is given, the check MUST pass.",
+            "The vault MUST lock, and ¦With x, y MUST¦ is quoted.",
+        ] {
+            assert!(ears_opening(&good.replace('¦', "`")), "{good}");
+        }
+        for bad in [
+            "With ¦--base¦, ¦tend¦ MUST note it.",
+            "Every area MUST name its paths.",
+            "If a key is short ¦tend¦ MUST fail.",
+            "In an audited repository, ¦tend¦ MUST fail.",
+            "¦tend¦ and ¦walk¦ MUST agree.",
+            "Then the vault MUST lock.",
+            "Theirs MUST lock.",
+            "When idle, every vault MUST lock.",
+        ] {
+            assert!(!ears_opening(&bad.replace('¦', "`")), "{bad}");
+        }
+        assert!(ears_opening("Nothing here says the keyword."));
+        let found = vague_warnings(
+            "ears",
+            "With ¦--base¦, ¦tend¦ MUST note it."
+                .replace('¦', "`")
+                .as_str(),
+        );
+        assert!(
+            found.iter().any(|warning| warning
+                .contains("VAULT-3: its text before MUST, SHOULD, or MAY is in neither EARS form")
+                && warning.ends_with("then fails.")),
+            "{found:#?}"
+        );
+    }
+
+    #[test]
     fn vague_words_match_whole_words_outside_code() {
         assert_eq!(
             vague_warnings(
@@ -1863,7 +1970,7 @@ The vault keeps secrets.
             Vec::<String>::new()
         );
         assert_eq!(
-            vague_warnings("case", "Fast-moving vaults MUST lock."),
+            vague_warnings("case", "The fast-moving vault MUST lock."),
             [
                 "docs/requirements/vault.md:24: VAULT-3 says \"fast\" with no number in the same \
                  sentence; say how much, so a test can show it."
