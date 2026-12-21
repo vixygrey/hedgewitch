@@ -32,7 +32,7 @@ const SECTIONS: [&str; 4] = ["Purpose", "Requirements", "Non-goals", "Related de
 /// The optional section after them, which records retired IDs (requirement-ids).
 const HISTORY: &str = "History";
 /// Words that say nothing measurable unless a number is nearby.
-const VAGUE: [&str; 8] = [
+const VAGUE: [&str; 14] = [
     "fast",
     "slow",
     "secure",
@@ -41,7 +41,54 @@ const VAGUE: [&str; 8] = [
     "efficient",
     "reasonable",
     "scalable",
+    "quickly",
+    "promptly",
+    "bounded",
+    "limited",
+    "minimal",
+    "timely",
 ];
+/// A repository's own vague words, one word or phrase a line, beside its areas.
+pub const OWN_VAGUE_WORDS: &str = "docs/requirements/vague-words.txt";
+/// How many words an area has before tend says to split it, short of the limit.
+pub const WORD_WARNING: usize = 700;
+
+/// A vague word or phrase: as written, for messages, and as the lowercase words it matches.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Vague {
+    written: String,
+    words: Vec<String>,
+}
+
+impl Vague {
+    fn new(written: &str) -> Option<Self> {
+        let words = plain_words(written);
+        (!words.is_empty()).then(|| Self {
+            written: written.trim().to_string(),
+            words,
+        })
+    }
+}
+
+/// The lowercase words of `text` outside code spans, split at anything not a letter or digit,
+/// so a hyphen separates words (AREAS-14).
+fn plain_words(text: &str) -> Vec<String> {
+    text.split('`')
+        .step_by(2)
+        .flat_map(|outside| outside.split(|c: char| !c.is_alphanumeric()))
+        .filter(|word| !word.is_empty())
+        .map(str::to_lowercase)
+        .collect()
+}
+
+/// The built-in vague words, then the repository's own, when it has a file of them.
+fn vague_words(root: &Path) -> Result<Vec<Vague>, Error> {
+    let mut found: Vec<Vague> = VAGUE.iter().filter_map(|word| Vague::new(word)).collect();
+    if root.join(OWN_VAGUE_WORDS).exists() {
+        found.extend(read(root, OWN_VAGUE_WORDS)?.lines().filter_map(Vague::new));
+    }
+    Ok(found)
+}
 
 /// The names the repository's test-listing command printed.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -115,10 +162,11 @@ pub(crate) fn check(
     problems: &mut Vec<Problem>,
     warnings: &mut Vec<Problem>,
 ) -> Result<(), Error> {
+    let vague = vague_words(root)?;
     let mut areas = Vec::new();
     for path in paths {
         let text = read(root, path)?;
-        if let Some(area) = parse_area(path, &text, problems, warnings) {
+        if let Some(area) = parse_area(path, &text, &vague, problems, warnings) {
             areas.push(area);
         }
     }
@@ -192,7 +240,7 @@ fn requirement_ids(text: &str) -> BTreeSet<String> {
             _ => None,
         })
         .flatten()
-        .filter_map(|item| requirement(list_item_text(&body[item.0..item.1])).ok())
+        .filter_map(|item| requirement(list_item_text(&body[item.0..item.1]), &[]).ok())
         .map(|found| found.id)
         .collect()
 }
@@ -273,6 +321,7 @@ fn change_problem(root: &Path, area: &Area, base: &str) -> Result<Option<Problem
 fn parse_area(
     path: &str,
     text: &str,
+    vague: &[Vague],
     problems: &mut Vec<Problem>,
     warnings: &mut Vec<Problem>,
 ) -> Option<Area> {
@@ -428,7 +477,7 @@ fn parse_area(
                         line_of(heading.start),
                         format!(
                             "the area has {} requirements; about {REQUIREMENT_GUIDE} keeps it \
-                             reviewable. Split it into two areas if it covers two things.",
+                             reviewable. Split it by subject rather than trimming it.",
                             items.len()
                         ),
                     );
@@ -437,7 +486,7 @@ fn parse_area(
                 let mut seen = HashSet::new();
                 for item in items {
                     let line = line_of(item.0);
-                    let found = requirement(list_item_text(&body[item.0..item.1]));
+                    let found = requirement(list_item_text(&body[item.0..item.1]), vague);
                     let found = match found {
                         Ok(found) => found,
                         Err(message) => {
@@ -471,13 +520,17 @@ fn parse_area(
                     for message in found.problems {
                         problem(line, format!("{}: {message}", found.id));
                     }
-                    for word in found.vague {
+                    for message in found.staged {
+                        warning(line, staged(format!("{}: {message}", found.id)));
+                    }
+                    for words in found.vague {
                         warning(
                             line,
                             format!(
-                                "{} says {word:?} with no number in it; say how {word} it is, \
+                                "{} says {} with no number in the same sentence; say how much, \
                                  so a test can show it.",
-                                found.id
+                                found.id,
+                                and_list(&words)
                             ),
                         );
                     }
@@ -604,6 +657,15 @@ fn parse_area(
     }
     let counted = history.map_or(body, |(_, heading)| &body[..heading.start]);
     let words = count_words(counted);
+    if words > WORD_WARNING && words <= WORD_LIMIT {
+        warning(
+            body_line,
+            format!(
+                "the area has {words} words, near the limit of {WORD_LIMIT}. Split it by subject \
+                 rather than trimming it."
+            ),
+        );
+    }
     if words > WORD_LIMIT {
         problem(
             body_line,
@@ -677,12 +739,44 @@ struct Requirement {
     /// The test names its `Test:` line gives, each with its line's offset in the item.
     tests: Vec<(usize, String)>,
     problems: Vec<String>,
-    vague: Vec<&'static str>,
+    /// What breaks a rule that warns until `STRICT_FROM`.
+    staged: Vec<String>,
+    /// For each sentence with a vague word and no number, the vague words it has.
+    vague: Vec<Vec<String>>,
+}
+
+/// `"a"`, `"a" and "b"`, or `"a", "b", and "c"`.
+fn and_list(words: &[String]) -> String {
+    let quoted: Vec<String> = words.iter().map(|word| format!("{word:?}")).collect();
+    match quoted.as_slice() {
+        [] => String::new(),
+        [one] => one.clone(),
+        [one, two] => format!("{one} and {two}"),
+        [rest @ .., last] => format!("{}, and {last}", rest.join(", ")),
+    }
+}
+
+/// The vague words in one sentence of a requirement, unless a run of digits is in it too.
+fn vague_in(sentence: &str, vague: &[Vague]) -> Vec<String> {
+    if sentence.chars().any(|c| c.is_ascii_digit()) {
+        return Vec::new();
+    }
+    let words = plain_words(sentence);
+    let mut found: Vec<String> = Vec::new();
+    for candidate in vague {
+        let present = words
+            .windows(candidate.words.len())
+            .any(|window| window == candidate.words.as_slice());
+        if present && !found.contains(&candidate.written) {
+            found.push(candidate.written.clone());
+        }
+    }
+    found
 }
 
 /// Reads a requirement's list item, without its marker. An item that doesn't open with its
 /// ID is an error, since nothing else about it can be said.
-fn requirement(text: &str) -> Result<Requirement, String> {
+fn requirement(text: &str, vague: &[Vague]) -> Result<Requirement, String> {
     let rest = text.strip_prefix("**").ok_or_else(missing_id)?;
     let (id, rest) = rest.split_once(":**").ok_or_else(missing_id)?;
     let (prefix, number) = id.rsplit_once('-').ok_or_else(missing_id)?;
@@ -700,14 +794,18 @@ fn requirement(text: &str) -> Result<Requirement, String> {
         ));
     }
     let mut problems = Vec::new();
+    let mut staged = Vec::new();
     let mut statement = String::new();
     let mut proofs = Vec::new();
+    let mut examples = 0;
     for (offset, line) in rest.lines().enumerate() {
         let line = line.trim();
         if line.starts_with("- ") || line.starts_with("* ") || line.starts_with("+ ") {
             break;
         }
-        if let Some(names) = line.strip_prefix("Test:") {
+        if line.starts_with("Example:") {
+            examples += 1;
+        } else if let Some(names) = line.strip_prefix("Test:") {
             proofs.push((offset, Some(names.trim())));
         } else if let Some(check) = line.strip_prefix("Check:") {
             proofs.push((offset, None));
@@ -736,14 +834,16 @@ fn requirement(text: &str) -> Result<Requirement, String> {
     {
         problems.push("it says MUST, SHOULD, or MAY.".to_string());
     }
-    let vague = if statement.chars().any(|c| c.is_ascii_digit()) {
-        Vec::new()
-    } else {
-        VAGUE
-            .into_iter()
-            .filter(|vague| words.iter().any(|word| word.eq_ignore_ascii_case(vague)))
-            .collect()
-    };
+    if examples > 1 {
+        staged.push(format!(
+            "it has {examples} `Example:` lines; a requirement has at most one."
+        ));
+    }
+    let vague = crate::tend::sentences(statement)
+        .into_iter()
+        .map(|sentence| vague_in(sentence, vague))
+        .filter(|found| !found.is_empty())
+        .collect();
     let mut tests = Vec::new();
     match proofs.as_slice() {
         [] => problems.push("it names a `Test:` or a `Check:` that shows it.".to_string()),
@@ -771,6 +871,7 @@ fn requirement(text: &str) -> Result<Requirement, String> {
         prefix: prefix.to_string(),
         tests,
         problems,
+        staged,
         vague,
     })
 }
@@ -1032,11 +1133,9 @@ The vault keeps secrets.
             strings(&outcome.warnings),
             [
                 "docs/requirements/vault.md:15: the area has 18 requirements; about 15 keeps it \
-                 reviewable. Split it into two areas if it covers two things.",
-                "docs/requirements/vault.md:50: VAULT-17 says \"fast\" with no number in it; say \
-                 how fast it is, so a test can show it.",
-                "docs/requirements/vault.md:50: VAULT-17 says \"secure\" with no number in it; say \
-                 how secure it is, so a test can show it.",
+                 reviewable. Split it by subject rather than trimming it.",
+                "docs/requirements/vault.md:50: VAULT-17 says \"fast\" and \"secure\" with no \
+                 number in the same sentence; say how much, so a test can show it.",
             ]
         );
     }
@@ -1344,6 +1443,128 @@ The vault keeps secrets.
         git(&dir, &["add", "-A"]);
         git(&dir, &["commit", "-q", "-m", "add the area"]);
         assert_eq!(base_warnings(&dir), Vec::<String>::new());
+    }
+
+    /// The warnings for a requirement saying `text`, added to the area as VAULT-3.
+    fn vague_warnings(name: &str, text: &str) -> Vec<String> {
+        let area = AREA.replace(
+            "\n## Non-goals",
+            &format!("- **VAULT-3:** {text}\n  Check: review.\n\n## Non-goals"),
+        );
+        warnings_only(name, &area)
+    }
+
+    #[test]
+    fn a_requirement_may_give_one_example() {
+        let one = AREA.replace(
+            "  Check: the manual lock test",
+            "  Example: fast, as in a fast unlock.\n  Check: the manual lock test",
+        );
+        assert_ne!(one, AREA);
+        assert_eq!(warnings_only("example", &one), Vec::<String>::new());
+        let two = one.replace(
+            "  Example: fast, as in a fast unlock.\n",
+            "  Example: one.\n  Example: two.\n",
+        );
+        assert_eq!(
+            warnings_only("examples", &two),
+            [
+                "docs/requirements/vault.md:20: VAULT-2: it has 2 `Example:` lines; a \
+                 requirement has at most one. This warns until v0.5.0, then fails."
+            ]
+        );
+    }
+
+    #[test]
+    fn an_area_past_700_words_is_told_to_split_by_subject() {
+        let long = format!("The vault keeps secrets.{}", " And more.".repeat(320));
+        assert_eq!(
+            warnings_only("near", &AREA.replace("The vault keeps secrets.", &long)),
+            [
+                "docs/requirements/vault.md:6: the area has 703 words, near the limit of 800. \
+                 Split it by subject rather than trimming it."
+            ]
+        );
+        let history = format!(
+            "- 2026-12-21: first recorded{} (#1).\n",
+            " and more".repeat(300)
+        );
+        assert_eq!(
+            warnings_only("near-history", &with_history(AREA, &history)),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn a_repository_adds_its_own_vague_words() {
+        let area = AREA.replace(
+            "\n## Non-goals",
+            "- **VAULT-3:** The vault MUST be snappy.\n  Check: review.\n\
+             - **VAULT-4:** The vault MUST lock as needed.\n  Check: review.\n\n## Non-goals",
+        );
+        let dir = repository(
+            "own-words",
+            &[
+                ("docs/requirements/vault.md", &area),
+                (
+                    "docs/requirements/vague-words.txt",
+                    "  snappy \n\nAs needed\n",
+                ),
+            ],
+        );
+        let outcome = outcome(&dir, &Inputs::default());
+        assert_eq!(outcome.problems, []);
+        assert_eq!(
+            strings(&outcome.warnings),
+            [
+                "docs/requirements/vault.md:22: VAULT-3 says \"snappy\" with no number in the same \
+                 sentence; say how much, so a test can show it.",
+                "docs/requirements/vault.md:24: VAULT-4 says \"As needed\" with no number in the \
+                 same sentence; say how much, so a test can show it.",
+            ]
+        );
+        std::fs::remove_file(dir.join("docs/requirements/vague-words.txt")).unwrap();
+        std::fs::create_dir(dir.join("docs/requirements/vague-words.txt")).unwrap();
+        assert!(matches!(
+            tend::check(&dir, &Inputs::default()),
+            Err(Error::Read { .. })
+        ));
+    }
+
+    #[test]
+    fn a_number_counts_only_in_the_vague_words_sentence() {
+        assert_eq!(
+            vague_warnings(
+                "sentence",
+                "The vault MUST be fast. It MUST keep version 1."
+            ),
+            [
+                "docs/requirements/vault.md:22: VAULT-3 says \"fast\" with no number in the same \
+                 sentence; say how much, so a test can show it."
+            ]
+        );
+        assert_eq!(
+            vague_warnings("same-sentence", "The vault MUST be fast, within 2 seconds."),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn vague_words_match_whole_words_outside_code() {
+        assert_eq!(
+            vague_warnings(
+                "whole",
+                "The vault MUST serve breakfast, `fast_path`, and `fast` faster."
+            ),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            vague_warnings("case", "Fast-moving vaults MUST lock."),
+            [
+                "docs/requirements/vault.md:22: VAULT-3 says \"fast\" with no number in the same \
+                 sentence; say how much, so a test can show it."
+            ]
+        );
     }
 
     #[test]

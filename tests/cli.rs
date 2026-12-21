@@ -369,8 +369,8 @@ The vault keeps secrets.
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        "docs/requirements/vault.md:15: warning: VAULT-1 says \"fast\" with no number in it; \
-         say how fast it is, so a test can show it.\n\
+        "docs/requirements/vault.md:15: warning: VAULT-1 says \"fast\" with no number in the \
+         same sentence; say how much, so a test can show it.\n\
          0 decision records and 1 requirement area, all in order, with 1 warning.\n"
     );
     let list = dir.join("tests.txt");
