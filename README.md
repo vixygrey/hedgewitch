@@ -113,7 +113,8 @@ cargo test --workspace --locked -- --list | hedgewitch tend --tests - --base ori
 ```
 
 - Each record in `docs/decisions/` has its frontmatter, a decision paragraph of at most 3 sentences and 60 words, its four sections, one to three options with one chosen, dated History lines, and at most 250 words without History.
-- Each area in `docs/requirements/` has its frontmatter (`area`, `paths`, `anchored`), its four sections, at most 800 words, and requirements with one ID prefix, MUST, SHOULD, or MAY, at most 2 sentences, and one `Test:` or `Check:` each.
+- Each area in `docs/requirements/` has its frontmatter (`area`, `paths`, `anchored`), its four sections and an optional History, at most 800 words outside the History, and requirements with one ID prefix, MUST, SHOULD, or MAY, at most 2 sentences, and one `Test:` or `Check:` each.
+- Each ID keeps one meaning: a number below an area's highest is a requirement or retired by a History line, a retired ID isn't used again, and with `--base`, an ID gone since the base has a retirement line ([requirement-ids](docs/requirements/requirement-ids.md)). These warn until v0.5.0, then fail.
 - In an anchored area, every `Test:` names a test in the list `--tests` reads, and with `--base`, a change that touches the area's `paths` also touches the area ([requirement-area-checks](docs/decisions/requirement-area-checks.md)).
 - Every link into `docs/decisions/` or `docs/requirements/` from the repository's Markdown leads to a file.
 - The index, `docs/decisions/README.md`, links to Muniment's estate-wide records, and holds the topic table that `--index` writes between the lines `<!-- tend:topics -->` and `<!-- /tend:topics -->`.

@@ -3,7 +3,8 @@
 //!
 //! The format is the one Muniment's `requirement-areas.md` sets: an optional file per area in
 //! `docs/requirements/`, with frontmatter naming the area, the code paths it governs, and
-//! whether it is anchored; four sections; and at most 800 words. An anchored area is also
+//! whether it is anchored; four sections and an optional History, whose lines retire IDs;
+//! and at most 800 words outside the History. An anchored area is also
 //! checked against the repository's test list and, given a base commit, against git's diff.
 
 use std::collections::{BTreeSet, HashSet};
@@ -12,8 +13,8 @@ use std::path::Path;
 use pulldown_cmark::HeadingLevel;
 
 use crate::tend::{
-    Block, Error, Kind, Problem, blocks, count_sentences, count_words, git, is_topic_name,
-    list_item_text, only_list, read, split_frontmatter,
+    Block, Error, Kind, Problem, blocks, count_sentences, count_words, git, is_date, is_topic_name,
+    list_item_text, only_list, read, run_git, split_frontmatter, staged,
 };
 
 /// Where requirement areas live, from the repository's root.
@@ -28,6 +29,8 @@ pub const REQUIREMENT_GUIDE: usize = 15;
 pub const REQUIREMENT_SENTENCES: usize = 2;
 /// An area's sections, in order.
 const SECTIONS: [&str; 4] = ["Purpose", "Requirements", "Non-goals", "Related decisions"];
+/// The optional section after them, which records retired IDs (requirement-ids).
+const HISTORY: &str = "History";
 /// Words that say nothing measurable unless a number is nearby.
 const VAGUE: [&str; 8] = [
     "fast",
@@ -88,13 +91,19 @@ pub fn is_area_path(path: &str) -> bool {
         })
 }
 
-/// One area, as far as the anchored checks need it.
+/// One area, as far as the anchored checks and the base's IDs need it.
 struct Area {
     path: String,
     paths: Vec<String>,
     anchored: bool,
     /// Each test name a `Test:` line gives, and its line.
     tests: Vec<(usize, String)>,
+    /// The IDs under `Requirements`.
+    ids: BTreeSet<String>,
+    /// The IDs its History retires.
+    retired: BTreeSet<String>,
+    /// The line of its `## Requirements` heading, where problems with its IDs as a whole go.
+    requirements_line: usize,
 }
 
 /// Checks every area in `paths`, adding problems and warnings. Fails only when git or a
@@ -119,7 +128,73 @@ pub(crate) fn check(
             problems.extend(change_problem(root, area, base)?);
         }
     }
+    if let Some(base) = &inputs.base {
+        git(
+            root,
+            &[
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                &format!("{base}^{{commit}}"),
+            ],
+        )?;
+        for area in &areas {
+            warnings.extend(removed_since(root, area, base)?);
+        }
+    }
     Ok(())
+}
+
+/// A warning for each ID the area held at `base` that is now neither a requirement nor
+/// retired. An area with no file at `base` is new, and has nothing to compare.
+fn removed_since(root: &Path, area: &Area, base: &str) -> Result<Vec<Problem>, Error> {
+    let object = format!("{base}:{}", area.path);
+    if !run_git(root, &["cat-file", "-e", &object])?
+        .status
+        .success()
+    {
+        return Ok(Vec::new());
+    }
+    let before = git(root, &["show", &object])?;
+    Ok(requirement_ids(&before)
+        .into_iter()
+        .filter(|id| !area.ids.contains(id) && !area.retired.contains(id))
+        .map(|id| Problem {
+            path: area.path.clone(),
+            line: area.requirements_line,
+            message: staged(format!(
+                "{id} was in the area at {base}, and is now neither a requirement nor retired. \
+                 Retire it with a History line, `YYYY-MM-DD: retired {id}, <why> (#N)`."
+            )),
+        })
+        .collect())
+}
+
+/// The IDs under an area's `## Requirements`, read leniently: an item that isn't a
+/// requirement is skipped, since the checks on that version of the area aren't this one's.
+fn requirement_ids(text: &str) -> BTreeSet<String> {
+    let body = split_frontmatter(text).map_or(text, |(_, body, _)| body);
+    let blocks = blocks(body);
+    let is_h2 = |block: &Block| matches!(block.kind, Kind::Heading(HeadingLevel::H2, _));
+    let Some(start) = blocks.iter().position(
+        |block| matches!(&block.kind, Kind::Heading(HeadingLevel::H2, text) if text == "Requirements"),
+    ) else {
+        return BTreeSet::new();
+    };
+    let end = blocks[start + 1..]
+        .iter()
+        .position(is_h2)
+        .map_or(blocks.len(), |offset| start + 1 + offset);
+    blocks[start + 1..end]
+        .iter()
+        .filter_map(|block| match &block.kind {
+            Kind::List(items) => Some(items),
+            _ => None,
+        })
+        .flatten()
+        .filter_map(|item| requirement(list_item_text(&body[item.0..item.1])).ok())
+        .map(|found| found.id)
+        .collect()
 }
 
 /// What is wrong with an anchored area's tests.
@@ -335,10 +410,17 @@ fn parse_area(
             _ => "",
         })
         .collect();
+    let history = (names.len() == SECTIONS.len() + 1
+        && names[..SECTIONS.len()] == SECTIONS
+        && names[SECTIONS.len()] == HISTORY)
+        .then(|| sections[SECTIONS.len()]);
     let mut tests = Vec::new();
-    if names == SECTIONS {
+    let mut ids: Vec<(usize, String, String, u64)> = Vec::new();
+    let mut requirements_line = body_line;
+    if names == SECTIONS || history.is_some() {
         let (index, heading) = sections[1];
         let end = sections[2].0;
+        requirements_line = line_of(heading.start);
         match only_list(&blocks[index + 1..end]) {
             Some(items) if !items.is_empty() => {
                 if items.len() > REQUIREMENT_GUIDE {
@@ -374,6 +456,12 @@ fn parse_area(
                         ),
                         Some(_) => {}
                     }
+                    ids.push((
+                        line,
+                        found.id.clone(),
+                        found.prefix.clone(),
+                        id_number(&found.id),
+                    ));
                     if !seen.insert(found.id.clone()) {
                         problem(
                             line,
@@ -418,7 +506,8 @@ fn parse_area(
             line,
             format!(
                 "the sections are `## Purpose`, `## Requirements`, `## Non-goals`, and \
-                 `## Related decisions`, in that order, and no others; this area has {}.",
+                 `## Related decisions`, in that order, then an optional `## History`, and no \
+                 others; this area has {}.",
                 if names.is_empty() {
                     "none".to_string()
                 } else {
@@ -431,11 +520,97 @@ fn parse_area(
             ),
         );
     }
-    let words = count_words(body);
+    let mut retired: Vec<(usize, String, String, u64)> = Vec::new();
+    if let Some((index, heading)) = history {
+        match only_list(&blocks[index + 1..]) {
+            Some(items) if !items.is_empty() => {
+                for item in items {
+                    let line = line_of(item.0);
+                    let text = list_item_text(&body[item.0..item.1]);
+                    let dated = text.get(..10).is_some_and(is_date)
+                        && text.get(10..).is_some_and(|rest| rest.starts_with(": "));
+                    if !dated {
+                        warning(
+                            line,
+                            staged(
+                                "History items start with a date and a colon, \
+                                 `YYYY-MM-DD: `."
+                                    .to_string(),
+                            ),
+                        );
+                    }
+                    retired.extend(
+                        retirements(text)
+                            .into_iter()
+                            .map(|(id, prefix, number)| (line, id, prefix, number)),
+                    );
+                }
+            }
+            _ => warning(
+                line_of(heading.start),
+                staged(
+                    "`## History` holds one list, an item for each dated change, starting \
+                     `YYYY-MM-DD: `."
+                        .to_string(),
+                ),
+            ),
+        }
+    }
+    let prefix = ids
+        .first()
+        .or(retired.first())
+        .map(|(_, _, prefix, _)| prefix.clone());
+    if let Some(prefix) = &prefix {
+        for (line, id, other, _) in &retired {
+            if other != prefix {
+                warning(
+                    *line,
+                    staged(format!(
+                        "the History retires {id}, but the area's prefix is {prefix}; an area \
+                         retires only its own IDs."
+                    )),
+                );
+            }
+        }
+        let retired_ids: HashSet<&str> = retired.iter().map(|(_, id, ..)| id.as_str()).collect();
+        for (line, id, ..) in &ids {
+            if retired_ids.contains(id.as_str()) {
+                warning(
+                    *line,
+                    staged(format!(
+                        "{id} is retired in the History, and a retired ID is never used again. \
+                         Give the requirement the next number above the highest ever used."
+                    )),
+                );
+            }
+        }
+        let own = |found: &&(usize, String, String, u64)| found.2 == *prefix;
+        let used: HashSet<u64> = ids
+            .iter()
+            .filter(own)
+            .chain(retired.iter().filter(own))
+            .map(|found| found.3)
+            .collect();
+        let highest = used.iter().copied().max().unwrap_or(0);
+        for number in (1..highest).filter(|number| !used.contains(number)) {
+            warning(
+                requirements_line,
+                staged(format!(
+                    "{prefix}-{number} is neither a requirement nor retired. Retire it with a \
+                     History line, `YYYY-MM-DD: retired {prefix}-{number}, <why> (#N)`."
+                )),
+            );
+        }
+    }
+    let counted = history.map_or(body, |(_, heading)| &body[..heading.start]);
+    let words = count_words(counted);
     if words > WORD_LIMIT {
         problem(
             body_line,
-            format!("the area has {words} words without frontmatter; the limit is {WORD_LIMIT}."),
+            format!(
+                "the area has {words} words without frontmatter or its History section; the \
+                 limit is {WORD_LIMIT}."
+            ),
         );
     }
 
@@ -444,7 +619,42 @@ fn parse_area(
         paths: paths?,
         anchored: anchored?,
         tests,
+        ids: ids.into_iter().map(|(_, id, ..)| id).collect(),
+        retired: retired.into_iter().map(|(_, id, ..)| id).collect(),
+        requirements_line,
     })
+}
+
+/// The number in an ID that `requirement` has already read as `PREFIX-N`.
+fn id_number(id: &str) -> u64 {
+    id.rsplit_once('-')
+        .and_then(|(_, number)| number.parse().ok())
+        .unwrap_or(0)
+}
+
+/// The IDs a History item retires: each `retired PREFIX-N` in it, the number ending at a
+/// non-digit or the item's end. What follows, `, now OTHER-M` included, isn't checked.
+fn retirements(text: &str) -> Vec<(String, String, u64)> {
+    let mut found = Vec::new();
+    let mut rest = text;
+    while let Some(at) = rest.find("retired ") {
+        rest = &rest[at + "retired ".len()..];
+        let token: String = rest
+            .chars()
+            .take_while(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || *c == '-')
+            .collect();
+        let Some((prefix, number)) = token.rsplit_once('-') else {
+            continue;
+        };
+        let prefix_ok = prefix.starts_with(|c: char| c.is_ascii_uppercase());
+        let number_ok = !number.is_empty()
+            && number.bytes().all(|b| b.is_ascii_digit())
+            && !number.starts_with('0');
+        if let (true, true, Ok(value)) = (prefix_ok, number_ok, number.parse()) {
+            found.push((token.clone(), prefix.to_string(), value));
+        }
+    }
+    found
 }
 
 /// The paths in `[a, b]`, or nothing when the list is empty or isn't one.
@@ -723,8 +933,9 @@ The vault keeps secrets.
         assert_one(
             &problems("sections", &AREA.replace("## Non-goals", "## Out of scope")),
             "docs/requirements/vault.md:23: the sections are `## Purpose`, `## Requirements`, \
-             `## Non-goals`, and `## Related decisions`, in that order, and no others; this \
-             area has `## Purpose`, `## Requirements`, `## Out of scope`, `## Related decisions`.",
+             `## Non-goals`, and `## Related decisions`, in that order, then an optional \
+             `## History`, and no others; this area has `## Purpose`, `## Requirements`, \
+             `## Out of scope`, `## Related decisions`.",
         );
         assert_one(
             &problems("title", &AREA.replace("# The vault\n", "")),
@@ -791,7 +1002,8 @@ The vault keeps secrets.
         let long = format!("The vault keeps secrets.{}", " And more.".repeat(400));
         assert_one(
             &problems("words", &AREA.replace("The vault keeps secrets.", &long)),
-            "vault.md:6: the area has 863 words without frontmatter; the limit is 800.",
+            "vault.md:6: the area has 863 words without frontmatter or its History section; the \
+             limit is 800.",
         );
     }
 
@@ -924,6 +1136,214 @@ The vault keeps secrets.
             tend::check(&dir, &unknown),
             Err(Error::Git { .. })
         ));
+    }
+
+    /// The warnings for `area` as docs/requirements/vault.md, which must have no problems.
+    fn warnings_only(name: &str, area: &str) -> Vec<String> {
+        let dir = repository(name, &[("docs/requirements/vault.md", area)]);
+        let outcome = outcome(&dir, &Inputs::default());
+        assert_eq!(outcome.problems, [], "{name}");
+        strings(&outcome.warnings)
+    }
+
+    fn with_history(area: &str, history: &str) -> String {
+        format!("{area}\n## History\n\n{history}")
+    }
+
+    #[test]
+    fn an_area_may_end_with_a_history() {
+        let long = format!(
+            "- 2026-12-21: first recorded{} (#1).\n",
+            " and more".repeat(450)
+        );
+        assert_eq!(
+            warnings_only("history", &with_history(AREA, &long)),
+            Vec::<String>::new()
+        );
+        assert_one(
+            &problems(
+                "history-first",
+                &AREA.replace(
+                    "## Purpose",
+                    "## History\n\n- 2026-12-21: first.\n\n## Purpose",
+                ),
+            ),
+            "the sections are",
+        );
+    }
+
+    #[test]
+    fn a_history_is_one_list_of_dated_items() {
+        let found = warnings_only("history-prose", &with_history(AREA, "Changed a lot.\n"));
+        assert_eq!(found.len(), 1, "{found:#?}");
+        assert!(
+            found[0].contains("`## History` holds one list"),
+            "{found:#?}"
+        );
+        assert!(
+            found[0].ends_with("This warns until v0.5.0, then fails."),
+            "{found:#?}"
+        );
+        let found = warnings_only(
+            "history-undated",
+            &with_history(
+                AREA,
+                "- 2026-12-21: first recorded (#1).\n- 21 Dec: changed.\n",
+            ),
+        );
+        assert_eq!(found.len(), 1, "{found:#?}");
+        assert!(
+            found[0].contains("vault.md:34: History items start with a date"),
+            "{found:#?}"
+        );
+    }
+
+    #[test]
+    fn history_lines_retire_ids() {
+        let area = AREA.replace(
+            "\n## Non-goals",
+            "- **VAULT-4:** The vault MUST hold.\n  Check: review.\n\n## Non-goals",
+        );
+        assert_eq!(
+            warnings_only(
+                "retired",
+                &with_history(&area, "- 2026-12-21: retired VAULT-3, now SAFE-2 (#9).\n"),
+            ),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            retirements("retired VAULT-10 and retired VAULT-1x, then retired vault-2 and VAULT-0"),
+            [
+                ("VAULT-10".to_string(), "VAULT".to_string(), 10),
+                ("VAULT-1".to_string(), "VAULT".to_string(), 1),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_area_retires_only_its_own_ids() {
+        let found = warnings_only(
+            "retired-other",
+            &with_history(AREA, "- 2026-12-21: retired SAFE-3 (#9).\n"),
+        );
+        assert_eq!(found.len(), 1, "{found:#?}");
+        assert!(
+            found[0].contains("the History retires SAFE-3, but the area's prefix is VAULT"),
+            "{found:#?}"
+        );
+    }
+
+    #[test]
+    fn a_gap_in_the_ids_needs_a_retirement_line() {
+        let area = AREA.replace(
+            "\n## Non-goals",
+            "- **VAULT-5:** The vault MUST hold.\n  Check: review.\n\n## Non-goals",
+        );
+        assert_eq!(
+            warnings_only("gap", &area),
+            [
+                "docs/requirements/vault.md:15: VAULT-3 is neither a requirement nor retired. \
+                 Retire it with a History line, `YYYY-MM-DD: retired VAULT-3, <why> (#N)`. This \
+                 warns until v0.5.0, then fails.",
+                "docs/requirements/vault.md:15: VAULT-4 is neither a requirement nor retired. \
+                 Retire it with a History line, `YYYY-MM-DD: retired VAULT-4, <why> (#N)`. This \
+                 warns until v0.5.0, then fails.",
+            ]
+        );
+        assert_eq!(
+            warnings_only(
+                "gap-retired",
+                &with_history(
+                    &area,
+                    "- 2026-12-21: retired VAULT-3 and retired VAULT-4 (#9).\n"
+                ),
+            ),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn a_retired_id_is_never_reused() {
+        let found = warnings_only(
+            "reused",
+            &with_history(AREA, "- 2026-12-21: retired VAULT-2 (#9).\n"),
+        );
+        assert_eq!(found.len(), 1, "{found:#?}");
+        assert!(
+            found[0].starts_with(
+                "docs/requirements/vault.md:20: VAULT-2 is retired in the History, and a retired \
+                 ID is never used again."
+            ),
+            "{found:#?}"
+        );
+    }
+
+    /// A repository whose `main` holds `files`, switched to a branch named `change`.
+    fn based(name: &str, files: &[(&str, &str)]) -> PathBuf {
+        let dir = repository(name, files);
+        write(&dir, "README.md", "A repository.\n");
+        git(&dir, &["add", "-A"]);
+        git(&dir, &["commit", "-q", "-m", "base"]);
+        git(&dir, &["switch", "-q", "-c", "change"]);
+        dir
+    }
+
+    fn base_warnings(dir: &Path) -> Vec<String> {
+        let inputs = Inputs {
+            base: Some("main".to_string()),
+            ..Inputs::default()
+        };
+        let outcome = outcome(dir, &inputs);
+        assert_eq!(outcome.problems, []);
+        strings(&outcome.warnings)
+    }
+
+    #[test]
+    fn an_id_removed_since_the_base_needs_a_retirement_line() {
+        let dir = based("removed", &[("docs/requirements/vault.md", AREA)]);
+        let without = AREA.replace(
+            "- **VAULT-2:** The vault SHOULD lock after 5 minutes idle.\n  Check: the manual lock \
+             test in the release checklist.\n",
+            "",
+        );
+        assert_ne!(without, AREA);
+        write(&dir, "docs/requirements/vault.md", &without);
+        git(&dir, &["commit", "-q", "-am", "drop VAULT-2"]);
+        assert_eq!(
+            base_warnings(&dir),
+            [
+                "docs/requirements/vault.md:15: VAULT-2 was in the area at main, and is now \
+                 neither a requirement nor retired. Retire it with a History line, \
+                 `YYYY-MM-DD: retired VAULT-2, <why> (#N)`. This warns until v0.5.0, then fails."
+            ]
+        );
+        write(
+            &dir,
+            "docs/requirements/vault.md",
+            &with_history(
+                &without,
+                "- 2026-12-21: retired VAULT-2, now manual (#9).\n",
+            ),
+        );
+        git(&dir, &["commit", "-q", "-am", "retire VAULT-2"]);
+        assert_eq!(base_warnings(&dir), Vec::<String>::new());
+        let unknown = Inputs {
+            base: Some("no-such-branch".to_string()),
+            ..Inputs::default()
+        };
+        assert!(matches!(
+            tend::check(&dir, &unknown),
+            Err(Error::Git { .. })
+        ));
+    }
+
+    #[test]
+    fn a_new_area_has_no_base_to_compare() {
+        let dir = based("new-area", &[]);
+        write(&dir, "docs/requirements/vault.md", AREA);
+        git(&dir, &["add", "-A"]);
+        git(&dir, &["commit", "-q", "-m", "add the area"]);
+        assert_eq!(base_warnings(&dir), Vec::<String>::new());
     }
 
     #[test]
