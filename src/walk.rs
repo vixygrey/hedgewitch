@@ -8,15 +8,19 @@ use crate::bare_soil;
 use crate::branches;
 use crate::cache::{self, Cache};
 use crate::dates;
+use crate::design;
 use crate::drift;
+use crate::evidence;
 use crate::flake_inputs;
 use crate::gh::{self, Gh};
 use crate::github;
 use crate::grounds::{Drift, Grounds, Repo};
 use crate::leavings;
+use crate::markers;
 use crate::npm;
 use crate::overgrowth;
 use crate::report::{Finding, RepoReport, Report, Settings};
+use crate::reviews;
 use crate::slow_roots;
 
 /// Why a walk stopped before visiting every repository. A problem with one repository
@@ -123,12 +127,7 @@ fn walk_repo(
     build: bool,
 ) -> Result<RepoReport, Error> {
     let owner = &grounds.owner;
-    let mut report = RepoReport {
-        name: repo.name.clone(),
-        findings: Vec::new(),
-        errors: Vec::new(),
-        notes: Vec::new(),
-    };
+    let mut report = RepoReport::new(repo.name.clone());
     // Reading the repository first finds a missing or unreadable one before cloning it.
     let github = match github::repository(gh, owner, &repo.name) {
         Ok(github) => github,
@@ -246,7 +245,126 @@ fn walk_repo(
         }
     };
     report.findings.extend(bare_soil::check(&files, reporting));
+    walk_documents(
+        gh,
+        cache,
+        &clone,
+        &files,
+        owner,
+        &repo.name,
+        &dates::today(),
+        &mut report,
+    )?;
     Ok(report)
+}
+
+/// Reports what the default branch's documents show: overdue reviews, stale design markers,
+/// and, in an audited repository, releases lacking evidence (decisions/walk-document-reports.md).
+/// A file or request that fails goes in the report's errors, as WALK-4 sets out, and stops only
+/// its own check.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the walk's state, passed down as walk_repo has it"
+)]
+fn walk_documents(
+    gh: &Gh,
+    cache: &Cache,
+    clone: &std::path::Path,
+    files: &[String],
+    owner: &str,
+    repo: &str,
+    today: &str,
+    report: &mut RepoReport,
+) -> Result<(), Error> {
+    // Each check's outcome: Ok(Err(message)) when this repository's file or request failed.
+    type Checked = Result<Result<(), String>, Error>;
+    let read = |path: &str| -> Result<Result<Option<String>, String>, Error> {
+        if !files.iter().any(|file| file == path) {
+            return Ok(Ok(None));
+        }
+        match cache.read(clone, "HEAD", path) {
+            Ok(text) => Ok(Ok(text)),
+            Err(error) => Ok(Err(format!(
+                "Couldn't read {path}: {}",
+                stop_on_cache(error)?
+            ))),
+        }
+    };
+    let reviews = |report: &mut RepoReport| -> Checked {
+        for path in reviews::REVIEWED {
+            let text = match read(path)? {
+                Ok(Some(text)) => text,
+                Ok(None) => continue,
+                Err(message) => return Ok(Err(message)),
+            };
+            report
+                .overdue_reviews
+                .extend(reviews::overdue(path, &text, today));
+            if path == reviews::REVIEWED[0] {
+                report
+                    .overdue_reviews
+                    .extend(reviews::accepted(path, &text, today));
+            }
+        }
+        Ok(Ok(()))
+    };
+    let markers = |report: &mut RepoReport| -> Checked {
+        for path in design::design_paths(files) {
+            let text = match read(&path)? {
+                Ok(Some(text)) => text,
+                Ok(None) => continue,
+                Err(message) => return Ok(Err(message)),
+            };
+            let found = markers::stale(&path, &text, owner, repo, |o, r, n| {
+                markers::lookup(gh, o, r, n)
+            });
+            match found {
+                Ok(found) => report.stale_markers.extend(found),
+                Err(error) => {
+                    return Ok(Err(format!(
+                        "Couldn't check design markers: {}",
+                        stop_on_gh(error)?
+                    )));
+                }
+            }
+        }
+        Ok(Ok(()))
+    };
+    let evidence = |report: &mut RepoReport| -> Checked {
+        let text = match read(crate::audited::AUDITED)? {
+            Ok(Some(text)) => text,
+            Ok(None) => return Ok(Ok(())),
+            Err(message) => return Ok(Err(message)),
+        };
+        let Some(Some(since)) = evidence::since(&text) else {
+            return Ok(Ok(()));
+        };
+        let checked = evidence::releases(gh, owner, repo).and_then(|releases| {
+            evidence::check(&releases, &since, |digest, predicate| {
+                evidence::attested(gh, owner, repo, digest, predicate)
+            })
+        });
+        match checked {
+            Ok(found) => report.release_evidence.extend(found),
+            Err(error) => {
+                return Ok(Err(format!(
+                    "Couldn't check release evidence: {}",
+                    stop_on_gh(error)?
+                )));
+            }
+        }
+        Ok(Ok(()))
+    };
+    for check in [
+        &reviews as &dyn Fn(&mut RepoReport) -> Checked,
+        &markers,
+        &evidence,
+    ] {
+        if let Err(message) = check(report)? {
+            report.errors.push(message);
+        }
+    }
+    Ok(())
 }
 
 /// The message for a `gh` error about one repository, or the error itself when it would
@@ -653,5 +771,70 @@ mod tests {
             walk(&grounds, &gh, &cache, false),
             Err(Error::Leavings(leavings::Error::BadPattern { .. }))
         ));
+    }
+
+    #[test]
+    fn documents_are_read_from_the_default_branch() {
+        let dir = temp_dir("walk-documents");
+        let remotes = dir.join("remotes");
+        let model = "---\nreviewed: 2020-01-01\n---\n\n# Threat model\n";
+        let design = "---\nstatus: planned\ndecisions: []\nareas: []\n---\n\n# Sync\n\n> **Target design, not built:** #5.\n";
+        remote_with(
+            &remotes,
+            "o",
+            "garden",
+            &[("docs/threat-model.md", model), ("docs/design.md", design)],
+        );
+        // Another branch, which the walk doesn't read, reviews the model later.
+        let work = remotes.join("work").join("garden");
+        git(&work, &["switch", "--quiet", "-c", "later"]);
+        std::fs::write(
+            work.join("docs/threat-model.md"),
+            model.replace("2020-01-01", "2099-01-01"),
+        )
+        .unwrap();
+        git(&work, &["commit", "--quiet", "-am", "docs: review"]);
+        git(
+            &work,
+            &[
+                "push",
+                "--quiet",
+                remotes.join("o/garden.git").to_str().unwrap(),
+                "later",
+            ],
+        );
+        // The fake answers every request alike: the issue is closed.
+        let gh = Gh::new(
+            fake_gh(&dir, r#"{"description":"A garden","default_branch":"main","archived":false,"enabled":true,"workflows":[],"state":"closed"}"#, "", 0).to_string_lossy(),
+        );
+        let cache = Cache::with_remote(
+            dir.join("cache"),
+            gh.clone(),
+            format!("file://{}", remotes.display()),
+        );
+        let report = walk(&grounds(&[("garden", None)]), &gh, &cache, false).unwrap();
+        let [garden] = report.repos.as_slice() else {
+            panic!("one repository: {report:?}");
+        };
+        assert_eq!(garden.errors, Vec::<String>::new());
+        assert_eq!(
+            garden.overdue_reviews,
+            [crate::report::OverdueReview {
+                path: "docs/threat-model.md".into(),
+                threat: None,
+                date: "2020-01-01".into()
+            }]
+        );
+        assert_eq!(
+            garden.stale_markers,
+            [crate::report::StaleMarker {
+                path: "docs/design.md".into(),
+                line: 9,
+                issue: "o/garden#5".into(),
+                state: crate::report::MarkerState::Closed
+            }]
+        );
+        assert_eq!(garden.release_evidence, []);
+        assert_eq!(report.exit_status(), 0);
     }
 }

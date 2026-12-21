@@ -452,6 +452,33 @@ fn countered_by(
     }
 }
 
+/// Each Accepted threat's ID and review-by date, as written, from the threats table: the one
+/// whose header has `ID` and `Countered by` (WALKDOCS-11). A row whose cell can't be read
+/// as THREATS-12 sets out is left out.
+pub(crate) fn accepted(text: &str) -> Vec<(String, String)> {
+    let body = split_frontmatter(text).map_or(text, |(_, body, _)| body);
+    let mut found = Vec::new();
+    for table in tables(body, 0..body.len(), &|_| 0) {
+        let column = |label: &str| table.header.iter().position(|cell| cell == label);
+        let (Some(id), Some(countered)) = (column("ID"), column("Countered by")) else {
+            continue;
+        };
+        for (_, cells) in &table.rows {
+            let date = cells
+                .get(countered)
+                .map(|source| cell(source))
+                .and_then(|text| text.strip_prefix("Accepted:"))
+                .and_then(|accepted| accepted.split_once("; by "))
+                .and_then(|(_, rest)| rest.split_once("; review by "))
+                .map(|(_, date)| date.trim().to_string());
+            if let (Some(date), Some(id)) = (date, cells.get(id)) {
+                found.push((cell(id).to_string(), date));
+            }
+        }
+    }
+    found
+}
+
 /// The message for a `Countered by` cell in neither form.
 fn neither(id: &str) -> String {
     format!(

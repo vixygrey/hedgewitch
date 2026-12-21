@@ -9,8 +9,8 @@
 use std::fmt;
 
 use crate::report::{
-    Commit, DependencyKind, DriftKind, Ecosystem, Finding, Missing, Report, SharedState,
-    UnusedMethod,
+    Commit, DependencyKind, DriftKind, Ecosystem, EvidenceGap, Finding, MarkerState, Missing,
+    OverdueReview, ReleaseEvidence, RepoReport, Report, SharedState, StaleMarker, UnusedMethod,
 };
 
 /// The estate palette's Crimson, `#C2185B`.
@@ -61,7 +61,7 @@ struct Rendered<'a> {
 impl fmt::Display for Rendered<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let report = self.report;
-        let findings: usize = report.repos.iter().map(|r| r.findings.len()).sum();
+        let findings: usize = report.repos.iter().map(RepoReport::finding_count).sum();
         let errors: usize = report.repos.iter().map(|r| r.errors.len()).sum();
         writeln!(
             f,
@@ -89,12 +89,21 @@ impl fmt::Display for Rendered<'_> {
         }
         for repo in &report.repos {
             writeln!(f, "\n{}", self.style.bold(&repo.name))?;
-            if repo.findings.is_empty() && repo.errors.is_empty() {
+            if repo.finding_count() == 0 && repo.errors.is_empty() {
                 writeln!(f, "  Nothing to tend.")?;
             }
             for finding in &repo.findings {
                 let (label, lines) = describe(finding);
                 self.entry(f, label, &lines)?;
+            }
+            for gap in &repo.release_evidence {
+                self.entry(f, "evidence", &evidence(gap))?;
+            }
+            for review in &repo.overdue_reviews {
+                self.entry(f, "review", &overdue(review))?;
+            }
+            for marker in &repo.stale_markers {
+                self.entry(f, "marker", &stale(marker))?;
             }
             for error in &repo.errors {
                 self.entry(f, "error", std::slice::from_ref(error))?;
@@ -123,6 +132,65 @@ impl Rendered<'_> {
         }
         Ok(())
     }
+}
+
+/// What a release lacks, then what to do (WALKDOCS-5 to WALKDOCS-8).
+fn evidence(gap: &ReleaseEvidence) -> Vec<String> {
+    let ReleaseEvidence {
+        tag,
+        asset,
+        missing,
+    } = gap;
+    match missing {
+        EvidenceGap::Asset => vec![
+            format!("{tag} has no {asset}."),
+            "Attach it in the release workflow, as Muniment's release-evidence sets out.".into(),
+        ],
+        EvidenceGap::Provenance => vec![
+            format!("{tag}'s {asset} has no SLSA provenance attestation."),
+            "Attest its build provenance in the release workflow.".into(),
+        ],
+        EvidenceGap::Sbom => vec![
+            format!("{tag}'s {asset} has no CycloneDX SBOM attestation."),
+            "Attest its SBOM in the release workflow.".into(),
+        ],
+    }
+}
+
+/// What is past its review, then what to do (WALKDOCS-10, WALKDOCS-11).
+fn overdue(review: &OverdueReview) -> Vec<String> {
+    match &review.threat {
+        None => vec![
+            format!(
+                "{} was last reviewed {}, more than 12 months ago.",
+                review.path, review.date
+            ),
+            "Review it against the code, then update `reviewed`.".into(),
+        ],
+        Some(threat) => vec![
+            format!(
+                "{threat} in {} is accepted until {}, which has passed.",
+                review.path, review.date
+            ),
+            "Review the risk, then counter it or set a new review-by date.".into(),
+        ],
+    }
+}
+
+/// Which marker is stale and why, then what to do (WALKDOCS-12).
+fn stale(marker: &StaleMarker) -> Vec<String> {
+    let why = match marker.state {
+        MarkerState::Closed => "is closed",
+        MarkerState::PullRequest => "is a pull request",
+        MarkerState::NotFound => "can't be found",
+    };
+    vec![
+        format!(
+            "{}:{} marks design not built for {}, which {why}.",
+            marker.path, marker.line, marker.issue
+        ),
+        "Remove the marker if the design is built, or point it at an open issue.".into(),
+    ]
 }
 
 /// A finding's label and its lines: what is wrong, then what to do.
@@ -447,7 +515,7 @@ mod tests {
         assert_eq!(
             text,
             "\
-Walked 2 repositories owned by vixygrey: 18 findings, 1 error.
+Walked 2 repositories owned by vixygrey: 26 findings, 1 error.
 Leavings are files left over from past work, merged branches are branches whose work is already on the default branch, drift is a departure from the house style, overgrowth is dependencies that are behind or possibly unused, slow roots are CI jobs whose median time over the last 10 successful runs is at least 3 times their workflow's other jobs' and at least 2m 0s, and bare soil is something every repository should have that's missing.
 
 hedgewitch
@@ -479,6 +547,22 @@ hedgewitch
   overgrowth  hedgewitch's dev-dependency tempfile is possibly unused: no Rust file in the package names `tempfile`.
   overgrowth  In site: astro 5.1.0 is behind 5.2.0.
   overgrowth  In site: site's optionalDependency left-pad is possibly unused: no file in the project names it.
+  evidence    v0.4.0 has no SHA256SUMS.
+              Attach it in the release workflow, as Muniment's release-evidence sets out.
+  evidence    v0.4.0's hedgewitch-x86_64-unknown-linux-musl has no SLSA provenance attestation.
+              Attest its build provenance in the release workflow.
+  evidence    v0.4.0's hedgewitch-x86_64-unknown-linux-musl has no CycloneDX SBOM attestation.
+              Attest its SBOM in the release workflow.
+  review      docs/threat-model.md was last reviewed 2025-11-30, more than 12 months ago.
+              Review it against the code, then update `reviewed`.
+  review      THREAT-3 in docs/threat-model.md is accepted until 2026-12-01, which has passed.
+              Review the risk, then counter it or set a new review-by date.
+  marker      docs/design.md:9 marks design not built for vixygrey/hedgewitch#40, which is closed.
+              Remove the marker if the design is built, or point it at an open issue.
+  marker      docs/design.md:10 marks design not built for vixygrey/hedgewitch#41, which is a pull request.
+              Remove the marker if the design is built, or point it at an open issue.
+  marker      docs/design.md:11 marks design not built for vixygrey/hedgewitch#42, which can't be found.
+              Remove the marker if the design is built, or point it at an open issue.
   note        a workflow had too few runs
 
 gone
@@ -496,12 +580,7 @@ gone
                 overgrowth: Overgrowth::default(),
             },
         );
-        report.repos.push(RepoReport {
-            name: "tidy".into(),
-            findings: vec![],
-            errors: vec![],
-            notes: vec![],
-        });
+        report.repos.push(RepoReport::new("tidy"));
         assert_eq!(
             render(&report, Colour::None),
             "Walked 1 repository owned by o: 0 findings, 0 errors.\n\ntidy\n  Nothing to tend.\n"
