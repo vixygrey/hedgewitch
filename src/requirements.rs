@@ -927,7 +927,7 @@ fn first_letters(text: &str) -> String {
 }
 
 /// The items of `[a, b]`, or none for `[]`; nothing when it isn't such a list.
-fn parse_list(value: &str) -> Option<Vec<String>> {
+pub(crate) fn parse_list(value: &str) -> Option<Vec<String>> {
     let inner = value.strip_prefix('[')?.strip_suffix(']')?;
     if inner.trim().is_empty() {
         return Some(Vec::new());

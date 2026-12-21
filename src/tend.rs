@@ -163,6 +163,7 @@ pub fn check(root: &Path, inputs: &Inputs) -> Result<Outcome, Error> {
     crate::vectors::check(root, &repository.files, &mut warnings);
     crate::status::check(root, &repository.files, &mut warnings)?;
     crate::placement::check(root, &mut warnings)?;
+    crate::design::check(root, &repository.files, &mut warnings)?;
     for path in repository.markdown() {
         let text = read(root, path)?;
         problems.extend(link_problems(root, path, &text));
@@ -199,6 +200,38 @@ pub fn write_index(root: &Path) -> Result<Written, Error> {
     Ok(Written::Updated)
 }
 
+/// Every file git tracks or would track, from the root, that is still there, sorted.
+pub(crate) fn files(root: &Path) -> Result<Vec<String>, Error> {
+    let listed = git(
+        root,
+        &[
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+        ],
+    )?;
+    let mut files = Vec::new();
+    for path in listed.split('\0').filter(|path| !path.is_empty()) {
+        // A file deleted from the working tree but not yet from the index isn't there to
+        // check; it is gone from the change being checked.
+        match std::fs::symlink_metadata(root.join(path)) {
+            Ok(_) => files.push(path.to_string()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(source) => {
+                return Err(Error::Read {
+                    path: root.join(path),
+                    source,
+                });
+            }
+        }
+    }
+    files.sort();
+    files.dedup();
+    Ok(files)
+}
+
 /// The repository, as git lists it.
 struct Repository {
     root: PathBuf,
@@ -228,33 +261,7 @@ struct Record {
 
 impl Repository {
     fn read(root: &Path) -> Result<Self, Error> {
-        let listed = git(
-            root,
-            &[
-                "ls-files",
-                "-z",
-                "--cached",
-                "--others",
-                "--exclude-standard",
-            ],
-        )?;
-        let mut files = Vec::new();
-        for path in listed.split('\0').filter(|path| !path.is_empty()) {
-            // A file deleted from the working tree but not yet from the index isn't there to
-            // check; it is gone from the change being checked.
-            match std::fs::symlink_metadata(root.join(path)) {
-                Ok(_) => files.push(path.to_string()),
-                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-                Err(source) => {
-                    return Err(Error::Read {
-                        path: root.join(path),
-                        source,
-                    });
-                }
-            }
-        }
-        files.sort();
-        files.dedup();
+        let files = files(root)?;
         let record_paths = files
             .iter()
             .filter(|path| is_record_path(path))
@@ -938,7 +945,7 @@ fn table_span(text: &str) -> Option<std::ops::Range<usize>> {
 }
 
 /// Where the first line from `from` that is exactly `line` starts.
-fn line_start(text: &str, line: &str, from: usize) -> Option<usize> {
+pub(crate) fn line_start(text: &str, line: &str, from: usize) -> Option<usize> {
     let mut offset = from;
     for candidate in text[from..].split_inclusive('\n') {
         if candidate.trim_end_matches('\n') == line

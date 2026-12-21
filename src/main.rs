@@ -252,6 +252,19 @@ fn run_tend(
                 return ExitCode::from(FAILED);
             }
         }
+        match hedgewitch::design::write_index(root) {
+            Ok(tend::Written::Updated) => {
+                report(&format!(
+                    "Wrote the design table in {}.",
+                    hedgewitch::design::DESIGN_INDEX
+                ));
+            }
+            Ok(tend::Written::Current | tend::Written::Nowhere) => {}
+            Err(error) => {
+                eprintln!("hedgewitch tend: {error}");
+                return ExitCode::from(FAILED);
+            }
+        }
     }
     match tend::check(root, &inputs) {
         Ok(outcome) => {
