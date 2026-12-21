@@ -115,6 +115,14 @@ enum Rite {
         /// The matrix's format: a Markdown table, the default, or CSV.
         #[arg(long, value_enum, requires = "matrix", value_name = "FORMAT")]
         format: Option<MatrixFormat>,
+        /// Print the History items records, areas, and the threat model gained since the last
+        /// release tag, as the Spec changes section of release notes, and check nothing else
+        /// (decisions/spec-history.md).
+        #[arg(long, conflicts_with_all = ["index", "migrate", "matrix", "tests", "base"])]
+        history: bool,
+        /// The commit --history compares with, instead of the last release tag.
+        #[arg(long, requires = "history", value_name = "REF")]
+        since: Option<String>,
     },
 }
 
@@ -180,7 +188,9 @@ fn main() -> ExitCode {
             base,
             matrix,
             format,
-        } => run_tend(
+            history,
+            since: _,
+        } if !history => run_tend(
             &dir.unwrap_or_else(|| PathBuf::from(".")),
             index,
             migrate,
@@ -191,6 +201,24 @@ fn main() -> ExitCode {
                 Some(MatrixFormat::Md) | None => hedgewitch::matrix::Format::Markdown,
             }),
         ),
+        Rite::Tend { dir, since, .. } => {
+            run_history(&dir.unwrap_or_else(|| PathBuf::from(".")), since.as_deref())
+        }
+    }
+}
+
+/// Prints the Spec changes section, and nothing else; exits 3 when git can't read the base
+/// (decisions/spec-history.md).
+fn run_history(root: &std::path::Path, since: Option<&str>) -> ExitCode {
+    match hedgewitch::history::history(root, since) {
+        Ok(text) => {
+            print!("{text}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("hedgewitch tend: {error}");
+            ExitCode::from(3)
+        }
     }
 }
 

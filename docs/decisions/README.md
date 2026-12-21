@@ -25,6 +25,7 @@ To add one, copy [_template.md](_template.md) to `<topic>.md`, then run `hedgewi
 | [Requirement area checks](requirement-area-checks.md) | tend | repo | Accepted |
 | [Shared files](shared-files.md) | walk | repo | Accepted |
 | [Slow roots](slow-roots.md) | walk | repo | Accepted |
+| [Spec history](spec-history.md) | tend | repo | Accepted |
 | [Stale flake inputs](stale-flake-inputs.md) | overgrowth | repo | Accepted |
 | [Status checks](status-checks.md) | tend | repo | Accepted |
 | [tend --migrate](tend-migrate.md) | tend | repo | Accepted |

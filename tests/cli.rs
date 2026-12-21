@@ -484,3 +484,77 @@ The vault keeps secrets.
             .starts_with("hedgewitch tend: couldn't read the test list"),
     );
 }
+
+/// Runs git in `dir` without signing, for test commits.
+fn git_test(dir: &Path, args: &[&str]) {
+    let status = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["-c", "user.name=Test", "-c", "user.email=test@example.com"])
+        .args(["-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false"])
+        .args(args)
+        .status()
+        .unwrap();
+    assert!(status.success(), "git {args:?}");
+}
+
+#[test]
+fn tend_history_prints_only_the_spec_changes() {
+    let record = |items: &str| {
+        format!("---\nstatus: accepted\n---\n\n# Store\n\nText.\n\n## History\n\n{items}")
+    };
+    let dir = checkout(
+        "history",
+        &[("docs/decisions/store.md", &record("- first (#1).\n"))],
+    );
+    git_test(&dir, &["add", "-A"]);
+    git_test(&dir, &["commit", "-q", "-m", "first"]);
+    git_test(&dir, &["tag", "v0.1.0"]);
+    std::fs::write(
+        dir.join("docs/decisions/store.md"),
+        record("- first (#1).\n- second (#2).\n"),
+    )
+    .unwrap();
+    git_test(&dir, &["commit", "-q", "-am", "second"]);
+    let before: Vec<u8> = std::fs::read(dir.join("docs/decisions/store.md")).unwrap();
+    let output = hedgewitch(&["tend", "--history", dir.to_str().unwrap()]);
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "Spec changes:\n\n- docs/decisions/store.md: second (#2).\n"
+    );
+    assert_eq!(String::from_utf8_lossy(&output.stderr), "");
+    assert_eq!(
+        std::fs::read(dir.join("docs/decisions/store.md")).unwrap(),
+        before
+    );
+    assert!(
+        !dir.join("docs/decisions/README.md").exists(),
+        "no index is written"
+    );
+    let output = hedgewitch(&[
+        "tend",
+        "--history",
+        "--since",
+        "nowhere",
+        dir.to_str().unwrap(),
+    ]);
+    assert_eq!(output.status.code(), Some(3));
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "");
+}
+
+#[test]
+fn tend_history_refuses_other_modes() {
+    for args in [
+        &["tend", "--history", "--index"][..],
+        &["tend", "--history", "--migrate"],
+        &["tend", "--history", "--matrix"],
+        &["tend", "--history", "--tests", "-"],
+        &["tend", "--history", "--base", "main"],
+        &["tend", "--since", "v0.1.0"],
+    ] {
+        let output = hedgewitch(args);
+        assert_eq!(output.status.code(), Some(2), "{args:?}");
+        assert_eq!(String::from_utf8_lossy(&output.stdout), "", "{args:?}");
+    }
+}
