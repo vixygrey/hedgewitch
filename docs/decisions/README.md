@@ -9,6 +9,7 @@ To add one, copy [_template.md](_template.md) to `<topic>.md`, then run `hedgewi
 
 | Topic | Area | Scope | Status |
 | :--- | :--- | :--- | :--- |
+| [Audited profile checks](audited-profile-checks.md) | tend | repo | Accepted |
 | [Cargo overgrowth](cargo-overgrowth.md) | overgrowth | repo | Accepted |
 | [Dependencies](dependencies.md) | build | repo | Accepted |
 | [Design document checks](design-document-checks.md) | tend | repo | Accepted |
