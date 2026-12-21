@@ -155,6 +155,11 @@ pub fn check(root: &Path, inputs: &Inputs) -> Result<Outcome, Error> {
         &mut rows,
     )?;
     crate::threats::check(root, &repository.files, &known, &mut warnings)?;
+    let searched: Vec<String> = (repository.record_paths.iter())
+        .chain(&repository.area_paths)
+        .cloned()
+        .collect();
+    crate::glossary::check(root, &repository.files, &searched, &mut warnings)?;
     for path in repository.markdown() {
         let text = read(root, path)?;
         problems.extend(link_problems(root, path, &text));

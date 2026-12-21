@@ -121,6 +121,7 @@ hedgewitch tend --matrix --format csv > matrix.csv
 - Every link into `docs/decisions/` or `docs/requirements/` from the repository's Markdown leads to a file.
 - The index, `docs/decisions/README.md`, links to Muniment's estate-wide records, and holds the topic table that `--index` writes between the lines `<!-- tend:topics -->` and `<!-- /tend:topics -->`.
 - `docs/threat-model.md`, where there is one, has a `reviewed` date, its four sections, and one table of threats, each with a `THREAT-N` ID, a type, a strength, and the requirements that counter it or an Accepted risk; a cited requirement must exist in the repository's areas ([threat-model-checks](docs/decisions/threat-model-checks.md)).
+- `docs/glossary.md`, where there is one, holds one entry per term, `**Term**: meaning`, with an optional `Not:` line of phrases to avoid; a decision record or requirement area that uses one of those phrases is a warning ([glossary-checks](docs/decisions/glossary-checks.md)).
 
 Each problem is printed as `path:line: what is wrong`.
 An area with more than 15 requirements or 700 words, and a requirement sentence with a vague word such as "fast" and no number, are printed as warnings, which don't change the exit status.
