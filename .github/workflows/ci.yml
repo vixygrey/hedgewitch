@@ -55,3 +55,9 @@ jobs:
       - run: cargo test --workspace --locked
       - name: Check dependencies' licences, advisories, and sources
         uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+      # Decision records and requirement areas, checked against Muniment's formats by a
+      # pinned Hedgewitch release (Muniment's ci.md). The base is checked on pull requests.
+      - name: Check decision records and requirement areas with hedgewitch tend
+        uses: vixygrey/hedgewitch@f6351a0302d96efb407145d917e72889d17c8140 # v0.3.0
+        with:
+          base: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
