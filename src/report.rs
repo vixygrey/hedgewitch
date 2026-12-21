@@ -41,6 +41,87 @@ pub struct RepoReport {
     /// What wasn't judged and why, such as a workflow with too few runs. Notes aren't
     /// errors: they don't change the exit status.
     pub notes: Vec<String>,
+    /// What an audited repository's releases lack (decisions/walk-document-reports.md).
+    pub release_evidence: Vec<ReleaseEvidence>,
+    /// Documents and Accepted threats past their review.
+    pub overdue_reviews: Vec<OverdueReview>,
+    /// Design markers whose issue no longer tracks the work.
+    pub stale_markers: Vec<StaleMarker>,
+}
+
+impl RepoReport {
+    /// A report for the repository `name` with nothing in it yet.
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            findings: Vec::new(),
+            errors: Vec::new(),
+            notes: Vec::new(),
+            release_evidence: Vec::new(),
+            overdue_reviews: Vec::new(),
+            stale_markers: Vec::new(),
+        }
+    }
+
+    /// How many findings it holds, the document reports among them.
+    pub fn finding_count(&self) -> usize {
+        self.findings.len()
+            + self.release_evidence.len()
+            + self.overdue_reviews.len()
+            + self.stale_markers.len()
+    }
+}
+
+/// One thing a checked release lacks (WALKDOCS-5 to WALKDOCS-8).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ReleaseEvidence {
+    pub tag: String,
+    /// The asset's name, the glob no asset matched, or `matrix.md or matrix.csv`.
+    pub asset: String,
+    pub missing: EvidenceGap,
+}
+
+/// What a release's asset lacks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EvidenceGap {
+    /// No asset has the name.
+    Asset,
+    /// No `https://slsa.dev/provenance/v1` attestation covers the asset's digest.
+    Provenance,
+    /// No `https://cyclonedx.org/bom` attestation covers the asset's digest.
+    Sbom,
+}
+
+/// A document or Accepted threat past its review (WALKDOCS-10, WALKDOCS-11).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct OverdueReview {
+    /// The document, from the repository's root.
+    pub path: String,
+    /// The Accepted threat's ID, or none for the document's `reviewed` date.
+    pub threat: Option<String>,
+    /// The `reviewed` or review-by date, as `YYYY-MM-DD`.
+    pub date: String,
+}
+
+/// A design marker whose issue no longer tracks the work (WALKDOCS-12).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct StaleMarker {
+    /// The design file, from the repository's root.
+    pub path: String,
+    pub line: usize,
+    /// The issue, as `owner/repo#N`.
+    pub issue: String,
+    pub state: MarkerState,
+}
+
+/// Why a marker is stale.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MarkerState {
+    Closed,
+    PullRequest,
+    NotFound,
 }
 
 /// One thing that needs tending.
@@ -398,13 +479,51 @@ pub(crate) mod tests {
             .collect(),
             errors: vec![],
             notes: vec!["a workflow had too few runs".into()],
+            release_evidence: [
+                ("SHA256SUMS", EvidenceGap::Asset),
+                (
+                    "hedgewitch-x86_64-unknown-linux-musl",
+                    EvidenceGap::Provenance,
+                ),
+                ("hedgewitch-x86_64-unknown-linux-musl", EvidenceGap::Sbom),
+            ]
+            .into_iter()
+            .map(|(asset, missing)| ReleaseEvidence {
+                tag: "v0.4.0".into(),
+                asset: asset.into(),
+                missing,
+            })
+            .collect(),
+            overdue_reviews: vec![
+                OverdueReview {
+                    path: "docs/threat-model.md".into(),
+                    threat: None,
+                    date: "2025-11-30".into(),
+                },
+                OverdueReview {
+                    path: "docs/threat-model.md".into(),
+                    threat: Some("THREAT-3".into()),
+                    date: "2026-12-01".into(),
+                },
+            ],
+            stale_markers: [
+                MarkerState::Closed,
+                MarkerState::PullRequest,
+                MarkerState::NotFound,
+            ]
+            .into_iter()
+            .enumerate()
+            .map(|(at, state)| StaleMarker {
+                path: "docs/design.md".into(),
+                line: 9 + at,
+                issue: format!("vixygrey/hedgewitch#{}", 40 + at),
+                state,
+            })
+            .collect(),
         });
-        report.repos.push(RepoReport {
-            name: "gone".into(),
-            findings: vec![],
-            errors: vec!["could not read it".into()],
-            notes: vec![],
-        });
+        let mut gone = RepoReport::new("gone");
+        gone.errors.push("could not read it".into());
+        report.repos.push(gone);
         report
     }
 

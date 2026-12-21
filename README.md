@@ -34,6 +34,7 @@ Walks every repository listed in your `grounds.kdl` and reports, without touchin
 - **Drift**: a description that doesn't start with the repository's glyph, a missing masthead, and shared files that have wandered from a baseline repository's copies ([shared-files](docs/decisions/shared-files.md))
 - **Slow roots**: CI jobs whose median time over the last 10 successful runs of the default branch is at least 3 times their workflow's other jobs' and at least 2 minutes ([slow-roots](docs/decisions/slow-roots.md))
 - **Bare soil**: a missing licence, README, or security policy, or private vulnerability reporting turned off
+- **Documents**: in a repository under Muniment's audited profile, releases since it adopted the profile that lack an evidence asset or an attestation; threat models and data inventories reviewed more than 12 months ago, and Accepted threats past their review-by date; and design markers whose issue is closed, a pull request, or missing ([walk-document-reports](docs/decisions/walk-document-reports.md))
 
 ```sh
 hedgewitch walk                       # read ~/.config/hedgewitch/grounds.kdl
@@ -210,7 +211,7 @@ What each rite needs, on the repositories in your grounds file:
 
 | Rite | Fine-grained token permissions | Classic token scopes |
 | --- | --- | --- |
-| `walk` | Metadata: read; Contents: read; Actions: read (CI timings); Administration: read (whether private vulnerability reporting is on) | `repo`, or `public_repo` if every repository is public |
+| `walk` | Metadata: read; Contents: read (also releases); Actions: read (CI timings); Administration: read (whether private vulnerability reporting is on); Issues: read (design markers); Attestations: read (release evidence) | `repo`, or `public_repo` if every repository is public |
 | `prune` | `walk`'s, plus Contents: write (also to delete merged branches); Pull requests: write; Issues: write; Workflows: write (only when a cut removes a workflow file) | `repo`, and `workflow` when a cut removes a workflow file |
 | `press` | `prune`'s, plus Administration: write (to archive) | `repo` |
 

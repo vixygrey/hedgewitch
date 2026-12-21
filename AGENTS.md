@@ -31,6 +31,7 @@ Update this section as soon as that stops being true.
 | `src/history.rs` | [tend](docs/decisions/tend.md); the record [spec-history](docs/decisions/spec-history.md); the requirements in [history](docs/requirements/history.md); and Muniment's [releases](https://github.com/vixygrey/muniment/blob/main/docs/decisions/releases.md) record |
 | `src/touched.rs` | [tend](docs/decisions/tend.md); the record [touched-tests](docs/decisions/touched-tests.md); and the requirements in [touched-tests](docs/requirements/touched-tests.md) |
 | `src/audited.rs`, `src/adopt.rs` | [tend](docs/decisions/tend.md); the record [audited-profile-checks](docs/decisions/audited-profile-checks.md); the requirements in [audited](docs/requirements/audited.md) and [adopt](docs/requirements/adopt.md); and Muniment's [audited-profile](https://github.com/vixygrey/muniment/blob/main/docs/decisions/audited-profile.md) record |
+| `src/evidence.rs`, `src/reviews.rs`, `src/markers.rs` | [walk-report](docs/decisions/walk-report.md); the record [walk-document-reports](docs/decisions/walk-document-reports.md); and the requirements in [walk-documents](docs/requirements/walk-documents.md) |
 | `.github/workflows/release.yml`, `action.yml`, `.github/scripts/`, `.github/estate.txt`, or how Hedgewitch is released | [releases](docs/decisions/releases.md) and [github-action](docs/decisions/github-action.md) |
 | Any user-facing text, command output, or wording a model reads | The [Theme rules](#theme-rules) below and [.assets/BRAND.md](.assets/BRAND.md) |
 

@@ -120,6 +120,27 @@
           "items": {
             "type": "string"
           }
+        },
+        "release_evidence": {
+          "type": "array",
+          "description": "What an audited repository's releases lack, for releases published on or after its audited.md date (decisions/walk-document-reports.md). These don't change the exit status.",
+          "items": {
+            "$ref": "#/$defs/release_evidence"
+          }
+        },
+        "overdue_reviews": {
+          "type": "array",
+          "description": "Threat models and data inventories reviewed more than 12 months ago, and Accepted threats past their review-by date. These don't change the exit status.",
+          "items": {
+            "$ref": "#/$defs/overdue_review"
+          }
+        },
+        "stale_markers": {
+          "type": "array",
+          "description": "Design markers whose issue is closed, a pull request, or not found. These don't change the exit status.",
+          "items": {
+            "$ref": "#/$defs/stale_marker"
+          }
         }
       }
     },
@@ -535,6 +556,95 @@
         "subject": {
           "type": "string",
           "description": "The first line of the message."
+        }
+      }
+    },
+    "release_evidence": {
+      "type": "object",
+      "description": "One thing a checked release lacks.",
+      "additionalProperties": false,
+      "required": [
+        "tag",
+        "asset",
+        "missing"
+      ],
+      "properties": {
+        "tag": {
+          "type": "string",
+          "description": "The release's tag."
+        },
+        "asset": {
+          "type": "string",
+          "description": "The asset: its name, the glob no asset matched, or `matrix.md or matrix.csv`."
+        },
+        "missing": {
+          "enum": [
+            "asset",
+            "provenance",
+            "sbom"
+          ],
+          "description": "`asset` when no asset has the name, `provenance` when the asset has no `https://slsa.dev/provenance/v1` attestation, and `sbom` when it has no `https://cyclonedx.org/bom` attestation."
+        }
+      }
+    },
+    "overdue_review": {
+      "type": "object",
+      "description": "A document or Accepted threat past its review.",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "threat",
+        "date"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "The document, from the repository's root."
+        },
+        "threat": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The Accepted threat's ID, or null for the document's own `reviewed` date."
+        },
+        "date": {
+          "type": "string",
+          "format": "date",
+          "description": "The `reviewed` or review-by date, as `YYYY-MM-DD`."
+        }
+      }
+    },
+    "stale_marker": {
+      "type": "object",
+      "description": "A `> **Target design, not built:**` marker whose issue no longer tracks the work.",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "line",
+        "issue",
+        "state"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "The design file, from the repository's root."
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "issue": {
+          "type": "string",
+          "description": "The issue, as `owner/repo#N`."
+        },
+        "state": {
+          "enum": [
+            "closed",
+            "pull_request",
+            "not_found"
+          ],
+          "description": "Why it is stale: the issue is closed, is a pull request, or GitHub answers 404."
         }
       }
     }

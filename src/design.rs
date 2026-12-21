@@ -148,7 +148,7 @@ pub fn write_index(root: &Path) -> Result<Written, Error> {
 }
 
 /// The design files among `files` (DESIGN-1).
-fn design_paths(files: &[String]) -> Vec<String> {
+pub(crate) fn design_paths(files: &[String]) -> Vec<String> {
     let prefix = format!("{DESIGN_DIR}/");
     files
         .iter()
