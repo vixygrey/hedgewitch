@@ -171,6 +171,10 @@ struct Area {
 
 /// Checks every area in `paths`, adding problems and warnings. Fails only when git or a
 /// file can't be read.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each output is a list tend::check keeps apart"
+)]
 pub(crate) fn check(
     root: &Path,
     paths: &[String],
@@ -179,12 +183,13 @@ pub(crate) fn check(
     warnings: &mut Vec<Problem>,
     rows: &mut Vec<Row>,
     notes: &mut Vec<Problem>,
+    profile: &crate::audited::Profile,
 ) -> Result<Vec<crate::threats::KnownArea>, Error> {
     let vague = vague_words(root)?;
     let mut areas = Vec::new();
     for path in paths {
         let text = read(root, path)?;
-        if let Some(area) = parse_area(path, &text, &vague, problems, warnings, rows) {
+        if let Some(area) = parse_area(path, &text, &vague, problems, warnings, rows, profile) {
             areas.push(area);
         }
     }
@@ -355,7 +360,11 @@ fn parse_area(
     problems: &mut Vec<Problem>,
     warnings: &mut Vec<Problem>,
     rows: &mut Vec<Row>,
+    profile: &crate::audited::Profile,
 ) -> Option<Area> {
+    // Requirement-metadata findings fail in an audited repository and warn elsewhere, in
+    // every release (AUDITED-7, AUDITED-8).
+    let mut metadata: Vec<(usize, String)> = Vec::new();
     let mut problem = |line: usize, message: String| {
         problems.push(Problem {
             path: path.to_string(),
@@ -462,46 +471,44 @@ fn parse_area(
     });
     let area_type = match &kind {
         None => {
-            warning(
+            metadata.push((
                 1,
                 format!(
                     "the area has no `type`; name one of {} (Muniment's requirement-metadata).",
                     TYPES.join(", ")
                 ),
-            );
+            ));
             None
         }
         Some((_, value)) if TYPES.contains(&value.as_str()) => Some(value.clone()),
         Some((line, value)) => {
-            warning(
+            metadata.push((
                 *line,
-                staged(format!(
-                    "type is {value:?}; it is one of {}.",
-                    TYPES.join(", ")
-                )),
-            );
+                format!("type is {value:?}; it is one of {}.", TYPES.join(", ")),
+            ));
             None
         }
     };
-    let area_sources = match &sources {
+    let mut area_sources = match &sources {
         None => Vec::new(),
         Some((line, value)) => parse_list(value).unwrap_or_else(|| {
-            warning(
+            metadata.push((
                 *line,
-                staged(format!(
-                    "sources is {value:?}; it is a list, such as [GDPR, ISO 27001]."
-                )),
-            );
+                format!("sources is {value:?}; it is a list, such as [GDPR, ISO 27001]."),
+            ));
             Vec::new()
         }),
     };
+    if area_sources.is_empty() && sources.is_none() && profile.audited {
+        area_sources.clone_from(&profile.sources);
+    }
     if area_sources.is_empty() {
-        warning(
+        metadata.push((
             sources.as_ref().map_or(1, |(line, _)| *line),
             "the area has no `sources`; list the regulations, standards, or customers it \
              answers to (Muniment's requirement-metadata)."
                 .to_string(),
-        );
+        ));
     }
     let mut metadata_words = 0;
 
@@ -604,6 +611,9 @@ fn parse_area(
                     for message in &found.staged {
                         warning(line, staged(format!("{}: {message}", found.id)));
                     }
+                    for message in &found.metadata {
+                        metadata.push((line, format!("{}: {message}", found.id)));
+                    }
                     metadata_words += found.metadata_words;
                     let rationale: Vec<String> = found
                         .links
@@ -616,14 +626,14 @@ fn parse_area(
                             seen
                         });
                     if rationale.is_empty() {
-                        warning(
+                        metadata.push((
                             line,
                             format!(
                                 "{} links no decision record; link the one that explains it, in \
                                  its sentences or on a `Why:` line.",
                                 found.id
                             ),
-                        );
+                        ));
                     }
                     let method = match &found.check {
                         _ if !found.tests.is_empty() => "test".to_string(),
@@ -631,14 +641,14 @@ fn parse_area(
                         None => String::new(),
                     };
                     if found.check.is_some() && !CHECK_METHODS.contains(&method.as_str()) {
-                        warning(
+                        metadata.push((
                             line,
                             format!(
                                 "{}: its `Check:` starts with its method: {}.",
                                 found.id,
                                 CHECK_METHODS.join(", ")
                             ),
-                        );
+                        ));
                     }
                     rows.push(Row {
                         area: stem.to_string(),
@@ -821,6 +831,13 @@ fn parse_area(
         );
     }
 
+    for (line, message) in metadata {
+        if profile.audited {
+            problem(line, message);
+        } else {
+            warning(line, message);
+        }
+    }
     Some(Area {
         path: path.to_string(),
         paths: paths?,
@@ -887,6 +904,8 @@ struct Requirement {
     problems: Vec<String>,
     /// What breaks a rule that warns until `STRICT_FROM`.
     staged: Vec<String>,
+    /// What breaks a requirement-metadata rule (AUDITED-7, AUDITED-8).
+    metadata: Vec<String>,
     /// For each sentence with a vague word and no number, the vague words it has.
     vague: Vec<Vec<String>>,
     /// Its `Type:`, when it has one on the list.
@@ -1004,6 +1023,7 @@ fn requirement(text: &str, vague: &[Vague]) -> Result<Requirement, String> {
     }
     let mut problems = Vec::new();
     let mut staged = Vec::new();
+    let mut metadata = Vec::new();
     let mut statement = String::new();
     let mut proofs = Vec::new();
     let mut examples = 0;
@@ -1028,7 +1048,7 @@ fn requirement(text: &str, vague: &[Vague]) -> Result<Requirement, String> {
             if TYPES.contains(&value) {
                 kind = Some(value.to_string());
             } else {
-                staged.push(format!(
+                metadata.push(format!(
                     "its `Type:` is {value:?}; it is one of {}.",
                     TYPES.join(", ")
                 ));
@@ -1078,10 +1098,10 @@ fn requirement(text: &str, vague: &[Vague]) -> Result<Requirement, String> {
         problems.push("it says MUST, SHOULD, or MAY.".to_string());
     }
     if kinds > 1 {
-        staged.push("it has two `Type:` lines; a requirement has at most one.".to_string());
+        metadata.push("it has two `Type:` lines; a requirement has at most one.".to_string());
     }
     if source_lines > 1 {
-        staged.push("it has two `Source:` lines; a requirement has at most one.".to_string());
+        metadata.push("it has two `Source:` lines; a requirement has at most one.".to_string());
     }
     links.extend(link_targets(statement));
     if examples > 1 {
@@ -1122,6 +1142,7 @@ fn requirement(text: &str, vague: &[Vague]) -> Result<Requirement, String> {
         tests,
         problems,
         staged,
+        metadata,
         vague,
         kind,
         source,
@@ -1911,7 +1932,8 @@ The vault keeps secrets.
             found[2].contains("VAULT-1: it has two `Source:` lines"),
             "{found:#?}"
         );
-        assert!(found.iter().all(|warning| warning.ends_with("then fails.")));
+        // Outside an audited repository they warn in every release (AUDITED-8).
+        assert!(found.iter().all(|warning| !warning.contains("v0.5.0")));
     }
 
     #[test]

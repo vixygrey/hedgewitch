@@ -7,7 +7,7 @@ use std::path::Path;
 use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
 use crate::tend::{
-    Block, Error, Kind, Problem, blocks, is_date, only_list, read, split_frontmatter, staged,
+    Block, Error, Kind, Problem, blocks, is_date, only_list, read, split_frontmatter,
 };
 
 /// Where the threat model lives, from the repository's root.
@@ -37,24 +37,32 @@ pub struct KnownArea {
     pub retired: BTreeSet<String>,
 }
 
-/// Checks the threat model, when `files` lists one, against the areas `known`.
-/// Every failure is staged, so it is added to `warnings` until v0.5.0 (TEND-15).
+/// Checks the threat model, when `files` lists one, against the areas `known`. Each
+/// finding fails in an audited repository and warns elsewhere, in every release (AUDITED-7,
+/// AUDITED-8).
 pub(crate) fn check(
     root: &Path,
     files: &[String],
     known: &[KnownArea],
+    profile: &crate::audited::Profile,
+    failures: &mut Vec<Problem>,
     warnings: &mut Vec<Problem>,
 ) -> Result<(), Error> {
     if !files.iter().any(|path| path == THREAT_MODEL) {
         return Ok(());
     }
     let text = read(root, THREAT_MODEL)?;
-    for (line, message) in problems(&text, known) {
-        warnings.push(Problem {
+    let found = problems(&text, known)
+        .into_iter()
+        .map(|(line, message)| Problem {
             path: THREAT_MODEL.to_string(),
             line,
-            message: staged(message),
+            message,
         });
+    if profile.audited {
+        failures.extend(found);
+    } else {
+        warnings.extend(found);
     }
     Ok(())
 }
@@ -610,7 +618,7 @@ The vault keeps secrets.
             ours,
             [
                 "docs/threat-model.md:21: THREAT-1 cites VAULT-9, which is no requirement in this \
-              repository's areas. This warns until v0.5.0, then fails."
+              repository's areas."
             ]
         );
         assert_eq!(outcome.problems, []);

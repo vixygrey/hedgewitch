@@ -950,7 +950,7 @@ mod tests {
                 .iter()
                 .any(|p| p.path == "docs/decisions/spring.md"
                     && p.line == 4
-                    && p.message.contains("left this for a person")),
+                    && p.message.contains("left for a person")),
             "{:#?}",
             outcome.problems
         );

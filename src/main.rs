@@ -118,12 +118,23 @@ enum Rite {
         /// Print the History items records, areas, and the threat model gained since the last
         /// release tag, as the Spec changes section of release notes, and check nothing else
         /// (decisions/spec-history.md).
-        #[arg(long, conflicts_with_all = ["index", "migrate", "matrix", "tests", "base"])]
+        #[arg(long, conflicts_with_all = ["index", "migrate", "matrix", "tests", "base", "adopt"])]
         history: bool,
         /// The commit --history compares with, instead of the last release tag.
         #[arg(long, requires = "history", value_name = "REF")]
         since: Option<String>,
+        /// Draft what a repository adopting the profile lacks, without overwriting or committing
+        /// anything, list the steps it can't take, then check (decisions/audited-profile-checks.md).
+        #[arg(long, value_enum, conflicts_with = "migrate", value_name = "PROFILE")]
+        adopt: Option<AdoptProfile>,
     },
+}
+
+/// The profiles `tend --adopt` drafts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+enum AdoptProfile {
+    /// Muniment's audited profile.
+    Audited,
 }
 
 /// How `tend --matrix` prints the matrix.
@@ -190,10 +201,12 @@ fn main() -> ExitCode {
             format,
             history,
             since: _,
+            adopt,
         } if !history => run_tend(
             &dir.unwrap_or_else(|| PathBuf::from(".")),
             index,
             migrate,
+            adopt.is_some(),
             tests,
             base,
             matrix.then_some(match format {
@@ -228,6 +241,7 @@ fn run_tend(
     root: &std::path::Path,
     index: bool,
     migrate: bool,
+    adopt: bool,
     tests: Option<PathBuf>,
     base: Option<String>,
     matrix: Option<hedgewitch::matrix::Format>,
@@ -263,6 +277,19 @@ fn run_tend(
                 done.relinked.len(),
                 tend::WORD_LIMIT
             )),
+            Err(error) => {
+                eprintln!("hedgewitch tend: {error}");
+                return ExitCode::from(FAILED);
+            }
+        }
+    }
+    if adopt {
+        match hedgewitch::adopt::adopt(root, &hedgewitch::dates::today()) {
+            Ok(lines) => {
+                for line in lines {
+                    report(&line);
+                }
+            }
             Err(error) => {
                 eprintln!("hedgewitch tend: {error}");
                 return ExitCode::from(FAILED);
