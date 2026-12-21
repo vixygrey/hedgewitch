@@ -242,8 +242,19 @@ fn checkout(name: &str, files: &[(&str, &str)]) -> PathBuf {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
     }
+    for (path, text) in [
+        ("README.md", STATUS_README),
+        ("AGENTS.md", "**Current status: working.**\n"),
+    ] {
+        if !files.iter().any(|(listed, _)| *listed == path) {
+            std::fs::write(dir.join(path), text).unwrap();
+        }
+    }
     dir
 }
+
+/// A README with a status line, so the status check passes.
+const STATUS_README: &str = "> **Status: working.**\n";
 
 #[test]
 fn tend_exits_0_for_records_in_order_and_1_for_a_broken_rule() {
@@ -254,7 +265,10 @@ fn tend_exits_0_for_records_in_order_and_1_for_a_broken_rule() {
                 "docs/decisions/README.md",
                 "<!-- tend:topics -->\n<!-- /tend:topics -->\n\n[Muniment's](https://github.com/vixygrey/muniment/tree/main/docs/decisions)\n",
             ),
-            ("README.md", "[Planting](docs/decisions/planting.md)\n"),
+            (
+                "README.md",
+                "> **Status: working.**\n\n[Planting](docs/decisions/planting.md)\n",
+            ),
         ],
     );
     let path = dir.to_str().unwrap();
@@ -264,10 +278,14 @@ fn tend_exits_0_for_records_in_order_and_1_for_a_broken_rule() {
     assert_eq!(
         stdout,
         "Wrote the topic table in docs/decisions/README.md.\n\
-         README.md:1: the link to docs/decisions/planting.md leads nowhere: there is no \
+         README.md:3: the link to docs/decisions/planting.md leads nowhere: there is no \
          docs/decisions/planting.md.\n1 problem in 0 decision records and their links.\n"
     );
-    std::fs::write(dir.join("README.md"), "No links.\n").unwrap();
+    std::fs::write(
+        dir.join("README.md"),
+        "> **Status: working.**\n\nNo links.\n",
+    )
+    .unwrap();
     let output = hedgewitch(&["tend", path]);
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(

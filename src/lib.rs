@@ -21,6 +21,7 @@ pub mod prune;
 pub mod report;
 pub mod requirements;
 pub mod slow_roots;
+pub mod status;
 pub mod tend;
 pub mod terminal;
 pub mod threats;

@@ -123,6 +123,7 @@ hedgewitch tend --matrix --format csv > matrix.csv
 - `docs/threat-model.md`, where there is one, has a `reviewed` date, its four sections, and one table of threats, each with a `THREAT-N` ID, a type, a strength, and the requirements that counter it or an Accepted risk; a cited requirement must exist in the repository's areas ([threat-model-checks](docs/decisions/threat-model-checks.md)).
 - `docs/glossary.md`, where there is one, holds one entry per term, `**Term**: meaning`, with an optional `Not:` line of phrases to avoid; a decision record or requirement area that uses one of those phrases is a warning ([glossary-checks](docs/decisions/glossary-checks.md)).
 - Each `docs/formats/vectors/<format>/manifest.json` is a JSON object whose `vectors` lists entries with a `name`, a `file` in its directory, and an `expected` result, `valid` with `hashes` or `refused` with a `reason`; a file no entry names is a warning ([vector-checks](docs/decisions/vector-checks.md)).
+- `README.md` and `AGENTS.md` each state the repository's status once, as `> **Status: <level>.**` and `**Current status: <level>.**`, with the same level from Muniment's list and no task IDs in the status paragraph ([status-checks](docs/decisions/status-checks.md)).
 
 Each problem is printed as `path:line: what is wrong`.
 An area with more than 15 requirements or 700 words, and a requirement sentence with a vague word such as "fast" and no number, are printed as warnings, which don't change the exit status.
