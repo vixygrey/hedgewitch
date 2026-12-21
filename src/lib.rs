@@ -25,4 +25,5 @@ pub mod tend;
 pub mod terminal;
 pub mod threats;
 pub mod vcs;
+pub mod vectors;
 pub mod walk;
