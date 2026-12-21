@@ -11,6 +11,7 @@ pub mod gh;
 pub mod github;
 pub mod grounds;
 pub mod leavings;
+pub mod matrix;
 pub mod migrate;
 pub mod npm;
 pub mod overgrowth;

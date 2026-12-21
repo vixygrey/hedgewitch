@@ -68,6 +68,8 @@ pub struct Outcome {
     pub problems: Vec<Problem>,
     /// What tend warns about without failing, by file and then line.
     pub warnings: Vec<Problem>,
+    /// A traceability matrix row for each requirement it could read.
+    pub rows: Vec<crate::matrix::Row>,
 }
 
 /// What [`write_index`] did.
@@ -143,12 +145,14 @@ pub fn check(root: &Path, inputs: &Inputs) -> Result<Outcome, Error> {
         });
     }
     let mut warnings = Vec::new();
+    let mut rows = Vec::new();
     requirements::check(
         root,
         &repository.area_paths,
         inputs,
         &mut problems,
         &mut warnings,
+        &mut rows,
     )?;
     for path in repository.markdown() {
         let text = read(root, path)?;
@@ -161,6 +165,7 @@ pub fn check(root: &Path, inputs: &Inputs) -> Result<Outcome, Error> {
         areas: repository.area_paths.len(),
         problems,
         warnings,
+        rows,
     })
 }
 
@@ -1470,6 +1475,7 @@ The estate-wide records are [Muniment's](https://github.com/vixygrey/muniment/tr
                 areas: 0,
                 problems: Vec::new(),
                 warnings: Vec::new(),
+                rows: Vec::new(),
             }
         );
     }
