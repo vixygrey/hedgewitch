@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use crate::tend::{Problem, staged};
+use crate::tend::Problem;
 
 /// Where the vector directories live, from the repository's root.
 pub const VECTORS: &str = "docs/formats/vectors";
@@ -23,9 +23,14 @@ struct Entry {
 }
 
 /// Checks every vector directory under `docs/formats/vectors/`, when there is one, and every
-/// `Vector:` citation in the requirement areas. Failures are staged, so every finding is added
-/// to `warnings` until v0.5.0 (TEND-15).
-pub(crate) fn check(root: &Path, files: &[String], warnings: &mut Vec<Problem>) {
+/// `Vector:` citation in the requirement areas. Failures are problems; a file no entry names is a
+/// warning (VECTORS-9).
+pub(crate) fn check(
+    root: &Path,
+    files: &[String],
+    problems: &mut Vec<Problem>,
+    warnings: &mut Vec<Problem>,
+) {
     let mut manifests: Vec<(String, String, Vec<Entry>)> = Vec::new();
     let mut dirs: Vec<String> = std::fs::read_dir(root.join(VECTORS))
         .map(|listing| {
@@ -42,22 +47,20 @@ pub(crate) fn check(root: &Path, files: &[String], warnings: &mut Vec<Problem>) 
         let dir = format!("{VECTORS}/{format}");
         let manifest = format!("{dir}/{MANIFEST}");
         let Ok(bytes) = std::fs::read(root.join(&manifest)) else {
-            warnings.push(Problem {
+            problems.push(Problem {
                 path: dir.clone(),
                 line: 1,
-                message: staged(format!(
-                    "{dir} holds no {MANIFEST}; every vector directory has one."
-                )),
+                message: format!("{dir} holds no {MANIFEST}; every vector directory has one."),
             });
             continue;
         };
         let (failures, named, entries) = manifest_problems(root, &dir, &bytes);
         manifests.push((format.clone(), manifest.clone(), entries));
         for (line, message) in failures {
-            warnings.push(Problem {
+            problems.push(Problem {
                 path: manifest.clone(),
                 line,
-                message: staged(message),
+                message,
             });
         }
         let prefix = format!("{dir}/");
@@ -74,7 +77,7 @@ pub(crate) fn check(root: &Path, files: &[String], warnings: &mut Vec<Problem>) 
             }
         }
     }
-    citations(root, files, &manifests, warnings);
+    citations(root, files, &manifests, problems);
 }
 
 /// The labels of a requirement's lines that aren't its text (VECTORS-13).
@@ -187,7 +190,7 @@ fn citations(
     root: &Path,
     files: &[String],
     manifests: &[(String, String, Vec<Entry>)],
-    warnings: &mut Vec<Problem>,
+    problems: &mut Vec<Problem>,
 ) {
     let mut requirements = Vec::new();
     for path in files {
@@ -236,23 +239,22 @@ fn citations(
                 },
             };
             match problem {
-                Some(message) => warnings.push(Problem {
+                Some(message) => problems.push(Problem {
                     path: requirement.path.clone(),
                     line: *line,
-                    message: staged(message),
+                    message,
                 }),
                 None => passes = true,
             }
         }
         if !manifests.is_empty() && !passes && says_must_refuse(&requirement.text) {
-            warnings.push(Problem {
+            problems.push(Problem {
                 path: requirement.path.clone(),
                 line: requirement.line,
-                message: staged(
+                message:
                     "the requirement says MUST refuse but cites no refused vector; add a line \
                      `Vector: <format>/<name>` below it."
                         .to_string(),
-                ),
             });
         }
     }
@@ -263,13 +265,13 @@ fn citations(
                     Some(name) => format!("entry {name:?}"),
                     None => format!("entry {}", entry.position),
                 };
-                warnings.push(Problem {
+                problems.push(Problem {
                     path: manifest.clone(),
                     line: entry.line,
-                    message: staged(format!(
+                    message: format!(
                         "{label}: no requirement cites this refused vector; cite it on a \
                          `Vector:` line."
-                    )),
+                    ),
                 });
             }
         }
@@ -468,7 +470,9 @@ mod tests {
         let dir = repository(name, &borrowed);
         let listed: Vec<String> = files.iter().map(|(path, _)| path.clone()).collect();
         let mut warnings = Vec::new();
-        check(&dir, &listed, &mut warnings);
+        let mut problems = Vec::new();
+        check(&dir, &listed, &mut problems, &mut warnings);
+        warnings.extend(problems);
         // These tests read the manifest alone; no area cites its refused vectors, which
         // the citation tests below cover (VECTORS-14).
         warnings
@@ -477,10 +481,7 @@ mod tests {
                 !w.message
                     .contains("no requirement cites this refused vector")
             })
-            .map(|w| {
-                w.to_string()
-                    .replace(" This warns until v0.5.0, then fails.", "")
-            })
+            .map(|w| w.to_string())
             .collect()
     }
 
@@ -511,18 +512,22 @@ mod tests {
                 ("docs/formats/vectors/vault/stray.bin", ""),
             ],
         );
-        let warnings = crate::tend::check(&dir, &Inputs::default())
-            .unwrap()
-            .warnings;
+        let outcome = crate::tend::check(&dir, &Inputs::default()).unwrap();
+        assert!(
+            outcome.problems.iter().any(|p| p.to_string()
+                == "docs/formats/vectors/vault/manifest.json:5: entry \"truncated-header\": no \
+                    requirement cites this refused vector; cite it on a `Vector:` line."),
+            "{:#?}",
+            outcome.problems
+        );
         assert_eq!(
-            warnings.iter().map(ToString::to_string).collect::<Vec<_>>(),
-            [
-                "docs/formats/vectors/vault/manifest.json:5: entry \"truncated-header\": no \
-                 requirement cites this refused vector; cite it on a `Vector:` line. This warns \
-                 until v0.5.0, then fails.",
-                "docs/formats/vectors/vault/stray.bin:1: no entry in \
-                 docs/formats/vectors/vault/manifest.json names this file."
-            ]
+            outcome
+                .warnings
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>(),
+            ["docs/formats/vectors/vault/stray.bin:1: no entry in \
+              docs/formats/vectors/vault/manifest.json names this file."]
         );
     }
 
@@ -530,7 +535,14 @@ mod tests {
     fn a_repository_without_vectors_passes() {
         let dir = repository("none", &[("README.md", "# None\n")]);
         let mut warnings = Vec::new();
-        check(&dir, &["README.md".to_string()], &mut warnings);
+        let mut problems = Vec::new();
+        check(
+            &dir,
+            &["README.md".to_string()],
+            &mut problems,
+            &mut warnings,
+        );
+        warnings.extend(problems);
         assert_eq!(warnings, []);
     }
 
@@ -542,7 +554,9 @@ mod tests {
         );
         let dir = repository("hidden", &[("docs/formats/vectors/.cache/x.bin", "")]);
         let mut warnings = Vec::new();
-        check(&dir, &[], &mut warnings);
+        let mut problems = Vec::new();
+        check(&dir, &[], &mut problems, &mut warnings);
+        warnings.extend(problems);
         assert_eq!(warnings, []);
     }
 
@@ -716,14 +730,10 @@ mod tests {
         let dir = repository(name, &files);
         let listed: Vec<String> = files.iter().map(|(path, _)| path.to_string()).collect();
         let mut warnings = Vec::new();
-        check(&dir, &listed, &mut warnings);
-        warnings
-            .iter()
-            .map(|w| {
-                w.to_string()
-                    .replace(" This warns until v0.5.0, then fails.", "")
-            })
-            .collect()
+        let mut problems = Vec::new();
+        check(&dir, &listed, &mut problems, &mut warnings);
+        warnings.extend(problems);
+        warnings.iter().map(|w| w.to_string()).collect()
     }
 
     const CITING: &str = "## Requirements\n\n\

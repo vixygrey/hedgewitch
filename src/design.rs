@@ -8,7 +8,7 @@ use pulldown_cmark::{Event, Options, Parser, Tag};
 
 use crate::requirements::parse_list;
 use crate::tend::{
-    Error, Problem, Written, count_words, files, line_start, read, split_frontmatter, staged,
+    Error, Problem, Written, count_words, files, line_start, read, split_frontmatter,
 };
 
 /// The single-file design.
@@ -39,12 +39,11 @@ struct Design {
     status: String,
 }
 
-/// Checks every design file and the design index. Every failure is staged, so it is added to
-/// `warnings` until v0.5.0 (TEND-15).
+/// Checks every design file and the design index. Every failure is a problem.
 pub(crate) fn check(
     root: &Path,
     files: &[String],
-    warnings: &mut Vec<Problem>,
+    problems: &mut Vec<Problem>,
 ) -> Result<(), Error> {
     let mut found: Vec<(String, usize, String)> = Vec::new();
     let paths = design_paths(files);
@@ -104,10 +103,10 @@ pub(crate) fn check(
         }
     }
     for (path, line, message) in found {
-        warnings.push(Problem {
+        problems.push(Problem {
             path,
             line,
-            message: staged(message),
+            message,
         });
     }
     Ok(())
@@ -490,13 +489,7 @@ How the vault syncs.
         let files = crate::tend::files(dir).unwrap();
         let mut warnings = Vec::new();
         check(dir, &files, &mut warnings).unwrap();
-        warnings
-            .iter()
-            .map(|w| {
-                w.to_string()
-                    .replace(" This warns until v0.5.0, then fails.", "")
-            })
-            .collect()
+        warnings.iter().map(|w| w.to_string()).collect()
     }
 
     /// The findings for one design file in ¦docs/design/¦, with its index current.

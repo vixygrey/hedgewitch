@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use crate::tend::{Error, Problem, read, staged};
+use crate::tend::{Error, Problem, read};
 
 /// The README, at the repository's root.
 pub const README: &str = "README.md";
@@ -33,12 +33,11 @@ struct StatusLine {
     level: Option<String>,
 }
 
-/// Checks both files' status lines. Every failure is staged, so it is added to `warnings`
-/// until v0.5.0 (TEND-15).
+/// Checks both files' status lines. Every failure is a problem.
 pub(crate) fn check(
     root: &Path,
     files: &[String],
-    warnings: &mut Vec<Problem>,
+    problems: &mut Vec<Problem>,
 ) -> Result<(), Error> {
     let mut found = Vec::new();
     let mut levels = Vec::new();
@@ -100,10 +99,10 @@ pub(crate) fn check(
         ));
     }
     for (path, line, message) in found {
-        warnings.push(Problem {
+        problems.push(Problem {
             path: path.to_string(),
             line,
-            message: staged(message),
+            message,
         });
     }
     Ok(())
@@ -305,13 +304,7 @@ pub(crate) mod tests {
         let listed: Vec<String> = files.iter().map(|(path, _)| path.to_string()).collect();
         let mut warnings = Vec::new();
         check(&dir, &listed, &mut warnings).unwrap();
-        warnings
-            .iter()
-            .map(|w| {
-                w.to_string()
-                    .replace(" This warns until v0.5.0, then fails.", "")
-            })
-            .collect()
+        warnings.iter().map(|w| w.to_string()).collect()
     }
 
     fn both(readme: &str, agents: &str) -> Vec<String> {

@@ -955,6 +955,9 @@ mod tests {
     fn drafts_fail_tend_until_a_person_finishes_them() {
         let (dir, _) = numbered("finish");
         migrate(&dir).unwrap();
+        for (path, text) in crate::status::tests::FIXTURES {
+            std::fs::write(dir.join(path), text).unwrap();
+        }
         let outcome = tend::check(&dir, &Default::default()).unwrap();
         assert!(
             outcome

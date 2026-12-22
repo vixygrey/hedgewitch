@@ -7,9 +7,7 @@ use std::path::Path;
 use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag};
 
 use crate::requirements::{is_area_path, parse_list};
-use crate::tend::{
-    Error, Kind, Problem, TO_BE_WRITTEN, blocks, is_date, read, split_frontmatter, staged,
-};
+use crate::tend::{Error, Kind, Problem, TO_BE_WRITTEN, blocks, is_date, read, split_frontmatter};
 
 /// The record that switches the profile on.
 pub const AUDITED: &str = "docs/decisions/audited.md";
@@ -36,12 +34,12 @@ pub struct Profile {
     pub adopted: Option<(usize, String)>,
 }
 
-/// Reads the profile from `audited.md`, when `files` lists it, warning on a `sources` that isn't
+/// Reads the profile from `audited.md`, when `files` lists it, failing on a `sources` that isn't
 /// a non-empty list (AUDITED-1, AUDITED-2).
 pub(crate) fn profile(
     root: &Path,
     files: &[String],
-    warnings: &mut Vec<Problem>,
+    problems: &mut Vec<Problem>,
 ) -> Result<Profile, Error> {
     if !files.iter().any(|path| path == AUDITED) {
         return Ok(Profile::default());
@@ -65,13 +63,13 @@ pub(crate) fn profile(
             "adopted" => adopted = Some((offset + 2, value.to_string())),
             "sources" => match parse_list(value) {
                 Some(list) if !list.is_empty() => sources = list,
-                _ => warnings.push(Problem {
+                _ => problems.push(Problem {
                     path: AUDITED.to_string(),
                     line: offset + 2,
-                    message: staged(format!(
+                    message: format!(
                         "sources is {value:?}; it is a non-empty list of the regulations, \
                          standards, or customers areas answer to, such as [GDPR, ISO 27001]."
-                    )),
+                    ),
                 }),
             },
             _ => {}
@@ -85,13 +83,12 @@ pub(crate) fn profile(
 }
 
 /// Fails a missing document or template section while audited (AUDITED-4 to AUDITED-6), and
-/// warns on each placeholder left in a drafted document (AUDITED-9).
+/// each placeholder left in a drafted document (AUDITED-9).
 pub(crate) fn check(
     root: &Path,
     files: &[String],
     profile: &Profile,
     problems: &mut Vec<Problem>,
-    warnings: &mut Vec<Problem>,
 ) -> Result<(), Error> {
     if profile.audited {
         for document in DOCUMENTS {
@@ -133,13 +130,12 @@ pub(crate) fn check(
     {
         let text = read(root, path)?;
         for line in placeholder_lines(&text) {
-            warnings.push(Problem {
+            problems.push(Problem {
                 path: path.clone(),
                 line,
-                message: staged(
+                message:
                     "this was left for a person to write (tend --migrate or --adopt); write it."
                         .to_string(),
-                ),
             });
         }
     }
@@ -319,9 +315,9 @@ The vault keeps secrets.
 
     fn read_profile(dir: &Path) -> (Profile, Vec<String>) {
         let files = crate::tend::files(dir).unwrap();
-        let mut warnings = Vec::new();
-        let profile = profile(dir, &files, &mut warnings).unwrap();
-        (profile, warnings.iter().map(ToString::to_string).collect())
+        let mut problems = Vec::new();
+        let profile = profile(dir, &files, &mut problems).unwrap();
+        (profile, problems.iter().map(ToString::to_string).collect())
     }
 
     fn messages(problems: &[Problem]) -> Vec<String> {
@@ -369,14 +365,13 @@ The vault keeps secrets.
                 AUDITED,
                 &RECORD.replace("sources: [GDPR, ISO 27001]", broken),
             )]);
-            let (profile, warnings) = read_profile(&dir);
+            let (profile, problems) = read_profile(&dir);
             assert_eq!(profile.sources, Vec::<String>::new());
-            assert_eq!(warnings.len(), 1, "{warnings:#?}");
+            assert_eq!(problems.len(), 1, "{problems:#?}");
             assert!(
-                warnings[0].starts_with("docs/decisions/audited.md:5: sources is "),
-                "{warnings:#?}"
+                problems[0].starts_with("docs/decisions/audited.md:5: sources is "),
+                "{problems:#?}"
             );
-            assert!(warnings[0].ends_with("then fails."), "{warnings:#?}");
         }
     }
 
@@ -595,7 +590,7 @@ The vault keeps secrets.
             ("docs/design.md", drafted),
         ]);
         let outcome = crate::tend::check(&dir, &Inputs::default()).unwrap();
-        let placeholders: Vec<String> = messages(&outcome.warnings)
+        let placeholders: Vec<String> = messages(&outcome.problems)
             .into_iter()
             .filter(|warning| warning.contains("left for a person to write"))
             .map(|warning| warning.split(": ").next().unwrap().to_string())
@@ -608,12 +603,6 @@ The vault keeps secrets.
                 "docs/requirements/vault.md:13",
                 "docs/threat-model.md:3",
             ]
-        );
-        assert!(
-            messages(&outcome.warnings)
-                .iter()
-                .filter(|warning| warning.contains("left for a person"))
-                .all(|warning| warning.ends_with("then fails."))
         );
     }
     #[test]

@@ -576,6 +576,11 @@ What the vault protects.
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(path, text.replace('¦', "`")).unwrap();
         }
+        for (path, text) in crate::status::tests::FIXTURES {
+            if !files.iter().any(|(listed, _)| *listed == path) {
+                std::fs::write(dir.join(path), text).unwrap();
+            }
+        }
         dir
     }
 
@@ -605,6 +610,10 @@ The vault keeps secrets.
 ## Related decisions
 
 - None yet.
+
+## History
+
+- 2026-12-18: first recorded (#1).
 ";
 
     #[test]

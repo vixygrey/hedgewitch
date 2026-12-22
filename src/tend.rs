@@ -150,7 +150,7 @@ pub fn check(root: &Path, inputs: &Inputs) -> Result<Outcome, Error> {
     let mut warnings = Vec::new();
     let mut rows = Vec::new();
     let mut notes = Vec::new();
-    let profile = crate::audited::profile(root, &repository.files, &mut warnings)?;
+    let profile = crate::audited::profile(root, &repository.files, &mut problems)?;
     let known = requirements::check(
         root,
         &repository.area_paths,
@@ -169,28 +169,28 @@ pub fn check(root: &Path, inputs: &Inputs) -> Result<Outcome, Error> {
         &mut problems,
         &mut warnings,
     )?;
-    crate::audited::check(
-        root,
-        &repository.files,
-        &profile,
-        &mut problems,
-        &mut warnings,
-    )?;
+    crate::audited::check(root, &repository.files, &profile, &mut problems)?;
     let searched: Vec<String> = (repository.record_paths.iter())
         .chain(&repository.area_paths)
         .cloned()
         .collect();
-    crate::glossary::check(root, &repository.files, &searched, &mut warnings)?;
-    crate::vectors::check(root, &repository.files, &mut warnings);
+    crate::glossary::check(
+        root,
+        &repository.files,
+        &searched,
+        &mut problems,
+        &mut warnings,
+    )?;
+    crate::vectors::check(root, &repository.files, &mut problems, &mut warnings);
     crate::history_lines::check(
         root,
         &repository.record_paths,
         &repository.area_paths,
-        &mut warnings,
+        &mut problems,
     )?;
-    crate::status::check(root, &repository.files, &mut warnings)?;
+    crate::status::check(root, &repository.files, &mut problems)?;
     crate::placement::check(root, &mut warnings)?;
-    crate::design::check(root, &repository.files, &mut warnings)?;
+    crate::design::check(root, &repository.files, &mut problems)?;
     for path in repository.markdown() {
         let text = read(root, path)?;
         problems.extend(link_problems(root, path, &text));
@@ -820,14 +820,6 @@ pub fn count_words(text: &str) -> usize {
         .count()
 }
 
-/// The release from which a rule added in this one fails; until then it warns (TEND-15).
-pub(crate) const STRICT_FROM: &str = "v0.5.0";
-
-/// A new rule's message, as the warning it is until [`STRICT_FROM`].
-pub(crate) fn staged(message: String) -> String {
-    format!("{message} This warns until {STRICT_FROM}, then fails.")
-}
-
 /// Whether `text` is a real date, written `YYYY-MM-DD`.
 pub(crate) fn is_date(text: &str) -> bool {
     let bytes = text.as_bytes();
@@ -1144,7 +1136,6 @@ mod tests {
 
     const RECORD: &str = "---
 status: accepted
-date: 2026-12-18
 area: process
 scope: repo
 ---
@@ -1168,7 +1159,7 @@ The garden is sown in spring, rather than autumn, so the seedlings live. The cos
 
 ## History
 
-- 2026-12-18: first written (#1).
+- 2026-12-18: first recorded (#1).
 ";
 
     const INDEX_TEXT: &str = "# Decision records
@@ -1245,7 +1236,7 @@ The estate-wide records are [Muniment's](https://github.com/vixygrey/muniment/tr
                 ("docs/decisions/_template.md", "not a record"),
                 (
                     "README.md",
-                    "See [planting](docs/decisions/planting.md#history).",
+                    "See [planting](docs/decisions/planting.md#history).\n\n> **Status: working.**\n",
                 ),
             ],
         );
@@ -1269,15 +1260,13 @@ The estate-wide records are [Muniment's](https://github.com/vixygrey/muniment/tr
     fn frontmatter_is_checked_key_by_key() {
         let record = RECORD
             .replace("status: accepted", "status: superseded")
-            .replace("date: 2026-12-18", "date: 2026-02-29")
             .replace("scope: repo", "scope: repo\nowner: me");
         let problems = one_record("frontmatter", &record);
-        // `date` is allowed, whatever its value; history_lines warns on it (LINES-9).
         assert_eq!(problems.len(), 2, "{problems:#?}");
         assert!(problems[0].starts_with("docs/decisions/planting.md:2: status is \"superseded\""));
         assert!(
             problems[1]
-                .starts_with("docs/decisions/planting.md:6: frontmatter has no key \"owner\"")
+                .starts_with("docs/decisions/planting.md:5: frontmatter has no key \"owner\"")
         );
     }
 
@@ -1299,7 +1288,7 @@ The estate-wide records are [Muniment's](https://github.com/vixygrey/muniment/tr
         let record = RECORD.replace("scope: repo", "scope: estate");
         assert_one(
             &one_record("estate", &record),
-            "planting.md:5: scope is estate, but estate-wide records live only in Muniment",
+            "planting.md:4: scope is estate, but estate-wide records live only in Muniment",
         );
         let dir = repository(
             "muniment",
@@ -1331,7 +1320,7 @@ The estate-wide records are [Muniment's](https://github.com/vixygrey/muniment/tr
         );
         assert_one(
             &one_record("four-sentences", &record),
-            "planting.md:10: the decision paragraph has 4 sentences; it has at most 3",
+            "planting.md:9: the decision paragraph has 4 sentences; it has at most 3",
         );
         let record = RECORD.replace(
             "The cost is a later harvest.",
@@ -1368,12 +1357,12 @@ The estate-wide records are [Muniment's](https://github.com/vixygrey/muniment/tr
         let record = RECORD.replace("## Consequences", "## Costs");
         assert_one(
             &one_record("sections", &record),
-            "planting.md:21: the sections are `## Decision`, `## Options considered`",
+            "planting.md:20: the sections are `## Decision`, `## Options considered`",
         );
         let record = RECORD.replace("# Planting\n", "# Planting\n\nA preamble.\n");
         assert_one(
             &one_record("preamble", &record),
-            ":12: only the decision paragraph goes between",
+            ":11: only the decision paragraph goes between",
         );
         let record = RECORD.replace("## Decision\n", "## Decision\n\n# Again\n");
         assert_one(&one_record("two-titles", &record), "one `# ` heading");
@@ -1401,9 +1390,9 @@ The estate-wide records are [Muniment's](https://github.com/vixygrey/muniment/tr
         let record = RECORD.replace("- 2026-12-18: first", "- first");
         assert_one(
             &one_record("history", &record),
-            "planting.md:27: each History line starts",
+            "planting.md:26: each History line starts",
         );
-        let record = RECORD.replace("\n- 2026-12-18: first written (#1).\n", "\nWritten.\n");
+        let record = RECORD.replace("\n- 2026-12-18: first recorded (#1).\n", "\nWritten.\n");
         assert_one(&one_record("history-prose", &record), "holds one list");
     }
 
