@@ -12,30 +12,40 @@ Requirements for `prune`, and the way every rite that changes a repository commi
 
 ## Purpose
 
-Prune cuts leavings through a Writ and a pull request, each change made as a person on the estate would make it.
+Prune cuts leavings through a Writ and a pull request, each change made as a person on the estate would make it. A rite is a run of `prune` that cuts leavings, or of `press`, that commits or pushes; a dry run isn't one, and nor is `prune --only branches`, which deletes branches through GitHub as [branches.md](branches.md) sets.
 
 ## Requirements
 
-- **PRUNE-1:** Prune's Writ MUST be titled `writ: remove leftover files`, its branch `chore/<issue>-prune-leavings`, and its commit and pull request `chore: remove leftover files`, with a `Refs: #<issue>` footer. The Writ's and pull request's bodies list every removal and end with `<!-- hedgewitch:prune:leavings -->`.
+- **PRUNE-1:** The Writ `prune` files MUST be titled `writ: remove leftover files`, its branch `chore/<issue>-prune-leavings`, and its commit and pull request `chore: remove leftover files`, with a `Refs: #<issue>` footer. The Writ's and pull request's bodies list every removal and end with `<!-- hedgewitch:prune:leavings -->`.
   Test: `prune::tests::texts_list_every_cut_and_carry_the_marker`, `prune::tests::a_cut_files_a_writ_pushes_a_signed_commit_and_opens_a_pull_request`
-- **PRUNE-2:** A rerun MUST reuse the open Writ with the marker that the running account filed, rewriting its body, and rebuild its branch from the default branch, rewriting an open pull request's body.
+  Why: [prune](../decisions/prune.md)
+- **PRUNE-2:** When an open Writ filed by the running account holds PRUNE-1's marker in its body, `prune` MUST reuse it, the lowest-numbered if several do, rewriting its body, and rebuild its branch from the default branch, rewriting the body of any open pull request from that branch.
   Test: `prune::tests::a_rerun_reuses_the_open_writ_and_pull_request`, `vcs::tests::a_rerun_replaces_the_earlier_cut`
-- **PRUNE-3:** With nothing to cut, prune MUST change nothing, and name any open Writ that still lists the cut.
+  Why: [prune](../decisions/prune.md)
+- **PRUNE-3:** If there is nothing to cut, `prune` MUST change nothing, and name any open Writ PRUNE-2 would reuse.
   Test: `prune::tests::nothing_to_cut_changes_nothing`
-- **PRUNE-4:** Without `--cut`, prune MUST print every path, the Writ, the branch, and the pull request, and change nothing.
+  Why: [prune](../decisions/prune.md)
+- **PRUNE-4:** When `--cut` isn't given, `prune` MUST print every path, and the Writ, branch, and pull request it would make or reuse, and change nothing.
   Test: `prune::tests::a_dry_run_reads_and_changes_nothing`
-- **PRUNE-5:** A change MUST refuse a branch named like the default branch, and paths outside its checkout, and push only its own branch.
+  Why: [prune](../decisions/prune.md)
+- **PRUNE-5:** The rite MUST refuse a branch whose name equals the default branch's, and paths outside its checkout, and push only its own branch.
   Test: `vcs::tests::paths_outside_the_checkout_and_the_default_branch_are_refused`
-- **PRUNE-6:** Each commit MUST be made with `git commit --gpg-sign`, and nothing pushed unless the commit object carries a signature.
+  Why: [writing-changes](../decisions/writing-changes.md)
+- **PRUNE-6:** The rite MUST make each commit with `git commit --gpg-sign`, and push nothing unless the commit object carries a signature.
   Test: `vcs::tests::an_unsigned_commit_is_found_unsigned`, `vcs::tests::without_a_signing_key_no_commit_is_made`
-- **PRUNE-7:** `pre-commit run --hook-stage pre-push` MUST run over the new commits before `git push`, and a failing hook stops the push.
+  Why: [prune](../decisions/prune.md)
+- **PRUNE-7:** The rite MUST run `pre-commit run --hook-stage pre-push` over the new commits before `git push`, and MUST NOT push if a hook fails.
   Test: `vcs::tests::the_cut_is_made_signed_and_pushed`, `vcs::tests::a_failing_pre_push_hook_stops_the_git_push`
-- **PRUNE-8:** Without pre-commit or a `.pre-commit-config.yaml`, a change MUST stop before filing or changing anything, saying which to add.
+  Why: [prune](../decisions/prune.md)
+- **PRUNE-8:** If `pre-commit --version` fails, or the default branch has no `.pre-commit-config.yaml` at its root, the rite MUST stop before its first change, `press`'s tag included, saying which to add.
   Test: `vcs::tests::a_push_needs_pre_commit_and_a_hook_configuration`, `prune::tests::without_a_scanned_push_nothing_is_filed`
-- **PRUNE-9:** A push MUST name the commit it expects the branch to hold, or none for a new branch, and leave a branch that moved alone.
+  Why: [prune](../decisions/prune.md)
+- **PRUNE-9:** When the rite pushes a branch, the rite MUST name the commit it expects the branch to hold, or none for a new branch, and leave a branch that moved alone.
   Test: `vcs::tests::a_branch_that_moved_since_the_fetch_is_not_replaced`
-- **PRUNE-10:** Commit messages MUST wrap at 72 columns.
+  Why: [writing-changes](../decisions/writing-changes.md)
+- **PRUNE-10:** The rite MUST wrap the commit messages it writes at 72 columns.
   Test: `press::tests::commit_messages_wrap_at_72_columns`, `change::tests::text_wraps_at_72_columns_by_words`
+  Why: [writing-changes](../decisions/writing-changes.md)
 
 ## Non-goals
 
@@ -50,3 +60,4 @@ Prune cuts leavings through a Writ and a pull request, each change made as a per
 ## History
 
 - 2026-12-18: first recorded, from prune-and-press (#65).
+- 2026-12-22: requirements open in an EARS form, link the record that explains them, and say exactly what the code does, because Muniment's requirement-areas and requirement-metadata ask for both and a cold read found them unclear (#128); [the old text](https://github.com/vixygrey/hedgewitch/blob/bd214d360c9efea9b46a8c978c3caff158b8320a/docs/requirements/prune.md).
