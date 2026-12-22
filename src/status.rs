@@ -140,6 +140,70 @@ fn status_lines(text: &str, prefix: &str) -> Vec<StatusLine> {
     found
 }
 
+/// What a file holds of its status line, as press reads it (PRESS-9 to PRESS-12).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Found {
+    /// The file isn't at the repository's root.
+    Absent,
+    /// The file has no status line.
+    NoLine,
+    /// One status line, at this line number, with no `.**` closing its level.
+    Unclosed(usize),
+    /// One status line, at this line number, and its level.
+    Level(usize, String),
+    /// Several status lines, at these line numbers.
+    Several(Vec<usize>),
+}
+
+/// The status line prefix for `path`: AGENTS.md's, or else the README's.
+fn prefix_for(path: &str) -> &'static str {
+    if path == AGENTS {
+        AGENTS_PREFIX
+    } else {
+        README_PREFIX
+    }
+}
+
+/// What `text`, the file at `path` or `None` when it is absent, holds of its status line.
+pub fn find(text: Option<&str>, path: &str) -> Found {
+    let Some(text) = text else {
+        return Found::Absent;
+    };
+    let lines = status_lines(text, prefix_for(path));
+    match lines.as_slice() {
+        [] => Found::NoLine,
+        [one] => match &one.level {
+            Some(level) => Found::Level(one.line, level.clone()),
+            None => Found::Unclosed(one.line),
+        },
+        several => Found::Several(several.iter().map(|one| one.line).collect()),
+    }
+}
+
+/// `text`, the file at `path`, with the level of its one status line set to `level`,
+/// replacing only the text between the prefix and the first `.**`; `text` unchanged when it
+/// has no such line, or several (PRESS-9).
+pub fn set_level(text: &str, path: &str, level: &str) -> String {
+    let Found::Level(number, _) = find(Some(text), path) else {
+        return text.to_string();
+    };
+    let prefix = prefix_for(path);
+    let mut out = String::with_capacity(text.len());
+    for (index, line) in text.split_inclusive('\n').enumerate() {
+        if index + 1 == number
+            && let Some(rest) = line.strip_prefix(prefix)
+            && let Some(end) = rest.find(LEVEL_END)
+        {
+            out.push_str(prefix);
+            out.push_str(level);
+            out.push_str(&rest[end..]);
+        } else {
+            out.push_str(line);
+        }
+    }
+    out
+}
+
 /// The paragraph holding line `number`: the lines around it up to a blank line, or one that is
 /// only `>` (STATUS-6).
 fn paragraph(text: &str, number: usize) -> String {
@@ -380,5 +444,43 @@ pub(crate) mod tests {
         ] {
             assert_eq!(task_id(text).as_deref(), wanted, "{text}");
         }
+    }
+    #[test]
+    fn press_sets_only_the_level() {
+        let readme = "# G\n\n> **Status: released.** It grew.\r\nMore.\n";
+        assert_eq!(
+            set_level(readme, README, "pressed"),
+            "# G\n\n> **Status: pressed.** It grew.\r\nMore.\n"
+        );
+        let agents = "**Current status: released.** v1.2 is the last.\n> **Status: x.**\n";
+        assert_eq!(
+            set_level(agents, AGENTS, "pressed"),
+            "**Current status: pressed.** v1.2 is the last.\n> **Status: x.**\n"
+        );
+        assert_eq!(
+            find(Some(agents), AGENTS),
+            Found::Level(1, "released".into())
+        );
+        let pressed = set_level(agents, AGENTS, "pressed");
+        assert_eq!(set_level(&pressed, AGENTS, "pressed"), pressed);
+    }
+
+    #[test]
+    fn press_reads_what_a_file_holds() {
+        assert_eq!(find(None, README), Found::Absent);
+        assert_eq!(find(Some("# G\n"), README), Found::NoLine);
+        assert_eq!(
+            find(Some("> **Status: working\n"), README),
+            Found::Unclosed(1)
+        );
+        let fenced = "```\n> **Status: a.**\n```\n> **Status: b.**\n";
+        assert_eq!(find(Some(fenced), README), Found::Level(4, "b".into()));
+        let two = "> **Status: a.**\n\n> **Status: b.**\n";
+        assert_eq!(find(Some(two), README), Found::Several(vec![1, 3]));
+        assert_eq!(set_level(two, README, "pressed"), two);
+        assert_eq!(
+            set_level("> **Status: a\n", README, "pressed"),
+            "> **Status: a\n"
+        );
     }
 }

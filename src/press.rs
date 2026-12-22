@@ -14,12 +14,15 @@ use crate::change;
 use crate::gh::{self, Gh};
 use crate::github;
 use crate::grounds::Grounds;
+use crate::status::{self, Found};
 use crate::vcs::{self, Edit};
 
 /// Marks the Pressed note in the README, and the Writ that adds it.
 pub const MARKER: &str = "<!-- hedgewitch:pressed -->";
 /// The Writ's title.
 pub const WRIT_TITLE: &str = "writ: add the Pressed note";
+/// The level press sets (PRESS-9).
+const PRESSED: &str = "pressed";
 /// The commit's and pull request's title.
 pub const TITLE: &str = "docs: add the Pressed note";
 
@@ -126,6 +129,10 @@ pub struct Plan {
     pub noted_readme: Option<String>,
     /// Whether the Pressed note is on the default branch.
     pub note_landed: bool,
+    /// What README.md and AGENTS.md hold of their status lines on the default branch.
+    pub status: Vec<(String, Found)>,
+    /// AGENTS.md with its level set to pressed, when that changes it (PRESS-9).
+    pub pressed_agents: Option<String>,
     /// Files on the default branch that differ from the release's, the note aside.
     pub differing: Vec<String>,
     pub writ: Option<u64>,
@@ -174,6 +181,27 @@ impl Plan {
             return Next::Blocked(format!(
                 "{full} has no README.md at its root for the Pressed note. Add one, then \
                  press again."
+            ));
+        }
+        let several: Vec<String> = self
+            .status
+            .iter()
+            .filter_map(|(path, found)| match found {
+                Found::Several(lines) => Some(
+                    lines
+                        .iter()
+                        .map(|line| format!("{path}:{line}"))
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                ),
+                _ => None,
+            })
+            .collect();
+        if !several.is_empty() {
+            return Next::Blocked(format!(
+                "press sets the one status line in README.md and in AGENTS.md to pressed, \
+                 but these are several: {}. Keep one in each file, then press again.",
+                several.join(", ")
             ));
         }
         if !self.differing.is_empty() {
@@ -270,18 +298,51 @@ pub fn plan(
         .is_some_and(|r| r.contains(MARKER));
     let release = release_url(gh, owner, repo, &tag)?;
 
-    // Every file must match the release's, the README aside when the note has landed and
-    // the note is all that differs.
+    let agents_at_head = if files.iter().any(|f| f == status::AGENTS) {
+        cache.read(&clone, &head, status::AGENTS)?
+    } else {
+        None
+    };
+
+    // Every file must match the release's, aside from the README's note once it has
+    // landed, and status lines that differ only in a level of pressed (PRESS-2).
     let mut differing = cache.differing(&clone, &tag_commit, &head)?;
-    if let (Some(path), Some(text)) = (&readme, &readme_at_head)
-        && note_landed
-        && differing.contains(path)
-    {
-        let at_tag = cache.read(&clone, &tag_commit, path)?;
-        if remove_note(text).as_deref() == at_tag.as_deref() {
+    for path in [status::README, status::AGENTS] {
+        if !differing.iter().any(|p| p == path) {
+            continue;
+        }
+        let at_head = if path == status::README {
+            readme_at_head.clone()
+        } else {
+            agents_at_head.clone()
+        };
+        let (Some(at_head), Some(at_tag)) = (at_head, cache.read(&clone, &tag_commit, path)?)
+        else {
+            continue;
+        };
+        let at_head = if path == status::README && note_landed {
+            remove_note(&at_head).unwrap_or(at_head)
+        } else {
+            at_head
+        };
+        if at_head == at_tag || at_head == status::set_level(&at_tag, path, PRESSED) {
             differing.retain(|p| p != path);
         }
     }
+    let status = vec![
+        (
+            status::README.to_string(),
+            status::find(readme_at_head.as_deref(), status::README),
+        ),
+        (
+            status::AGENTS.to_string(),
+            status::find(agents_at_head.as_deref(), status::AGENTS),
+        ),
+    ];
+    let pressed_agents = agents_at_head.as_deref().and_then(|text| {
+        let pressed = status::set_level(text, status::AGENTS, PRESSED);
+        (pressed != text).then_some(pressed)
+    });
 
     let release_link = release
         .clone()
@@ -291,7 +352,7 @@ pub fn plan(
         if note_landed {
             text.to_string()
         } else {
-            insert_note(text, &note)
+            status::set_level(&insert_note(text, &note), status::README, PRESSED)
         }
     });
 
@@ -317,6 +378,8 @@ pub fn plan(
             readme,
             noted_readme,
             note_landed,
+            status,
+            pressed_agents,
             differing,
             writ,
             pull_request,
@@ -461,9 +524,12 @@ pub fn describe(plan: &Plan) -> String {
                      \"{WRIT_TITLE}\"\n"
                 )),
             }
+            text.push_str("  push one signed commit adding the Pressed note to the top of README.md, and in it:\n");
+            for (path, found) in &plan.status {
+                text.push_str(&format!("    {}\n", status_step(path, found)));
+            }
             text.push_str(&format!(
-                "  push one signed commit adding the Pressed note to the top of README.md\n  \
-                 {} a pull request into {} titled \"{TITLE}\"\n\
+                "  {} a pull request into {} titled \"{TITLE}\"\n\
                  Then land that pull request, and press again to archive.\n",
                 if plan.pull_request.is_some() {
                     "update"
@@ -557,10 +623,16 @@ pub fn press(
                 &format!("https://github.com/{full}/releases/tag/{}", plan.tag),
                 &release,
             );
-            let edits = [Edit::Write {
+            let mut edits = vec![Edit::Write {
                 path: readme.clone(),
                 contents: noted,
             }];
+            if let Some(agents) = &plan.pressed_agents {
+                edits.push(Edit::Write {
+                    path: status::AGENTS.to_string(),
+                    contents: agents.clone(),
+                });
+            }
             let writ_body = writ_body(plan);
             let change_request = change::Request {
                 owner: &plan.owner,
@@ -613,12 +685,26 @@ fn release_notes(plan: &Plan) -> String {
     notes
 }
 
+/// One plan line for a file's status line (PRESS-12).
+fn status_step(path: &str, found: &Found) -> String {
+    match found {
+        Found::Level(_, level) => format!("set {path}'s status level to pressed (was {level:?})"),
+        Found::Absent => format!("leave {path} as it is: it is absent"),
+        Found::NoLine => format!("leave {path} as it is: it has no status line"),
+        Found::Unclosed(line) => {
+            format!("leave {path} as it is: its status line, {path}:{line}, has no `.**`")
+        }
+        Found::Several(_) => format!("leave {path} as it is: it has several status lines"),
+    }
+}
+
 fn writ_body(plan: &Plan) -> String {
     format!(
         "### The problem\n\n{} is being pressed at {}: retired on purpose, and then \
          archived. Readers of its README should see that first.\n\n{}\n\n\
          ### Acceptance criteria\n\n- [ ] README.md starts with the Pressed note, saying when, \
-         at which release, and why.\n- [ ] Then the repository is archived, by a second run of \
+         at which release, and why.\n- [ ] Each status line in README.md and AGENTS.md says \
+         `pressed`.\n- [ ] Then the repository is archived, by a second run of \
          `hedgewitch press`.\n\n{MARKER}\n",
         plan.request.repo,
         plan.tag,
@@ -630,9 +716,24 @@ fn pull_request_body(plan: &Plan, writ: u64) -> String {
     format!(
         "Closes #{writ}\n\n## What changed and why\n\nAdds the Pressed note to the top of \
          README.md: {} is retired on purpose at {}, and will be archived once this lands.\n\n\
-         ## Verification\n\nThe commit changes only README.md. Hedgewitch made it with \
+         {}## Verification\n\nThe commit changes only {}. Hedgewitch made it with \
          `hedgewitch press`, signed with the committer's own key.\n\n{MARKER}\n",
-        plan.request.repo, plan.tag
+        plan.request.repo,
+        plan.tag,
+        if plan
+            .status
+            .iter()
+            .any(|(_, found)| matches!(found, Found::Level(..)))
+        {
+            "It also sets the status level to pressed.\n\n"
+        } else {
+            ""
+        },
+        if plan.pressed_agents.is_some() {
+            "README.md and AGENTS.md"
+        } else {
+            "README.md"
+        }
     )
 }
 
@@ -755,6 +856,8 @@ mod tests {
             readme: None,
             noted_readme: None,
             note_landed: false,
+            status: vec![],
+            pressed_agents: None,
             differing: vec![],
             writ: None,
             pull_request: None,
@@ -1060,5 +1163,158 @@ mod tests {
             plan(&grounds(), &bad, "d", &gh, &cache).unwrap_err(),
             Error::NotInGrounds { .. }
         ));
+    }
+    const STATUS_README: &str = "# Garden\n\n> **Status: released.** It grew.\n";
+    const STATUS_AGENTS: &str = "# Agents\n\n**Current status: released.** v1.2 is the last.\n";
+
+    fn first_stage_world(name: &str, files: &[(&str, &str)]) -> (Setup, Cache, Gh, PathBuf) {
+        world(
+            name,
+            files,
+            &[
+                (
+                    "stdout.release-create",
+                    "https://github.com/o/garden/releases/tag/v1.0.0\n",
+                ),
+                (
+                    "stdout.issue-create",
+                    "https://github.com/o/garden/issues/4\n",
+                ),
+                ("stdout.pr-create", "https://github.com/o/garden/pull/5\n"),
+            ],
+        )
+    }
+
+    #[test]
+    fn status_lines_are_set_to_pressed() {
+        let (setup, cache, gh, fake) = first_stage_world(
+            "press-status",
+            &[("README.md", STATUS_README), ("AGENTS.md", STATUS_AGENTS)],
+        );
+        let (plan, clone) = plan(&grounds(), &request(), "2026-12-20", &gh, &cache).unwrap();
+        assert_eq!(plan.next(), Next::First);
+        press(&plan, &clone, &gh, &cache, &setup.env, &mut |_| true).unwrap();
+        let origin = origin(&setup);
+        let readme = setup.run(&origin, "git", &["show", "chore/4-press:README.md"]);
+        assert!(readme.contains(MARKER), "{readme}");
+        assert!(
+            readme.ends_with("> **Status: pressed.** It grew.\n"),
+            "{readme}"
+        );
+        let agents = setup.run(&origin, "git", &["show", "chore/4-press:AGENTS.md"]);
+        assert_eq!(
+            agents,
+            "# Agents\n\n**Current status: pressed.** v1.2 is the last.\n"
+        );
+        let made = calls(&fake);
+        assert!(made.contains("README.md and AGENTS.md"), "{made}");
+    }
+
+    #[test]
+    fn a_file_without_a_status_line_is_left_alone() {
+        let agents = "# Agents\n\nNo status here.\n";
+        let (setup, cache, gh, _) = first_stage_world(
+            "press-no-status",
+            &[("README.md", README), ("AGENTS.md", agents)],
+        );
+        let (plan, clone) = plan(&grounds(), &request(), "2026-12-20", &gh, &cache).unwrap();
+        assert_eq!(plan.pressed_agents, None);
+        press(&plan, &clone, &gh, &cache, &setup.env, &mut |_| true).unwrap();
+        let origin = origin(&setup);
+        let readme = setup.run(&origin, "git", &["show", "chore/4-press:README.md"]);
+        assert_eq!(remove_note(&readme).as_deref(), Some(README));
+        let kept = setup.run(&origin, "git", &["show", "chore/4-press:AGENTS.md"]);
+        assert_eq!(kept, agents);
+    }
+
+    #[test]
+    fn several_status_lines_stop_press() {
+        let readme = "> **Status: working.**\n\n> **Status: released.**\n";
+        let (_setup, cache, gh, _) = world("press-several", &[("README.md", readme)], &[]);
+        let (plan, _) = plan(&grounds(), &request(), "2026-12-20", &gh, &cache).unwrap();
+        let Next::Blocked(why) = plan.next() else {
+            panic!("{:?}", plan.next());
+        };
+        assert!(
+            why.contains("these are several: README.md:1, README.md:3."),
+            "{why}"
+        );
+        assert!(describe(&plan).contains("can't go on"));
+    }
+
+    #[test]
+    fn the_plan_names_the_status_lines() {
+        let (_setup, cache, gh, _) = world("press-plan", &[("README.md", STATUS_README)], &[]);
+        let (plan, _) = plan(&grounds(), &request(), "2026-12-20", &gh, &cache).unwrap();
+        let text = describe(&plan);
+        assert!(
+            text.contains("    set README.md's status level to pressed (was \"released\")\n"),
+            "{text}"
+        );
+        assert!(
+            text.contains("    leave AGENTS.md as it is: it is absent\n"),
+            "{text}"
+        );
+        assert_eq!(
+            status_step("AGENTS.md", &Found::NoLine),
+            "leave AGENTS.md as it is: it has no status line"
+        );
+    }
+
+    #[test]
+    fn pressed_status_lines_may_differ_from_the_tag() {
+        let (setup, cache, gh, _) = world(
+            "press-pressed-differs",
+            &[("README.md", STATUS_README), ("AGENTS.md", STATUS_AGENTS)],
+            &[],
+        );
+        let origin = origin(&setup);
+        let work = setup.dir.join("work");
+        setup.run(&work, "git", &["tag", "v1.0.0"]);
+        let note = note_text("o", &request(), "v1.0.0", "https://r", "2026-12-20");
+        let noted = status::set_level(&insert_note(STATUS_README, &note), "README.md", "pressed");
+        std::fs::write(work.join("README.md"), noted).unwrap();
+        std::fs::write(
+            work.join("AGENTS.md"),
+            status::set_level(STATUS_AGENTS, "AGENTS.md", "pressed"),
+        )
+        .unwrap();
+        setup.run(
+            &work,
+            "git",
+            &["commit", "--quiet", "--no-gpg-sign", "-am", "note"],
+        );
+        setup.run(
+            &work,
+            "git",
+            &[
+                "push",
+                "--quiet",
+                origin.to_str().unwrap(),
+                "main",
+                "v1.0.0",
+            ],
+        );
+        let (pressed, _) = plan(&grounds(), &request(), "2026-12-21", &gh, &cache).unwrap();
+        assert_eq!(pressed.differing, Vec::<String>::new());
+
+        // Any other change to a status line still differs.
+        std::fs::write(
+            work.join("AGENTS.md"),
+            "# Agents\n\n**Current status: pressed.** Gone.\n",
+        )
+        .unwrap();
+        setup.run(
+            &work,
+            "git",
+            &["commit", "--quiet", "--no-gpg-sign", "-am", "more"],
+        );
+        setup.run(
+            &work,
+            "git",
+            &["push", "--quiet", origin.to_str().unwrap(), "main"],
+        );
+        let (moved, _) = plan(&grounds(), &request(), "2026-12-21", &gh, &cache).unwrap();
+        assert_eq!(moved.differing, ["AGENTS.md"]);
     }
 }

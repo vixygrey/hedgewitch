@@ -91,11 +91,12 @@ hedgewitch press truenorth-mcp --at 2.0.1 --reason "Its ideas live on in malefic
 
 1. **First run:** it makes the release's tag, if it doesn't exist, signed with your own signing setup and checked, and publishes the GitHub release.
    Then it files an issue (a Writ) and opens a pull request adding a **Pressed** note to the top of the README: when, at which release, why, and what grew in its place.
+   The same commit sets the status line in the README and in AGENTS.md to `pressed`, where each has one.
    The note's commit is made, signed, and pushed exactly as prune's are.
 2. You land that pull request as the repository lands changes.
 3. **Second run:** it puts the glyph and "Pressed at 2.0.1." at the start of the repository's description, and archives the repository.
 
-Press presses only a default branch whose files match the release, the note aside: if the branch has moved past the release, roll it back through a pull request first, and press names the files that differ.
+Press presses only a default branch whose files match the release, the note and `pressed` status levels aside: if the branch has moved past the release, roll it back through a pull request first, and press names the files that differ.
 It shows its whole plan and asks before each stage, only ever at a terminal; `--dry-run` shows the plan and changes nothing.
 Each run reads what is already done, such as a tag or a release that exists, and does only the rest.
 Archiving makes a repository read-only, and only its Settings on GitHub can undo it.
