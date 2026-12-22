@@ -1299,8 +1299,14 @@ The vault keeps secrets.
         std::fs::write(path, text).unwrap();
     }
 
+    /// `tend`'s outcome, less the History-line warnings, which history_lines tests; these areas'
+    /// fixtures carry no History unless a test is about one.
     fn outcome(dir: &Path, inputs: &Inputs) -> tend::Outcome {
-        tend::check(dir, inputs).unwrap()
+        let mut outcome = tend::check(dir, inputs).unwrap();
+        outcome
+            .warnings
+            .retain(|warning| !crate::history_lines::is_history_line_warning(&warning.message));
+        outcome
     }
 
     fn strings(problems: &[Problem]) -> Vec<String> {

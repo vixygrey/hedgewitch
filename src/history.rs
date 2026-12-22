@@ -151,6 +151,14 @@ fn file_at(root: &Path, commit: &str, path: &str) -> Result<Option<String>, Erro
 /// A file's History items: the top-level items of the list under its `## History` heading,
 /// without their markers, trimmed, with each run of whitespace read as one space (HISTORY-8).
 fn items(text: &str) -> Vec<String> {
+    located_items(text)
+        .into_iter()
+        .map(|(_, item)| item)
+        .collect()
+}
+
+/// A file's History items as [`items`] reads them, each with its first line's number.
+pub(crate) fn located_items(text: &str) -> Vec<(usize, String)> {
     let blocks = blocks(text);
     let Some(at) = blocks.iter().rposition(|block| {
         matches!(&block.kind, Kind::Heading(HeadingLevel::H2, title) if title.trim() == "History")
@@ -161,10 +169,13 @@ fn items(text: &str) -> Vec<String> {
         Some(Kind::List(list)) => list
             .iter()
             .map(|(start, end)| {
-                list_item_text(&text[*start..*end])
-                    .split_whitespace()
-                    .collect::<Vec<_>>()
-                    .join(" ")
+                (
+                    text[..*start].matches('\n').count() + 1,
+                    list_item_text(&text[*start..*end])
+                        .split_whitespace()
+                        .collect::<Vec<_>>()
+                        .join(" "),
+                )
             })
             .collect(),
         _ => Vec::new(),

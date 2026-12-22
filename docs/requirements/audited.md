@@ -11,7 +11,7 @@ Requirements for how `tend` checks repositories under Muniment's [audited profil
 ## Purpose
 
 `tend` holds audited repositories to the profile's documents and checks, and lets other repositories treat them as warnings.
-AUDITED-4 to AUDITED-7 fail from v0.4.0, since a repository opts in by accepting its record; AUDITED-2 and AUDITED-9 warn until v0.5.0, then fail, as [TEND-15](tend.md) sets out.
+AUDITED-4 to AUDITED-7 fail from v0.4.0, and AUDITED-10 from v0.4.1, since a repository opts in by accepting its record; AUDITED-2 and AUDITED-9 warn until v0.5.0, then fail, as [TEND-15](tend.md) sets out.
 
 ## Requirements
 
@@ -33,6 +33,8 @@ AUDITED-4 to AUDITED-7 fail from v0.4.0, since a repository opts in by accepting
   Test: `audited::tests::profile_findings_fail_only_when_audited`
 - **AUDITED-9:** If any `docs/requirements/*.md` other than `README.md` and `_template.md`, `docs/threat-model.md`, `docs/data-inventory.md`, or `AI-DECLARATION.md` holds `(to be written` outside code, frontmatter included, `tend` MUST fail, as [TEND-11](tend.md) fails a record.
   Test: `audited::tests::placeholders_fail_in_every_drafted_document`
+- **AUDITED-10:** While the repository is audited, if `audited.md`'s `adopted` is missing or isn't a real calendar date written `YYYY-MM-DD`, `tend` MUST fail.
+  Test: `audited::tests::an_audited_record_names_the_day_it_was_adopted`
 
 ## Non-goals
 
@@ -43,3 +45,8 @@ AUDITED-4 to AUDITED-7 fail from v0.4.0, since a repository opts in by accepting
 ## Related decisions
 
 - [Audited profile checks](../decisions/audited-profile-checks.md)
+
+## History
+
+- 2026-12-21: first recorded (#99).
+- 2026-12-22: AUDITED-10 reads `adopted`, because Muniment's audited-profile names the day evidence starts there now that records carry no `date` (#121); [the old text](https://github.com/vixygrey/hedgewitch/blob/fa718ec9d7c0e9e137de595510e9f1e2dc5f02a3/docs/requirements/audited.md).

@@ -17,6 +17,7 @@ To add one, copy [_template.md](_template.md) to `<topic>.md`, then run `hedgewi
 | [The GitHub Action](github-action.md) | build | repo | Accepted |
 | [Glossary checks](glossary-checks.md) | tend | repo | Accepted |
 | [The grounds file](grounds-file.md) | configuration | repo | Accepted |
+| [History line checks](history-line-checks.md) | tend | repo | Accepted |
 | [JavaScript overgrowth](javascript-overgrowth.md) | overgrowth | repo | Accepted |
 | [Merged branches](merged-branches.md) | prune | repo | Accepted |
 | [Press](press.md) | press | repo | Accepted |

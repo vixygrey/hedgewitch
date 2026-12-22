@@ -16,6 +16,7 @@ pub mod github;
 pub mod glossary;
 pub mod grounds;
 pub mod history;
+pub mod history_lines;
 pub mod leavings;
 pub mod markers;
 pub mod matrix;

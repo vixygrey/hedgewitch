@@ -16,7 +16,6 @@ use crate::tend::{self, DECISIONS, INDEX, TO_BE_WRITTEN};
 /// The template a new record is copied from, as Muniment keeps it.
 pub const TEMPLATE: &str = "---
 status: proposed
-date: YYYY-MM-DD
 area: the part of the project this governs
 scope: repo
 ---
@@ -36,11 +35,12 @@ What is chosen, and the alternative it is chosen over, with the project, a part 
 
 ## Consequences
 
-- What becomes easier, what becomes harder, and what it costs.
+- What the paragraph and rules leave unsaid: what becomes easier or harder.
 
 ## History
 
-- YYYY-MM-DD: what changed, the issue, and a link to the last commit that held the old text.
+- YYYY-MM-DD: first recorded (#N).
+- YYYY-MM-DD: what changed, because why (#N); [the old text](a link to the file at a default-branch commit holding it).
 ";
 
 /// What the migration did.
@@ -169,9 +169,9 @@ enum Status {
 }
 
 /// Drafts topic files from the numbered records in `root`, writes a new index with a Former
-/// numbers table, deletes the numbered records, and writes the topic table. `today` dates the
-/// move in each draft's History.
-pub fn migrate(root: &Path, today: &str) -> Result<Migrated, Error> {
+/// numbers table, deletes the numbered records, and writes the topic table. Each draft's History opens with
+/// its numbered record's date (TEND-13).
+pub fn migrate(root: &Path) -> Result<Migrated, Error> {
     let listed = tend::git(root, &["ls-files", "-z", "--", DECISIONS])?;
     let mut files: Vec<String> = listed
         .split('\0')
@@ -307,10 +307,17 @@ pub fn migrate(root: &Path, today: &str) -> Result<Migrated, Error> {
             }
         }
         history.sort_by(|a, b| a.0.cmp(&b.0));
-        history.push((
-            today.to_string(),
-            format!("moved from ADR-{} to this topic file.", record.number),
-        ));
+        // The first item dates the topic, from its numbered record (TEND-13, LINES-4).
+        history.insert(
+            0,
+            (
+                record.date.clone().unwrap_or_default(),
+                format!(
+                    "first recorded, from ADR-{} ({TO_BE_WRITTEN}: the issue, as #N)).",
+                    record.number
+                ),
+            ),
+        );
         let text = draft(record, &history);
         write(root, path, &text)?;
     }
@@ -679,10 +686,6 @@ fn draft(record: &Numbered, history: &[(String, String)]) -> String {
     } else {
         "accepted"
     };
-    let date = record
-        .date
-        .clone()
-        .unwrap_or_else(|| format!("{TO_BE_WRITTEN}: YYYY-MM-DD)"));
     let considered = ["Options considered", "Alternatives considered"]
         .iter()
         .filter_map(|name| record.sections.get(*name))
@@ -714,7 +717,6 @@ fn draft(record: &Numbered, history: &[(String, String)]) -> String {
     format!(
         "---
 status: {status}
-date: {date}
 area: {TO_BE_WRITTEN}: the part of the project this governs)
 scope: repo
 ---
@@ -845,7 +847,7 @@ mod tests {
     #[test]
     fn records_in_force_become_drafts_and_the_rest_are_linked() {
         let (dir, head) = numbered("drafts");
-        let done = migrate(&dir, "2026-12-18").unwrap();
+        let done = migrate(&dir).unwrap();
         assert_eq!(done.numbered, 6);
         assert_eq!(
             done.drafts,
@@ -863,7 +865,7 @@ mod tests {
         let spring = read(&dir, "docs/decisions/spring.md");
         assert!(
             spring.starts_with(
-                "---\nstatus: accepted\ndate: 2026-12-13\narea: (to be written: the part of the \
+                "---\nstatus: accepted\narea: (to be written: the part of the \
              project this governs)\nscope: repo\n---\n\n# Sow in spring\n\n(to be written: the \
              decision paragraph"
             ),
@@ -876,9 +878,9 @@ mod tests {
         assert!(
             spring.ends_with(&format!(
                 "## History\n\n\
+             - 2026-12-13: first recorded, from ADR-0003 ((to be written: the issue, as #N)).\n\
              - 2026-12-11: decided earlier as ADR-0001, since superseded; [its last text]({}).\n\
-             - 2026-12-13: decided as ADR-0003; [its last text]({}).\n\
-             - 2026-12-18: moved from ADR-0003 to this topic file.\n",
+             - 2026-12-13: decided as ADR-0003; [its last text]({}).\n",
                 old("0001-sowing.md"),
                 old("0003-spring.md")
             )),
@@ -942,14 +944,14 @@ mod tests {
     #[test]
     fn drafts_fail_tend_until_a_person_finishes_them() {
         let (dir, _) = numbered("finish");
-        migrate(&dir, "2026-12-18").unwrap();
+        migrate(&dir).unwrap();
         let outcome = tend::check(&dir, &Default::default()).unwrap();
         assert!(
             outcome
                 .problems
                 .iter()
                 .any(|p| p.path == "docs/decisions/spring.md"
-                    && p.line == 4
+                    && p.line == 3
                     && p.message.contains("left for a person")),
             "{:#?}",
             outcome.problems
@@ -963,7 +965,8 @@ mod tests {
                     "(to be written: the decision paragraph: what is chosen, over what, why, and the cost, in at most three sentences.)",
                     "The garden grows this rather than that, so it thrives. The cost is work.",
                 )
-                .replace("(to be written: why, in one line.)", "it grows.");
+                .replace("(to be written: why, in one line.)", "it grows.")
+                .replace("(to be written: the issue, as #N)", "#1");
             std::fs::write(path, text).unwrap();
         }
         tend::write_index(&dir).unwrap();
@@ -974,7 +977,7 @@ mod tests {
     fn migration_refuses_what_it_cannot_link_or_would_overwrite() {
         let (dir, _) = numbered("uncommitted");
         std::fs::write(dir.join("docs/decisions/0003-spring.md"), "changed").unwrap();
-        let error = migrate(&dir, "2026-12-18").unwrap_err();
+        let error = migrate(&dir).unwrap_err();
         assert!(
             matches!(&error, Error::Uncommitted { paths } if paths == &["docs/decisions/0003-spring.md"]),
             "{error}"
@@ -983,13 +986,13 @@ mod tests {
         let (dir, _) = numbered("no-origin");
         git(&dir, &["remote", "remove", "origin"]);
         assert!(matches!(
-            migrate(&dir, "2026-12-18"),
+            migrate(&dir),
             Err(Error::NoGitHubOrigin { url: None })
         ));
 
         let (dir, _) = numbered("exists");
         std::fs::write(dir.join("docs/decisions/spring.md"), "mine").unwrap();
-        let error = migrate(&dir, "2026-12-18").unwrap_err();
+        let error = migrate(&dir).unwrap_err();
         assert!(matches!(&error, Error::Exists { path } if path == "docs/decisions/spring.md"));
         // Nothing was changed.
         assert!(dir.join("docs/decisions/0003-spring.md").exists());
@@ -999,11 +1002,8 @@ mod tests {
         );
 
         let (dir, _) = numbered("again");
-        migrate(&dir, "2026-12-18").unwrap();
-        assert!(matches!(
-            migrate(&dir, "2026-12-18"),
-            Err(Error::NothingToMigrate)
-        ));
+        migrate(&dir).unwrap();
+        assert!(matches!(migrate(&dir), Err(Error::NothingToMigrate)));
     }
 
     #[test]
@@ -1016,7 +1016,7 @@ mod tests {
         .unwrap();
         git(&dir, &["add", "-A"]);
         git(&dir, &["commit", "-q", "-m", "same name"]);
-        let done = migrate(&dir, "2026-12-18").unwrap();
+        let done = migrate(&dir).unwrap();
         assert_eq!(done.drafts.len(), 3, "{:?}", done.drafts);
         let spring = read(&dir, "docs/decisions/spring.md");
         assert!(spring.contains("# Sow in spring\n"), "{spring}");
@@ -1032,7 +1032,7 @@ mod tests {
         )
         .unwrap();
         git(&dir, &["commit", "-q", "-am", "point at nothing"]);
-        let error = migrate(&dir, "2026-12-18").unwrap_err();
+        let error = migrate(&dir).unwrap_err();
         assert!(
             matches!(&error, Error::UnknownSuccessor { number, .. } if number == "0009"),
             "{error}"
@@ -1076,7 +1076,7 @@ mod tests {
                 ("0003-agent.md", agent),
             ],
         );
-        let done = migrate(&dir, "2026-12-19").unwrap();
+        let done = migrate(&dir).unwrap();
         assert_eq!(
             done.drafts,
             [
@@ -1087,8 +1087,12 @@ mod tests {
         );
         let format = read(&dir, "docs/decisions/format.md");
         assert!(
-            format.starts_with("---\nstatus: accepted\ndate: 2026-12-10\n"),
+            format.starts_with("---\nstatus: accepted\narea: "),
             "{format}"
+        );
+        assert!(
+            format.contains("## History\n\n- 2026-12-10: first recorded, from ADR-"),
+            "the numbered record's date opens its History: {format}"
         );
         assert!(
             format.contains("## Options considered\n\n- **One file (chosen):** simple.\n- **Many files:** leaky.\n\n## Consequences"),
@@ -1123,7 +1127,7 @@ mod tests {
                 ),
             ],
         );
-        let error = migrate(&dir, "2026-12-19").unwrap_err();
+        let error = migrate(&dir).unwrap_err();
         assert!(
             matches!(&error, Error::NoStatus { path } if path == "docs/decisions/0002-mystery.md"),
             "{error:?}"

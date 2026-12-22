@@ -264,7 +264,7 @@ fn run_tend(
     };
     let inputs = hedgewitch::requirements::Inputs { tests, base };
     if migrate {
-        match hedgewitch::migrate::migrate(root, &hedgewitch::dates::today()) {
+        match hedgewitch::migrate::migrate(root) {
             Ok(done) => report(&format!(
                 "Drafted {} topic files from {} numbered records, wrote a new {}, deleted the \
                  numbered records, and pointed links to them in {} other files at their topics. \
