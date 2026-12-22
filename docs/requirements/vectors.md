@@ -1,6 +1,6 @@
 ---
 area: vectors
-paths: [src/vectors.rs]
+paths: [src/vectors.rs, src/requirements.rs]
 anchored: false
 ---
 
@@ -10,8 +10,8 @@ Requirements for how `tend` checks test vector manifests, as Muniment's [formats
 
 ## Purpose
 
-`tend` fails a manifest it can't read, or one naming a vector file that isn't there.
-Each failure here warns until v0.5.0, then fails, as [TEND-15](tend.md) sets out; VECTORS-9 only ever warns.
+`tend` fails a manifest it can't read, one naming a vector file that isn't there, and a refusal requirement and its refused vectors that don't cite each other, as Muniment's formats-and-vectors sets out.
+Each failure here warns in versions before v0.5.0 and fails from it, as [TEND-15](tend.md) sets out; VECTORS-9 only ever warns.
 
 ## Requirements
 
@@ -36,13 +36,30 @@ Each failure here warns until v0.5.0, then fails, as [TEND-15](tend.md) sets out
   Test: `vectors::tests::a_file_no_entry_names_warns`
 - **VECTORS-10:** `tend` MUST NOT fail or warn on keys it doesn't name, `hashes` on a `refused` entry, or `reason` on a `valid` one.
   Test: `vectors::tests::a_manifest_in_the_format_passes`
+- **VECTORS-11:** `tend` MUST read as a citation each line of a requirement, from its ID's list item up to the next list item or heading and outside fenced code, in any area, that starts with `Vector:`, case-sensitive, after its indentation, taking the rest, trimmed of whitespace, as `<format>/<name>`: `<format>` up to the first `/`, and `<name>` the rest.
+  Test: `vectors::tests::citations_are_read_as_written`
+- **VECTORS-12:** If a citation has no `/`, its `<format>` has no manifest VECTORS-1 checks, its `<name>` is no entry's `name` there, compared exactly, or the first such entry's `expected` isn't `refused`, `tend` MUST fail on the citation's line.
+  Example: `Vector: vault-v2/truncated-header` passes when `docs/formats/vectors/vault-v2/manifest.json` has a `refused` entry named `truncated-header`.
+  Test: `vectors::tests::citations_name_refused_entries`
+- **VECTORS-13:** If VECTORS-1 checks a manifest and a requirement's text, outside code spans, fenced code, and its `Test:`, `Check:`, `Example:`, `Vector:`, `Type:`, `Source:`, and `Why:` lines, holds `MUST` then whitespace then `refuse` as a whole word, case-sensitive, with none of its citations passing VECTORS-12, `tend` MUST fail on the requirement.
+  Test: `vectors::tests::a_refusal_requirement_cites_a_vector`
+- **VECTORS-14:** If no citation in any area that passes VECTORS-12 names an entry whose `expected` is `refused`, `tend` MUST fail on its manifest, naming the entry as VECTORS-4 does.
+  Test: `vectors::tests::each_refused_entry_is_cited`
+- **VECTORS-15:** `tend` MUST NOT count a citation as its requirement's text in AREAS-5, AREAS-6, AREAS-12, or AREAS-15, which sets no limit on how many citations a requirement has.
+  Test: `requirements::tests::vector_lines_are_not_requirement_text`
 
 ## Non-goals
 
 - Whether a vector gives its expected result, or a hash's name or value is right: the repository's tests check that.
-- Whether a requirement saying MUST refuse cites a refused vector, until a format for that citation is decided.
+- Whether a cited vector truly shows its requirement holds: review checks that.
+- Refusals worded other than `MUST refuse`, such as `MUST reject`: the wording is Muniment's.
 
 ## Related decisions
 
 - [Test vector checks](../decisions/vector-checks.md)
 - Muniment's [formats-and-vectors](https://github.com/vixygrey/muniment/blob/main/docs/decisions/formats-and-vectors.md)
+
+## History
+
+- 2026-12-21: first recorded (#92).
+- 2026-12-22: VECTORS-11 to VECTORS-15 check that refusal requirements and refused vectors cite each other, because no format for the citation existed until vixygrey/muniment#54 (#112); [the old text](https://github.com/vixygrey/hedgewitch/blob/fa718ec9d7c0e9e137de595510e9f1e2dc5f02a3/docs/requirements/vectors.md).

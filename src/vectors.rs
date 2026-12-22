@@ -12,21 +12,34 @@ pub const VECTORS: &str = "docs/formats/vectors";
 /// The manifest each vector directory holds.
 pub const MANIFEST: &str = "manifest.json";
 
-/// Checks every vector directory under `docs/formats/vectors/`, when there is one. Failures
-/// are staged, so every finding is added to `warnings` until v0.5.0 (TEND-15).
+/// One manifest entry a citation can name: its `name`, or its position from 1, its line, and
+/// whether it is refused.
+#[derive(Debug, Clone)]
+struct Entry {
+    name: Option<String>,
+    position: usize,
+    line: usize,
+    refused: bool,
+}
+
+/// Checks every vector directory under `docs/formats/vectors/`, when there is one, and every
+/// `Vector:` citation in the requirement areas. Failures are staged, so every finding is added
+/// to `warnings` until v0.5.0 (TEND-15).
 pub(crate) fn check(root: &Path, files: &[String], warnings: &mut Vec<Problem>) {
-    let Ok(listing) = std::fs::read_dir(root.join(VECTORS)) else {
-        return;
-    };
-    let mut dirs: Vec<String> = listing
-        .filter_map(Result::ok)
-        .filter(|entry| entry.path().is_dir())
-        .filter_map(|entry| entry.file_name().into_string().ok())
-        .filter(|name| !name.starts_with('.'))
-        .collect();
+    let mut manifests: Vec<(String, String, Vec<Entry>)> = Vec::new();
+    let mut dirs: Vec<String> = std::fs::read_dir(root.join(VECTORS))
+        .map(|listing| {
+            listing
+                .filter_map(Result::ok)
+                .filter(|entry| entry.path().is_dir())
+                .filter_map(|entry| entry.file_name().into_string().ok())
+                .filter(|name| !name.starts_with('.'))
+                .collect()
+        })
+        .unwrap_or_default();
     dirs.sort();
-    for dir in dirs {
-        let dir = format!("{VECTORS}/{dir}");
+    for format in dirs {
+        let dir = format!("{VECTORS}/{format}");
         let manifest = format!("{dir}/{MANIFEST}");
         let Ok(bytes) = std::fs::read(root.join(&manifest)) else {
             warnings.push(Problem {
@@ -38,7 +51,8 @@ pub(crate) fn check(root: &Path, files: &[String], warnings: &mut Vec<Problem>) 
             });
             continue;
         };
-        let (failures, named) = manifest_problems(root, &dir, &bytes);
+        let (failures, named, entries) = manifest_problems(root, &dir, &bytes);
+        manifests.push((format.clone(), manifest.clone(), entries));
         for (line, message) in failures {
             warnings.push(Problem {
                 path: manifest.clone(),
@@ -60,17 +74,222 @@ pub(crate) fn check(root: &Path, files: &[String], warnings: &mut Vec<Problem>) 
             }
         }
     }
+    citations(root, files, &manifests, warnings);
+}
+
+/// The labels of a requirement's lines that aren't its text (VECTORS-13).
+const LABELS: [&str; 7] = [
+    "Test:", "Check:", "Example:", "Vector:", "Type:", "Source:", "Why:",
+];
+
+/// One requirement, as citations read it: its area, line, text, and `Vector:` lines.
+#[derive(Debug, Default)]
+struct Requirement {
+    path: String,
+    line: usize,
+    text: String,
+    citations: Vec<(usize, String)>,
+}
+
+/// Every requirement in an area's text: each runs from its ID's list item up to the next list
+/// item or heading, outside fenced code (VECTORS-11).
+fn requirements_in(path: &str, text: &str) -> Vec<Requirement> {
+    let mut found = Vec::new();
+    let mut current: Option<Requirement> = None;
+    let mut fence: Option<&str> = None;
+    for (index, line) in text.lines().enumerate() {
+        let trimmed = line.trim_start();
+        let opener = ["```", "~~~"]
+            .into_iter()
+            .find(|mark| trimmed.starts_with(mark));
+        match (fence, opener) {
+            (None, Some(mark)) => {
+                fence = Some(mark);
+                continue;
+            }
+            (Some(open), Some(mark)) if open == mark => {
+                fence = None;
+                continue;
+            }
+            (Some(_), _) => continue,
+            _ => {}
+        }
+        let item = ["- ", "* ", "+ "]
+            .iter()
+            .any(|marker| trimmed.starts_with(marker));
+        if item || trimmed.starts_with('#') {
+            found.extend(current.take());
+            if let Some(rest) = trimmed.strip_prefix("- **")
+                && let Some((id, text)) = rest.split_once(":**")
+                && is_id(id)
+            {
+                current = Some(Requirement {
+                    path: path.to_string(),
+                    line: index + 1,
+                    text: text.to_string(),
+                    citations: Vec::new(),
+                });
+            }
+            continue;
+        }
+        let Some(requirement) = current.as_mut() else {
+            continue;
+        };
+        if let Some(rest) = trimmed.strip_prefix("Vector:") {
+            requirement
+                .citations
+                .push((index + 1, rest.trim().to_string()));
+        } else if !LABELS.iter().any(|label| trimmed.starts_with(label)) {
+            requirement.text.push(' ');
+            requirement.text.push_str(trimmed);
+        }
+    }
+    found.extend(current);
+    found
+}
+
+/// Whether `id` is a requirement ID, such as `VAULT-3`.
+fn is_id(id: &str) -> bool {
+    id.rsplit_once('-').is_some_and(|(prefix, number)| {
+        !prefix.is_empty()
+            && prefix
+                .chars()
+                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '-')
+            && !number.is_empty()
+            && number.chars().all(|c| c.is_ascii_digit())
+    })
+}
+
+/// Whether `text`, outside code spans, holds `MUST`, whitespace, then `refuse` as a whole word,
+/// case-sensitive (VECTORS-13).
+fn says_must_refuse(text: &str) -> bool {
+    let masked: String = text
+        .split('`')
+        .enumerate()
+        .map(|(at, part)| if at % 2 == 1 { " " } else { part })
+        .collect();
+    let word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
+    masked.match_indices("MUST").any(|(at, _)| {
+        if word(masked[..at].chars().next_back()) {
+            return false;
+        }
+        let after = &masked[at + 4..];
+        let rest = after.trim_start();
+        rest.len() < after.len()
+            && rest.starts_with("refuse")
+            && !word(rest["refuse".len()..].chars().next())
+    })
+}
+
+/// Checks each `Vector:` citation in the areas against `manifests`, each `MUST refuse`
+/// requirement for a citation, and each refused entry for one (VECTORS-11 to VECTORS-14).
+fn citations(
+    root: &Path,
+    files: &[String],
+    manifests: &[(String, String, Vec<Entry>)],
+    warnings: &mut Vec<Problem>,
+) {
+    let mut requirements = Vec::new();
+    for path in files {
+        let Some(name) = path.strip_prefix("docs/requirements/") else {
+            continue;
+        };
+        if name.contains('/')
+            || !name.ends_with(".md")
+            || name == "README.md"
+            || name == "_template.md"
+        {
+            continue;
+        }
+        if let Ok(text) = std::fs::read_to_string(root.join(path)) {
+            requirements.extend(requirements_in(path, &text));
+        }
+    }
+    let mut cited: Vec<(usize, usize)> = Vec::new();
+    for requirement in &requirements {
+        let mut passes = false;
+        for (line, citation) in &requirement.citations {
+            let problem = match citation.split_once('/') {
+                None => Some(format!(
+                    "the citation {citation:?} has no `/`; write `Vector: <format>/<name>`."
+                )),
+                Some((format, name)) => match manifests.iter().position(|(f, _, _)| f == format) {
+                    None => Some(format!(
+                        "the citation names the format {format:?}, which has no manifest in {VECTORS}."
+                    )),
+                    Some(at) => {
+                        let (_, manifest, entries) = &manifests[at];
+                        match entries
+                            .iter()
+                            .position(|entry| entry.name.as_deref() == Some(name))
+                        {
+                            None => Some(format!("no entry in {manifest} is named {name:?}.")),
+                            Some(index) if !entries[index].refused => Some(format!(
+                                "the entry {name:?} in {manifest} isn't refused; cite a refused vector."
+                            )),
+                            Some(index) => {
+                                cited.push((at, index));
+                                None
+                            }
+                        }
+                    }
+                },
+            };
+            match problem {
+                Some(message) => warnings.push(Problem {
+                    path: requirement.path.clone(),
+                    line: *line,
+                    message: staged(message),
+                }),
+                None => passes = true,
+            }
+        }
+        if !manifests.is_empty() && !passes && says_must_refuse(&requirement.text) {
+            warnings.push(Problem {
+                path: requirement.path.clone(),
+                line: requirement.line,
+                message: staged(
+                    "the requirement says MUST refuse but cites no refused vector; add a line \
+                     `Vector: <format>/<name>` below it."
+                        .to_string(),
+                ),
+            });
+        }
+    }
+    for (at, (_, manifest, entries)) in manifests.iter().enumerate() {
+        for (index, entry) in entries.iter().enumerate() {
+            if entry.refused && !cited.contains(&(at, index)) {
+                let label = match &entry.name {
+                    Some(name) => format!("entry {name:?}"),
+                    None => format!("entry {}", entry.position),
+                };
+                warnings.push(Problem {
+                    path: manifest.clone(),
+                    line: entry.line,
+                    message: staged(format!(
+                        "{label}: no requirement cites this refused vector; cite it on a \
+                         `Vector:` line."
+                    )),
+                });
+            }
+        }
+    }
 }
 
 /// Every problem with one manifest, by line, and the files its entries name, from its
 /// directory.
-fn manifest_problems(root: &Path, dir: &str, bytes: &[u8]) -> (Vec<(usize, String)>, Vec<String>) {
+fn manifest_problems(
+    root: &Path,
+    dir: &str,
+    bytes: &[u8],
+) -> (Vec<(usize, String)>, Vec<String>, Vec<Entry>) {
     let mut found = Vec::new();
     let mut named = Vec::new();
+    let mut listed = Vec::new();
     let shape = "a manifest is a JSON object whose `vectors` is a non-empty array of objects.";
     let Ok(text) = std::str::from_utf8(bytes) else {
         found.push((1, format!("the manifest isn't UTF-8; {shape}")));
-        return (found, named);
+        return (found, named, listed);
     };
     let value: Value = match serde_json::from_str(text) {
         Ok(value) => value,
@@ -79,7 +298,7 @@ fn manifest_problems(root: &Path, dir: &str, bytes: &[u8]) -> (Vec<(usize, Strin
                 error.line().max(1),
                 format!("the manifest isn't JSON ({error}); {shape}"),
             ));
-            return (found, named);
+            return (found, named, listed);
         }
     };
     let Some(entries) = value
@@ -88,7 +307,7 @@ fn manifest_problems(root: &Path, dir: &str, bytes: &[u8]) -> (Vec<(usize, Strin
         .filter(|entries| !entries.is_empty() && entries.iter().all(Value::is_object))
     else {
         found.push((1, shape.to_string()));
-        return (found, named);
+        return (found, named, listed);
     };
     let mut names: Vec<&str> = Vec::new();
     for (index, entry) in entries.iter().enumerate() {
@@ -101,6 +320,12 @@ fn manifest_problems(root: &Path, dir: &str, bytes: &[u8]) -> (Vec<(usize, Strin
             .and_then(|name| serde_json::to_string(name).ok())
             .and_then(|quoted| text.find(&quoted))
             .map_or(1, |at| text[..at].matches('\n').count() + 1);
+        listed.push(Entry {
+            name: name.map(str::to_string),
+            position: index + 1,
+            line,
+            refused: entry.get("expected").and_then(Value::as_str) == Some("refused"),
+        });
         let mut problem = |message: String| found.push((line, format!("{label}: {message}")));
         for key in ["name", "file", "expected"] {
             let present = entry
@@ -164,7 +389,7 @@ fn manifest_problems(root: &Path, dir: &str, bytes: &[u8]) -> (Vec<(usize, Strin
             }
         }
     }
-    (found, named)
+    (found, named, listed)
 }
 
 /// An entry's `file`, from its manifest's directory, or nothing when it is absolute or leads
@@ -244,8 +469,14 @@ mod tests {
         let listed: Vec<String> = files.iter().map(|(path, _)| path.clone()).collect();
         let mut warnings = Vec::new();
         check(&dir, &listed, &mut warnings);
+        // These tests read the manifest alone; no area cites its refused vectors, which
+        // the citation tests below cover (VECTORS-14).
         warnings
             .iter()
+            .filter(|w| {
+                !w.message
+                    .contains("no requirement cites this refused vector")
+            })
             .map(|w| {
                 w.to_string()
                     .replace(" This warns until v0.5.0, then fails.", "")
@@ -285,8 +516,13 @@ mod tests {
             .warnings;
         assert_eq!(
             warnings.iter().map(ToString::to_string).collect::<Vec<_>>(),
-            ["docs/formats/vectors/vault/stray.bin:1: no entry in \
-              docs/formats/vectors/vault/manifest.json names this file."]
+            [
+                "docs/formats/vectors/vault/manifest.json:5: entry \"truncated-header\": no \
+                 requirement cites this refused vector; cite it on a `Vector:` line. This warns \
+                 until v0.5.0, then fails.",
+                "docs/formats/vectors/vault/stray.bin:1: no entry in \
+                 docs/formats/vectors/vault/manifest.json names this file."
+            ]
         );
     }
 
@@ -463,6 +699,122 @@ mod tests {
             [
                 "docs/formats/vectors/vault/stray.bin:1: no entry in docs/formats/vectors/vault/manifest.json names this file.",
                 "docs/formats/vectors/vault/bad/stray.bin:1: no entry in docs/formats/vectors/vault/manifest.json names this file.",
+            ]
+        );
+    }
+    /// What `check` says about the vault manifest and an area, `docs/requirements/vault.md`,
+    /// holding `area`; with no manifest when `manifest` is false.
+    fn cited(name: &str, manifest: bool, area: &str) -> Vec<String> {
+        let mut files = vec![("docs/requirements/vault.md", area)];
+        if manifest {
+            files.extend([
+                ("docs/formats/vectors/vault/manifest.json", MANIFEST_TEXT),
+                ("docs/formats/vectors/vault/empty.bin", ""),
+                ("docs/formats/vectors/vault/bad/truncated.bin", ""),
+            ]);
+        }
+        let dir = repository(name, &files);
+        let listed: Vec<String> = files.iter().map(|(path, _)| path.to_string()).collect();
+        let mut warnings = Vec::new();
+        check(&dir, &listed, &mut warnings);
+        warnings
+            .iter()
+            .map(|w| {
+                w.to_string()
+                    .replace(" This warns until v0.5.0, then fails.", "")
+            })
+            .collect()
+    }
+
+    const CITING: &str = "## Requirements\n\n\
+        - **VAULT-1:** If a header is short, the reader MUST refuse the vault.\n\
+        \x20 Vector: vault/truncated-header\n\
+        \x20 Test: `reads::short`\n";
+
+    #[test]
+    fn citations_are_read_as_written() {
+        let text = "# Vault\n\n- **VAULT-1:** One\n  line.\n  Vector:  vault/a b  \n  Test: `t`\n\
+            ```\n  Vector: vault/fenced\n```\n- **VAULT-2:** Two.\n  vector: vault/lower\n\
+            - not a requirement\n  Vector: vault/stray\n## Non-goals\n";
+        let found = requirements_in("a.md", text);
+        assert_eq!(found.len(), 2);
+        assert_eq!(found[0].line, 3);
+        assert_eq!(found[0].citations, [(5, "vault/a b".to_string())]);
+        assert_eq!(found[0].text.trim(), "One line.");
+        assert!(found[1].citations.is_empty());
+        assert_eq!(cited("cite-ok", true, CITING), Vec::<String>::new());
+    }
+
+    #[test]
+    fn citations_name_refused_entries() {
+        let area = |line: &str| format!("- **VAULT-1:** Read.\n  {line}\n  Test: `t`\n");
+        assert!(
+            cited("cite-slash", true, &area("Vector: truncated-header"))
+                .iter()
+                .any(|f| f.contains(
+                    "docs/requirements/vault.md:2: the citation \"truncated-header\" has no `/`"
+                )),
+        );
+        assert!(
+            cited("cite-format", true, &area("Vector: other/truncated-header"))
+                .iter()
+                .any(|f| f.contains("names the format \"other\", which has no manifest")),
+        );
+        assert!(
+            cited("cite-name", true, &area("Vector: vault/missing"))
+                .iter()
+                .any(|f| f.contains(
+                    "no entry in docs/formats/vectors/vault/manifest.json is named \"missing\""
+                )),
+        );
+        assert!(
+            cited("cite-valid", true, &area("Vector: vault/empty-vault"))
+                .iter()
+                .any(|f| f.contains("the entry \"empty-vault\" in docs/formats/vectors/vault/manifest.json isn't refused")),
+        );
+        let without = cited("cite-none", false, &area("Vector: vault/truncated-header"));
+        assert_eq!(without.len(), 1, "{without:#?}");
+        assert!(without[0].contains("which has no manifest"));
+    }
+
+    #[test]
+    fn a_refusal_requirement_cites_a_vector() {
+        let uncited = CITING.replace("  Vector: vault/truncated-header\n", "");
+        let found = cited("refuse-uncited", true, &uncited);
+        assert!(
+            found.iter().any(|f| f.contains("docs/requirements/vault.md:3: the requirement says MUST refuse but cites no refused vector")),
+            "{found:#?}"
+        );
+        // Without a manifest, a refusal needs no citation.
+        assert_eq!(
+            cited("refuse-no-vectors", false, &uncited),
+            Vec::<String>::new()
+        );
+        assert!(says_must_refuse("the reader MUST\n  refuse it"));
+        assert!(!says_must_refuse("the reader MUST refuses it"));
+        assert!(!says_must_refuse("the reader must refuse it"));
+        assert!(!says_must_refuse("quoted `MUST refuse` only"));
+        assert!(!says_must_refuse("MUSTrefuse"));
+        let labelled = "- **VAULT-1:** Read.\n  Example: it MUST refuse x.\n  Test: `t`\n";
+        assert!(
+            !cited("refuse-labelled", true, labelled)
+                .iter()
+                .any(|f| f.contains("says MUST refuse")),
+        );
+    }
+
+    #[test]
+    fn each_refused_entry_is_cited() {
+        let found = cited(
+            "refused-uncited",
+            true,
+            "- **VAULT-1:** Read.\n  Test: `t`\n",
+        );
+        assert_eq!(
+            found,
+            [
+                "docs/formats/vectors/vault/manifest.json:5: entry \"truncated-header\": no requirement \
+              cites this refused vector; cite it on a `Vector:` line."
             ]
         );
     }
