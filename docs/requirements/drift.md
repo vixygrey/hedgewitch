@@ -1,5 +1,7 @@
 ---
 area: drift
+type: functional
+sources: [the maintainer]
 paths: [src/drift.rs]
 anchored: false
 ---
@@ -46,3 +48,7 @@ Drift is a departure from the house style: a repository's glyph, its masthead, a
 - [Shared files](../decisions/shared-files.md)
 - [The walk report](../decisions/walk-report.md)
 - [The grounds file](../decisions/grounds-file.md)
+
+## History
+
+- 2026-12-18: first recorded (#49).

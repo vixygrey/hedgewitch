@@ -1,6 +1,5 @@
 ---
 status: accepted
-date: 2026-12-18
 area: walk
 scope: repo
 ---
@@ -29,6 +28,6 @@ Walk's JSON report carries an integer schema_version and a strict JSON Schema fo
 
 ## History
 
-- 2026-12-14: decided as ADR-0006; [its last text](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0006-json-report-schema.md).
+- 2026-12-14: first recorded, from [ADR-0006](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0006-json-report-schema.md) (#7).
 - 2026-12-14: decided as ADR-0009; [its last text](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0009-what-walk-reports.md).
 - 2026-12-18: moved to this topic file, with its detailed rules in [walk.md](../requirements/walk.md) (#65).

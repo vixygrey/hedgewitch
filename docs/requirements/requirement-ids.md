@@ -1,5 +1,7 @@
 ---
 area: requirement-ids
+type: functional
+sources: [Muniment]
 paths: [src/requirements.rs]
 anchored: false
 ---
@@ -41,3 +43,7 @@ Requirements for how `tend` keeps each requirement ID to one meaning, as Munimen
 
 - [Requirement area checks](../decisions/requirement-area-checks.md)
 - Muniment's [requirement-ids](https://github.com/vixygrey/muniment/blob/main/docs/decisions/requirement-ids.md)
+
+## History
+
+- 2026-12-21: first recorded (#87).

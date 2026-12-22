@@ -1,6 +1,5 @@
 ---
 status: accepted
-date: 2026-12-18
 area: prune
 scope: repo
 ---
@@ -29,4 +28,4 @@ prune deletes merged branches directly after its dry run, not through a Writ and
 
 ## History
 
-- 2026-12-18: decided (#48).
+- 2026-12-18: first recorded (#48).

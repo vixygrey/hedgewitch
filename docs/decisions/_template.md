@@ -1,6 +1,5 @@
 ---
 status: proposed
-date: YYYY-MM-DD
 area: the part of the project this governs
 scope: repo
 ---

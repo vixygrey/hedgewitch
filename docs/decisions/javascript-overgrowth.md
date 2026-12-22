@@ -1,6 +1,5 @@
 ---
 status: accepted
-date: 2026-12-18
 area: overgrowth
 scope: repo
 ---
@@ -30,5 +29,5 @@ JavaScript overgrowth reads each committed lockfile through pnpm or npm from out
 
 ## History
 
-- 2026-12-15: decided as ADR-0015; [its last text](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0015-javascript-overgrowth.md).
+- 2026-12-15: first recorded, from [ADR-0015](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0015-javascript-overgrowth.md) (#35).
 - 2026-12-18: moved to this topic file, with its detailed rules in [overgrowth.md](../requirements/overgrowth.md) (#65).

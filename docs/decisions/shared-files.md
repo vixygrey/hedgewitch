@@ -1,6 +1,5 @@
 ---
 status: accepted
-date: 2026-12-18
 area: walk
 scope: repo
 ---
@@ -30,4 +29,4 @@ walk compares the shared files the grounds file lists with a baseline repository
 
 ## History
 
-- 2026-12-18: decided (#49).
+- 2026-12-18: first recorded (#49).

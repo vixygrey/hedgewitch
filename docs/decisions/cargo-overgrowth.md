@@ -1,6 +1,5 @@
 ---
 status: accepted
-date: 2026-12-18
 area: overgrowth
 scope: repo
 ---
@@ -31,7 +30,7 @@ Cargo overgrowth comes from cargo update --dry-run, run from outside the checkou
 
 ## History
 
-- 2026-12-14: decided as ADR-0005; [its last text](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0005-detecting-overgrowth.md).
+- 2026-12-14: first recorded, from [ADR-0005](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0005-detecting-overgrowth.md) (#5).
 - 2026-12-15: decided as ADR-0011; [its last text](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0011-overgrowth-scope.md).
 - 2026-12-15: decided as ADR-0016; [its last text](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0016-walk-build.md).
 - 2026-12-18: moved to this topic file, with its detailed rules in [overgrowth.md](../requirements/overgrowth.md) (#65).

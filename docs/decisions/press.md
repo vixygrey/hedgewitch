@@ -1,6 +1,5 @@
 ---
 status: accepted
-date: 2026-12-18
 area: press
 scope: repo
 ---
@@ -30,7 +29,7 @@ Press presses only a default branch that matches its release, signs any tag it m
 
 ## History
 
-- 2026-12-15: decided as ADR-0013; [its last text](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0013-press-mechanics.md).
+- 2026-12-15: first recorded, from [ADR-0013](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0013-press-mechanics.md) (#9).
 - 2026-12-16: ADR-0017 made git its only tool, and refused a repository whose hooks can't scan the push.
 - 2026-12-18: moved to this topic file, with its detailed rules in [press.md](../requirements/press.md) (#65).
 - 2026-12-22: the first run also sets the status level to `pressed`, because a pressed repository kept claiming its old level (#111); [the old text](https://github.com/vixygrey/hedgewitch/blob/2dfddfb9b97ac3b125765d1adcfe2887613bb5a8/docs/decisions/press.md).

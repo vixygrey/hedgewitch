@@ -1,6 +1,5 @@
 ---
 status: accepted
-date: 2026-12-18
 area: tend
 scope: repo
 ---
@@ -29,6 +28,6 @@ tend --migrate drafts topic files from numbered records, leaving placeholders th
 
 ## History
 
-- 2026-12-18: decided as ADR-0019; [its last text](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0019-tend-migrate.md).
+- 2026-12-18: first recorded, from [ADR-0019](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0019-tend-migrate.md) (#60).
 - 2026-12-18: ADR-0020 changed its placeholder to the decision paragraph.
 - 2026-12-18: moved to this topic file, with its detailed rules in [tend.md](../requirements/tend.md) (#65).

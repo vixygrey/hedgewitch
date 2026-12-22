@@ -1,5 +1,7 @@
 ---
 area: glossaries
+type: functional
+sources: [Muniment]
 paths: [src/glossary.rs]
 anchored: false
 ---
@@ -48,3 +50,7 @@ Each failure here warns until v0.5.0, then fails, as [TEND-15](tend.md) sets out
 
 - [Glossary checks](../decisions/glossary-checks.md)
 - Muniment's [glossary](https://github.com/vixygrey/muniment/blob/main/docs/decisions/glossary.md)
+
+## History
+
+- 2026-12-21: first recorded (#89).

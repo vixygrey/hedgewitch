@@ -1,5 +1,7 @@
 ---
 area: design-documents
+type: functional
+sources: [Muniment]
 paths: [src/design.rs]
 anchored: false
 ---
@@ -54,3 +56,7 @@ Each failure here warns until v0.5.0, then fails, as [TEND-15](tend.md) sets out
 - [Design document checks](../decisions/design-document-checks.md)
 - [tend](../decisions/tend.md)
 - Muniment's [design-documents](https://github.com/vixygrey/muniment/blob/main/docs/decisions/design-documents.md)
+
+## History
+
+- 2026-12-21: first recorded (#91).

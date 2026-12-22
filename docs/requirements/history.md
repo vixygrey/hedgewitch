@@ -1,5 +1,7 @@
 ---
 area: history
+type: functional
+sources: [Muniment]
 paths: [src/history.rs]
 anchored: false
 ---
@@ -56,3 +58,7 @@ Requirements for `tend --history`, which gathers the Spec changes section of rel
 
 - [Spec history](../decisions/spec-history.md)
 - [tend](../decisions/tend.md)
+
+## History
+
+- 2026-12-21: first recorded (#95).

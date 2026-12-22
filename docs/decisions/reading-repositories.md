@@ -1,6 +1,5 @@
 ---
 status: accepted
-date: 2026-12-18
 area: reading
 scope: repo
 ---
@@ -30,6 +29,6 @@ Hedgewitch reaches GitHub only through gh, and reads repositories from bare part
 
 ## History
 
-- 2026-12-14: decided as ADR-0003; [its last text](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0003-reading-the-estate.md).
+- 2026-12-14: first recorded, from [ADR-0003](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0003-reading-the-estate.md) (#3).
 - 2026-12-14: decided as ADR-0008; [its last text](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0008-clone-cache.md).
 - 2026-12-18: moved to this topic file (#65).

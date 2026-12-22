@@ -1,5 +1,7 @@
 ---
 area: tend
+type: functional
+sources: [Muniment]
 paths: [src/tend.rs, src/migrate.rs]
 anchored: false
 ---
@@ -43,7 +45,7 @@ Requirements for `hedgewitch tend` and `tend --migrate`, in the format Muniment'
 - **TEND-14:** `--migrate` MUST write the index with its markers and a Former numbers table, write a missing `_template.md`, and point relative links to numbered records at their topics, or their last text when they have none.
   Test: `migrate::tests::records_in_force_become_drafts_and_the_rest_are_linked`
 - **TEND-15:** A new or stricter rule SHOULD warn for one release before it fails, from the second release on.
-  Check: review of each release's changes.
+  Check: inspection of each release's changes.
 
 ## Non-goals
 

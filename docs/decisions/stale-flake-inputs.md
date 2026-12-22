@@ -1,6 +1,5 @@
 ---
 status: accepted
-date: 2026-12-18
 area: overgrowth
 scope: repo
 ---
@@ -30,5 +29,5 @@ A flake input is stale when the revision its flake.lock pins is more than 90 day
 
 ## History
 
-- 2026-12-15: decided as ADR-0014; [its last text](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0014-stale-flake-inputs.md).
+- 2026-12-15: first recorded, from [ADR-0014](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0014-stale-flake-inputs.md) (#36).
 - 2026-12-18: moved to this topic file, with its detailed rules in [overgrowth.md](../requirements/overgrowth.md) (#65).

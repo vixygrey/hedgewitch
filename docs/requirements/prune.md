@@ -1,5 +1,7 @@
 ---
 area: prune
+type: functional
+sources: [the maintainer]
 paths: [src/prune.rs, src/vcs.rs, src/change.rs]
 anchored: false
 ---
@@ -44,3 +46,7 @@ Prune cuts leavings through a Writ and a pull request, each change made as a per
 
 - [Writing changes](../decisions/writing-changes.md)
 - [Prune](../decisions/prune.md)
+
+## History
+
+- 2026-12-18: first recorded, from prune-and-press (#65).

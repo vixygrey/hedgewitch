@@ -1,5 +1,7 @@
 ---
 area: vectors
+type: functional
+sources: [Muniment]
 paths: [src/vectors.rs, src/requirements.rs]
 anchored: false
 ---

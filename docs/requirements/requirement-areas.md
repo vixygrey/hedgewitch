@@ -1,5 +1,7 @@
 ---
 area: requirement-areas
+type: functional
+sources: [Muniment]
 paths: [src/requirements.rs]
 anchored: false
 ---
@@ -56,3 +58,7 @@ Requirements for how `tend` checks requirement areas, in the format Muniment's [
 
 - [tend](../decisions/tend.md)
 - [Requirement area checks](../decisions/requirement-area-checks.md)
+
+## History
+
+- 2026-12-18: first recorded (#61).
