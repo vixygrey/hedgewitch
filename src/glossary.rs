@@ -7,7 +7,7 @@ use std::path::Path;
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 
 use crate::tend::{
-    Error, Kind, Problem, blocks, list_item_text, local_target, read, split_frontmatter, staged,
+    Error, Kind, Problem, blocks, list_item_text, local_target, read, split_frontmatter,
 };
 
 /// Where the glossary lives, from the repository's root.
@@ -23,30 +23,32 @@ struct Entry {
 }
 
 /// Checks the glossary, when `files` lists one, and the records and areas for its avoided
-/// phrases. Failures are staged, so every finding is added to `warnings` until v0.5.0.
+/// phrases. The glossary's own failures are problems; a use of an avoided phrase is a warning
+/// (GLOSS-9).
 pub(crate) fn check(
     root: &Path,
     files: &[String],
     searched: &[String],
+    problems: &mut Vec<Problem>,
     warnings: &mut Vec<Problem>,
 ) -> Result<(), Error> {
     if !files.iter().any(|path| path == GLOSSARY) {
         return Ok(());
     }
     let text = read(root, GLOSSARY)?;
-    let (entries, problems) = entries(&text);
-    for (line, message) in problems {
-        warnings.push(Problem {
+    let (entries, found) = entries(&text);
+    for (line, message) in found {
+        problems.push(Problem {
             path: GLOSSARY.to_string(),
             line,
-            message: staged(message),
+            message,
         });
     }
     for (line, message) in link_problems(root, &text) {
-        warnings.push(Problem {
+        problems.push(Problem {
             path: GLOSSARY.to_string(),
             line,
-            message: staged(message),
+            message,
         });
     }
     let avoided = avoided(&entries);
@@ -483,17 +485,16 @@ The vault keeps the state DB.
                 &GLOSSARY_TEXT.replace("indexed.", "indexed ([tiers](design/tiers.md))."),
             )],
         );
-        let warnings = glossary_warnings(&dir);
-        assert_eq!(
-            warnings,
-            [
-                "docs/glossary.md:14: the link to design/tiers.md leads nowhere: there is no \
-              docs/design/tiers.md. This warns until v0.5.0, then fails."
-            ]
-        );
+        assert_eq!(glossary_warnings(&dir), Vec::<String>::new());
         let problems = crate::tend::check(&dir, &Inputs::default())
             .unwrap()
             .problems;
+        assert!(
+            problems.iter().any(|p| p.to_string()
+                == "docs/glossary.md:14: the link to design/tiers.md leads nowhere: there is no \
+                    docs/design/tiers.md."),
+            "{problems:#?}"
+        );
         assert!(
             problems
                 .iter()

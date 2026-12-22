@@ -170,7 +170,7 @@ enum Status {
 
 /// Drafts topic files from the numbered records in `root`, writes a new index with a Former
 /// numbers table, deletes the numbered records, and writes the topic table. Each draft's History opens with
-/// its numbered record's date (TEND-13).
+/// the earliest date of its numbered record and those it superseded (TEND-13).
 pub fn migrate(root: &Path) -> Result<Migrated, Error> {
     let listed = tend::git(root, &["ls-files", "-z", "--", DECISIONS])?;
     let mut files: Vec<String> = listed
@@ -307,11 +307,21 @@ pub fn migrate(root: &Path) -> Result<Migrated, Error> {
             }
         }
         history.sort_by(|a, b| a.0.cmp(&b.0));
-        // The first item dates the topic, from its numbered record (TEND-13, LINES-4).
+        // The first item dates the topic, from the earliest of its numbered record and those
+        // it superseded, so the items run oldest first (TEND-13, LINES-3, LINES-4).
+        let first = (records.iter())
+            .filter(|other| {
+                other.file == record.file
+                    || (matches!(&other.status, Status::Superseded(_))
+                        && home[&other.file].as_deref() == Some(topic(&record.file).as_str()))
+            })
+            .filter_map(|other| other.date.clone())
+            .min()
+            .unwrap_or_default();
         history.insert(
             0,
             (
-                record.date.clone().unwrap_or_default(),
+                first,
                 format!(
                     "first recorded, from ADR-{} ({TO_BE_WRITTEN}: the issue, as #N)).",
                     record.number
@@ -878,7 +888,7 @@ mod tests {
         assert!(
             spring.ends_with(&format!(
                 "## History\n\n\
-             - 2026-12-13: first recorded, from ADR-0003 ((to be written: the issue, as #N)).\n\
+             - 2026-12-11: first recorded, from ADR-0003 ((to be written: the issue, as #N)).\n\
              - 2026-12-11: decided earlier as ADR-0001, since superseded; [its last text]({}).\n\
              - 2026-12-13: decided as ADR-0003; [its last text]({}).\n",
                 old("0001-sowing.md"),
@@ -945,6 +955,9 @@ mod tests {
     fn drafts_fail_tend_until_a_person_finishes_them() {
         let (dir, _) = numbered("finish");
         migrate(&dir).unwrap();
+        for (path, text) in crate::status::tests::FIXTURES {
+            std::fs::write(dir.join(path), text).unwrap();
+        }
         let outcome = tend::check(&dir, &Default::default()).unwrap();
         assert!(
             outcome

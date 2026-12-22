@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use crate::history::located_items;
-use crate::tend::{Error, Problem, is_date, read, run_git, split_frontmatter, staged};
+use crate::tend::{Error, Problem, is_date, read, run_git, split_frontmatter};
 
 /// From this date on, an item after the first ends with its refs and old-text link (LINES-6).
 const FORMAT_FROM: &str = "2026-12-22";
@@ -14,13 +14,12 @@ const OLD_TEXT: &str = "; [the old text](";
 /// The first item's form, quoted in failures.
 const FIRST_FORM: &str = "`YYYY-MM-DD: first recorded (#N).`";
 
-/// Checks the History of each record and area. Every failure is staged, so it is added to
-/// `warnings` until v0.5.0 (TEND-15).
+/// Checks the History of each record and area. Every failure is a problem.
 pub(crate) fn check(
     root: &Path,
     records: &[String],
     areas: &[String],
-    warnings: &mut Vec<Problem>,
+    problems: &mut Vec<Problem>,
 ) -> Result<(), Error> {
     let origin = crate::tend::origin(root)?.and_then(|url| github_repo(&url));
     for path in records.iter().chain(areas) {
@@ -95,10 +94,10 @@ pub(crate) fn check(
             }
         }
         for (line, message) in found {
-            warnings.push(Problem {
+            problems.push(Problem {
                 path: path.clone(),
                 line,
-                message: staged(message),
+                message,
             });
         }
     }
@@ -337,13 +336,7 @@ The garden is sown in spring, rather than autumn, so the seedlings live. The cos
         let owned = |list: &[&str]| list.iter().map(|p| p.to_string()).collect::<Vec<_>>();
         let mut warnings = Vec::new();
         check(dir, &owned(records), &owned(areas), &mut warnings).unwrap();
-        warnings
-            .iter()
-            .map(|w| {
-                w.to_string()
-                    .replace(" This warns until v0.5.0, then fails.", "")
-            })
-            .collect()
+        warnings.iter().map(|w| w.to_string()).collect()
     }
 
     /// The warnings for one record whose History is `items`, one per line.
@@ -584,7 +577,7 @@ The garden is sown in spring, rather than autumn, so the seedlings live. The cos
         assert_eq!(
             warnings[0].to_string(),
             "docs/decisions/planting.md:3: frontmatter holds `date`; the first History line dates \
-             a record, so drop it. This warns until v0.5.0, then fails."
+             a record, so drop it."
         );
         // An area's frontmatter isn't read for it.
         let area = "---\ndate: x\n---\n\n# A\n\n## History\n\n- 2026-12-18: first recorded (#1).\n";

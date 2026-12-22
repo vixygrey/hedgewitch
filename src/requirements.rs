@@ -16,7 +16,7 @@ use crate::matrix::Row;
 
 use crate::tend::{
     Block, Error, Kind, Problem, blocks, count_sentences, count_words, git, is_date, is_topic_name,
-    list_item_text, only_list, read, run_git, split_frontmatter, staged,
+    list_item_text, only_list, read, run_git, split_frontmatter,
 };
 
 /// Where requirement areas live, from the repository's root.
@@ -210,7 +210,7 @@ pub(crate) fn check(
             ],
         )?;
         for area in &areas {
-            warnings.extend(removed_since(root, area, base)?);
+            problems.extend(removed_since(root, area, base)?);
         }
         let cited: Vec<(&str, &[crate::touched::Cited])> = areas
             .iter()
@@ -228,7 +228,7 @@ pub(crate) fn check(
         .collect())
 }
 
-/// A warning for each ID the area held at `base` that is now neither a requirement nor
+/// A problem for each ID the area held at `base` that is now neither a requirement nor
 /// retired. An area with no file at `base` is new, and has nothing to compare.
 fn removed_since(root: &Path, area: &Area, base: &str) -> Result<Vec<Problem>, Error> {
     let object = format!("{base}:{}", area.path);
@@ -245,10 +245,10 @@ fn removed_since(root: &Path, area: &Area, base: &str) -> Result<Vec<Problem>, E
         .map(|id| Problem {
             path: area.path.clone(),
             line: area.requirements_line,
-            message: staged(format!(
+            message: format!(
                 "{id} was in the area at {base}, and is now neither a requirement nor retired. \
                  Retire it with a History line, `YYYY-MM-DD: retired {id}, <why> (#N)`."
-            )),
+            ),
         })
         .collect())
 }
@@ -608,9 +608,6 @@ fn parse_area(
                     for message in found.problems {
                         problem(line, format!("{}: {message}", found.id));
                     }
-                    for message in &found.staged {
-                        warning(line, staged(format!("{}: {message}", found.id)));
-                    }
                     for message in &found.metadata {
                         metadata.push((line, format!("{}: {message}", found.id)));
                     }
@@ -738,13 +735,11 @@ fn parse_area(
                     let dated = text.get(..10).is_some_and(is_date)
                         && text.get(10..).is_some_and(|rest| rest.starts_with(": "));
                     if !dated {
-                        warning(
+                        problem(
                             line,
-                            staged(
-                                "History items start with a date and a colon, \
+                            "History items start with a date and a colon, \
                                  `YYYY-MM-DD: `."
-                                    .to_string(),
-                            ),
+                                .to_string(),
                         );
                     }
                     retired.extend(
@@ -754,13 +749,11 @@ fn parse_area(
                     );
                 }
             }
-            _ => warning(
+            _ => problem(
                 line_of(heading.start),
-                staged(
-                    "`## History` holds one list, an item for each dated change, starting \
+                "`## History` holds one list, an item for each dated change, starting \
                      `YYYY-MM-DD: `."
-                        .to_string(),
-                ),
+                    .to_string(),
             ),
         }
     }
@@ -771,24 +764,24 @@ fn parse_area(
     if let Some(prefix) = &prefix {
         for (line, id, other, _) in &retired {
             if other != prefix {
-                warning(
+                problem(
                     *line,
-                    staged(format!(
+                    format!(
                         "the History retires {id}, but the area's prefix is {prefix}; an area \
                          retires only its own IDs."
-                    )),
+                    ),
                 );
             }
         }
         let retired_ids: HashSet<&str> = retired.iter().map(|(_, id, ..)| id.as_str()).collect();
         for (line, id, ..) in &ids {
             if retired_ids.contains(id.as_str()) {
-                warning(
+                problem(
                     *line,
-                    staged(format!(
+                    format!(
                         "{id} is retired in the History, and a retired ID is never used again. \
                          Give the requirement the next number above the highest ever used."
-                    )),
+                    ),
                 );
             }
         }
@@ -801,12 +794,12 @@ fn parse_area(
             .collect();
         let highest = used.iter().copied().max().unwrap_or(0);
         for number in (1..highest).filter(|number| !used.contains(number)) {
-            warning(
+            problem(
                 requirements_line,
-                staged(format!(
+                format!(
                     "{prefix}-{number} is neither a requirement nor retired. Retire it with a \
                      History line, `YYYY-MM-DD: retired {prefix}-{number}, <why> (#N)`."
-                )),
+                ),
             );
         }
     }
@@ -960,8 +953,6 @@ struct Requirement {
     /// The test names its `Test:` line gives, each with its line's offset in the item.
     tests: Vec<(usize, String)>,
     problems: Vec<String>,
-    /// What breaks a rule that warns until `STRICT_FROM`.
-    staged: Vec<String>,
     /// What breaks a requirement-metadata rule (AUDITED-7, AUDITED-8).
     metadata: Vec<String>,
     /// For each sentence with a vague word and no number, the vague words it has.
@@ -1080,7 +1071,6 @@ fn requirement(text: &str, vague: &[Vague]) -> Result<Requirement, String> {
         ));
     }
     let mut problems = Vec::new();
-    let mut staged = Vec::new();
     let mut metadata = Vec::new();
     let mut statement = String::new();
     let mut proofs = Vec::new();
@@ -1158,7 +1148,7 @@ fn requirement(text: &str, vague: &[Vague]) -> Result<Requirement, String> {
     {
         problems.push("it says MUST, SHOULD, or MAY.".to_string());
     } else if !ears_opening(statement) {
-        staged.push(
+        problems.push(
             "its text before MUST, SHOULD, or MAY is in neither EARS form: a `When`, `While`, \
              or `If` clause ending in a comma and then a subject, or a subject alone, the \
              subject being one code span or words starting `The` (AREAS-15)."
@@ -1173,7 +1163,7 @@ fn requirement(text: &str, vague: &[Vague]) -> Result<Requirement, String> {
     }
     links.extend(link_targets(statement));
     if examples > 1 {
-        staged.push(format!(
+        problems.push(format!(
             "it has {examples} `Example:` lines; a requirement has at most one."
         ));
     }
@@ -1209,7 +1199,6 @@ fn requirement(text: &str, vague: &[Vague]) -> Result<Requirement, String> {
         prefix: prefix.to_string(),
         tests,
         problems,
-        staged,
         metadata,
         vague,
         kind,
@@ -1264,6 +1253,10 @@ The vault keeps secrets.
 ## Related decisions
 
 - None yet.
+
+## History
+
+- 2026-12-18: first recorded (#1).
 ";
 
     fn git(dir: &Path, args: &[&str]) {
@@ -1356,9 +1349,10 @@ The vault keeps secrets.
 
     #[test]
     fn frontmatter_names_the_area_its_paths_and_whether_it_is_anchored() {
-        assert_one(
-            &problems("no-front", "# The vault\n"),
-            "docs/requirements/vault.md:1: the area has no frontmatter",
+        let found = problems("no-front", "# The vault\n");
+        assert!(
+            found[0].starts_with("docs/requirements/vault.md:1: the area has no frontmatter"),
+            "{found:#?}"
         );
         let found = problems(
             "front",
@@ -1405,7 +1399,7 @@ The vault keeps secrets.
             "docs/requirements/vault.md:25: the sections are `## Purpose`, `## Requirements`, \
              `## Non-goals`, and `## Related decisions`, in that order, then an optional \
              `## History`, and no others; this area has `## Purpose`, `## Requirements`, \
-             `## Out of scope`, `## Related decisions`.",
+             `## Out of scope`, `## Related decisions`, `## History`.",
         );
         assert_one(
             &problems("title", &AREA.replace("# The vault\n", "")),
@@ -1438,6 +1432,7 @@ The vault keeps secrets.
             ),
         );
         let wanted = [
+            "vault.md:17: VAULT-3 is neither a requirement nor retired",
             "vault.md:22: a requirement opens with its ID in bold",
             "vault.md:24: \"VAULT-01\" isn't a requirement ID",
             "vault.md:26: SAFE-3 doesn't use the area's prefix, VAULT",
@@ -1619,14 +1614,16 @@ The vault keeps secrets.
         strings(&outcome.warnings)
     }
 
+    /// `area` with its History replaced by `history`.
     fn with_history(area: &str, history: &str) -> String {
+        let area = area.split("\n## History\n").next().unwrap_or(area);
         format!("{area}\n## History\n\n{history}")
     }
 
     #[test]
     fn an_area_may_end_with_a_history() {
         let long = format!(
-            "- 2026-12-21: first recorded{} (#1).\n",
+            "- 2026-12-21: first recorded,{} (#1).\n",
             " and more".repeat(450)
         );
         assert_eq!(
@@ -1647,17 +1644,14 @@ The vault keeps secrets.
 
     #[test]
     fn a_history_is_one_list_of_dated_items() {
-        let found = warnings_only("history-prose", &with_history(AREA, "Changed a lot.\n"));
-        assert_eq!(found.len(), 1, "{found:#?}");
+        let found = problems("history-prose", &with_history(AREA, "Changed a lot.\n"));
         assert!(
-            found[0].contains("`## History` holds one list"),
+            found
+                .iter()
+                .any(|p| p.contains("`## History` holds one list")),
             "{found:#?}"
         );
-        assert!(
-            found[0].ends_with("This warns until v0.5.0, then fails."),
-            "{found:#?}"
-        );
-        let found = warnings_only(
+        let found = problems(
             "history-undated",
             &with_history(
                 AREA,
@@ -1680,7 +1674,10 @@ The vault keeps secrets.
         assert_eq!(
             warnings_only(
                 "retired",
-                &with_history(&area, "- 2026-12-21: retired VAULT-3, now SAFE-2 (#9).\n"),
+                &with_history(
+                    &area,
+                    "- 2026-12-18: first recorded (#1).\n- 2026-12-21: retired VAULT-3, now SAFE-2 (#9).\n",
+                ),
             ),
             Vec::<String>::new()
         );
@@ -1695,9 +1692,12 @@ The vault keeps secrets.
 
     #[test]
     fn an_area_retires_only_its_own_ids() {
-        let found = warnings_only(
+        let found = problems(
             "retired-other",
-            &with_history(AREA, "- 2026-12-21: retired SAFE-3 (#9).\n"),
+            &with_history(
+                AREA,
+                "- 2026-12-18: first recorded (#1).\n- 2026-12-21: retired SAFE-3 (#9).\n",
+            ),
         );
         assert_eq!(found.len(), 1, "{found:#?}");
         assert!(
@@ -1713,14 +1713,12 @@ The vault keeps secrets.
             "- **VAULT-5:** The vault MUST hold.\n  Check: review.\n\n## Non-goals",
         );
         assert_eq!(
-            warnings_only("gap", &area),
+            problems("gap", &area),
             [
                 "docs/requirements/vault.md:17: VAULT-3 is neither a requirement nor retired. \
-                 Retire it with a History line, `YYYY-MM-DD: retired VAULT-3, <why> (#N)`. This \
-                 warns until v0.5.0, then fails.",
+                 Retire it with a History line, `YYYY-MM-DD: retired VAULT-3, <why> (#N)`.",
                 "docs/requirements/vault.md:17: VAULT-4 is neither a requirement nor retired. \
-                 Retire it with a History line, `YYYY-MM-DD: retired VAULT-4, <why> (#N)`. This \
-                 warns until v0.5.0, then fails.",
+                 Retire it with a History line, `YYYY-MM-DD: retired VAULT-4, <why> (#N)`.",
             ]
         );
         assert_eq!(
@@ -1728,7 +1726,7 @@ The vault keeps secrets.
                 "gap-retired",
                 &with_history(
                     &area,
-                    "- 2026-12-21: retired VAULT-3 and retired VAULT-4 (#9).\n"
+                    "- 2026-12-18: first recorded (#1).\n- 2026-12-21: retired VAULT-3 and retired VAULT-4 (#9).\n"
                 ),
             ),
             Vec::<String>::new()
@@ -1737,9 +1735,12 @@ The vault keeps secrets.
 
     #[test]
     fn a_retired_id_is_never_reused() {
-        let found = warnings_only(
+        let found = problems(
             "reused",
-            &with_history(AREA, "- 2026-12-21: retired VAULT-2 (#9).\n"),
+            &with_history(
+                AREA,
+                "- 2026-12-18: first recorded (#1).\n- 2026-12-21: retired VAULT-2 (#9).\n",
+            ),
         );
         assert_eq!(found.len(), 1, "{found:#?}");
         assert!(
@@ -1786,12 +1787,16 @@ The vault keeps secrets.
         assert_ne!(without, AREA);
         write(&dir, "docs/requirements/vault.md", &without);
         git(&dir, &["commit", "-q", "-am", "drop VAULT-2"]);
+        let inputs = Inputs {
+            base: Some("main".to_string()),
+            ..Inputs::default()
+        };
         assert_eq!(
-            base_warnings(&dir),
+            strings(&outcome(&dir, &inputs).problems),
             [
                 "docs/requirements/vault.md:17: VAULT-2 was in the area at main, and is now \
                  neither a requirement nor retired. Retire it with a History line, \
-                 `YYYY-MM-DD: retired VAULT-2, <why> (#N)`. This warns until v0.5.0, then fails."
+                 `YYYY-MM-DD: retired VAULT-2, <why> (#N)`."
             ]
         );
         write(
@@ -1799,7 +1804,7 @@ The vault keeps secrets.
             "docs/requirements/vault.md",
             &with_history(
                 &without,
-                "- 2026-12-21: retired VAULT-2, now manual (#9).\n",
+                "- 2026-12-18: first recorded (#1).\n- 2026-12-21: retired VAULT-2, now manual (#9).\n",
             ),
         );
         git(&dir, &["commit", "-q", "-am", "retire VAULT-2"]);
@@ -1845,10 +1850,9 @@ The vault keeps secrets.
             "  Example: one.\n  Example: two.\n",
         );
         assert_eq!(
-            warnings_only("examples", &two),
+            problems("examples", &two),
             [
-                "docs/requirements/vault.md:22: VAULT-2: it has 2 `Example:` lines; a \
-                 requirement has at most one. This warns until v0.5.0, then fails."
+                "docs/requirements/vault.md:22: VAULT-2: it has 2 `Example:` lines; a requirement has at most one."
             ]
         );
     }
@@ -1864,7 +1868,7 @@ The vault keeps secrets.
             ]
         );
         let history = format!(
-            "- 2026-12-21: first recorded{} (#1).\n",
+            "- 2026-12-21: first recorded,{} (#1).\n",
             " and more".repeat(300)
         );
         assert_eq!(
@@ -1955,16 +1959,14 @@ The vault keeps secrets.
             assert!(!ears_opening(&bad.replace('¦', "`")), "{bad}");
         }
         assert!(ears_opening("Nothing here says the keyword."));
-        let found = vague_warnings(
-            "ears",
-            "With ¦--base¦, ¦tend¦ MUST note it."
-                .replace('¦', "`")
-                .as_str(),
+        let area = AREA.replace(
+            "\n## Non-goals",
+            "- **VAULT-3:** With `--base`, `tend` MUST note it.\n  Check: review.\n\n## Non-goals",
         );
+        let found = problems("ears", &area);
         assert!(
-            found.iter().any(|warning| warning
-                .contains("VAULT-3: its text before MUST, SHOULD, or MAY is in neither EARS form")
-                && warning.ends_with("then fails.")),
+            found.iter().any(|problem| problem
+                .contains("VAULT-3: its text before MUST, SHOULD, or MAY is in neither EARS form")),
             "{found:#?}"
         );
     }
@@ -2140,7 +2142,7 @@ The vault keeps secrets.
                 ("docs/requirements/vault.md", AREA),
                 (
                     "README.md",
-                    "[vault](docs/requirements/vault.md) [gone](docs/requirements/gone.md)\n",
+                    "[vault](docs/requirements/vault.md) [gone](docs/requirements/gone.md)\n\n> **Status: working.**\n",
                 ),
             ],
         );
@@ -2156,7 +2158,7 @@ The vault keeps secrets.
             "  Vector: vault/one. It is fast. When so, it isn't.\n  Vector: vault/two\n  Check: demonstration, the manual lock test",
         );
         assert_ne!(cited, AREA);
-        let found = warnings_only("vector-lines", &cited);
+        let found = problems("vector-lines", &cited);
         assert!(
             found.iter().all(|w| w.contains("which has no manifest")),
             "only the citations' own findings: {found:#?}"
