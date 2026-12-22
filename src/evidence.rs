@@ -38,7 +38,7 @@ pub struct Asset {
 }
 
 /// Whether `audited.md`'s text makes the repository audited, as AUDITED-1 reads it, and if so
-/// its `date` when that is a `YYYY-MM-DD` date: `None` when not audited, `Some(None)` when
+/// its `adopted` when that is a `YYYY-MM-DD` date: `None` when not audited, `Some(None)` when
 /// audited with no readable date, so no release is checked (WALKDOCS-2, WALKDOCS-4).
 pub fn since(audited: &str) -> Option<Option<String>> {
     let (front, ..) = split_frontmatter(audited)?;
@@ -50,7 +50,7 @@ pub fn since(audited: &str) -> Option<Option<String>> {
         })
     };
     (value("status") == Some("accepted") && value("scope") == Some("repo")).then(|| {
-        value("date")
+        value("adopted")
             .filter(|date| is_date(date))
             .map(str::to_string)
     })
@@ -182,8 +182,7 @@ mod tests {
     use super::*;
     use crate::report::{RepoReport, Report, Settings};
 
-    const AUDITED: &str =
-        "---\nstatus: accepted\ndate: 2026-12-01\narea: profile\nscope: repo\n---\n\n# Audited\n";
+    const AUDITED: &str = "---\nstatus: accepted\narea: profile\nscope: repo\nadopted: 2026-12-01\n---\n\n# Audited\n";
 
     fn release(tag: &str, published: Option<&str>, assets: &[(&str, Option<&str>)]) -> Release {
         Release {
@@ -225,7 +224,7 @@ mod tests {
     }
 
     #[test]
-    fn releases_since_the_audited_date_are_checked() {
+    fn releases_since_the_adopted_date_are_checked() {
         let releases = [
             release("v0.1.0", Some("2026-11-30T23:59:59Z"), &[]),
             release("v0.2.0", Some("2026-12-01T00:00:00Z"), &[]),

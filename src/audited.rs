@@ -7,7 +7,9 @@ use std::path::Path;
 use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag};
 
 use crate::requirements::{is_area_path, parse_list};
-use crate::tend::{Error, Kind, Problem, TO_BE_WRITTEN, blocks, read, split_frontmatter, staged};
+use crate::tend::{
+    Error, Kind, Problem, TO_BE_WRITTEN, blocks, is_date, read, split_frontmatter, staged,
+};
 
 /// The record that switches the profile on.
 pub const AUDITED: &str = "docs/decisions/audited.md";
@@ -30,6 +32,8 @@ pub struct Profile {
     pub audited: bool,
     /// The audited record's `sources`, when it names any.
     pub sources: Vec<String>,
+    /// The audited record's `adopted` and its line, when it has one (AUDITED-10).
+    pub adopted: Option<(usize, String)>,
 }
 
 /// Reads the profile from `audited.md`, when `files` lists it, warning on a `sources` that isn't
@@ -49,6 +53,7 @@ pub(crate) fn profile(
     let mut status = None;
     let mut scope = None;
     let mut sources = Vec::new();
+    let mut adopted = None;
     for (offset, line) in front.lines().enumerate() {
         let Some((key, value)) = line.split_once(':') else {
             continue;
@@ -57,6 +62,7 @@ pub(crate) fn profile(
         match key {
             "status" => status = Some(value),
             "scope" => scope = Some(value),
+            "adopted" => adopted = Some((offset + 2, value.to_string())),
             "sources" => match parse_list(value) {
                 Some(list) if !list.is_empty() => sources = list,
                 _ => warnings.push(Problem {
@@ -74,6 +80,7 @@ pub(crate) fn profile(
     Ok(Profile {
         audited: status == Some("accepted") && scope == Some("repo"),
         sources,
+        adopted,
     })
 }
 
@@ -100,6 +107,25 @@ pub(crate) fn check(
             }
         }
         problems.extend(template_problem(root, files)?);
+        // The first day releases owe evidence (AUDITED-10).
+        match &profile.adopted {
+            None => problems.push(Problem {
+                path: AUDITED.to_string(),
+                line: 1,
+                message: "the repository is audited, but audited.md has no `adopted`; add \
+                          `adopted: YYYY-MM-DD`, the first day releases owe evidence."
+                    .to_string(),
+            }),
+            Some((line, value)) if !is_date(value) => problems.push(Problem {
+                path: AUDITED.to_string(),
+                line: *line,
+                message: format!(
+                    "adopted is {value:?}; it is a real date, written YYYY-MM-DD, the first day \
+                     releases owe evidence."
+                ),
+            }),
+            Some(_) => {}
+        }
     }
     for path in files
         .iter()
@@ -209,10 +235,10 @@ mod tests {
 
     const RECORD: &str = "---
 status: accepted
-date: 2026-12-21
 area: profile
 scope: repo
 sources: [GDPR, ISO 27001]
+adopted: 2026-12-21
 ---
 
 # Audited
@@ -324,7 +350,8 @@ The vault keeps secrets.
             (
                 Profile {
                     audited: true,
-                    sources: vec!["GDPR".to_string(), "ISO 27001".to_string()]
+                    sources: vec!["GDPR".to_string(), "ISO 27001".to_string()],
+                    adopted: Some((6, "2026-12-21".to_string())),
                 },
                 vec![]
             )
@@ -346,7 +373,7 @@ The vault keeps secrets.
             assert_eq!(profile.sources, Vec::<String>::new());
             assert_eq!(warnings.len(), 1, "{warnings:#?}");
             assert!(
-                warnings[0].starts_with("docs/decisions/audited.md:6: sources is "),
+                warnings[0].starts_with("docs/decisions/audited.md:5: sources is "),
                 "{warnings:#?}"
             );
             assert!(warnings[0].ends_with("then fails."), "{warnings:#?}");
@@ -587,6 +614,55 @@ The vault keeps secrets.
                 .iter()
                 .filter(|warning| warning.contains("left for a person"))
                 .all(|warning| warning.ends_with("then fails."))
+        );
+    }
+    #[test]
+    fn an_audited_record_names_the_day_it_was_adopted() {
+        let adopted = |line: Option<&str>| {
+            let record = match line {
+                Some(line) => RECORD.replace("adopted: 2026-12-21", line),
+                None => RECORD.replace("adopted: 2026-12-21\n", ""),
+            };
+            let dir = repository(&[(AUDITED, &record)]);
+            messages(
+                &crate::tend::check(&dir, &Inputs::default())
+                    .unwrap()
+                    .problems,
+            )
+            .into_iter()
+            .filter(|problem| problem.contains("adopted"))
+            .collect::<Vec<_>>()
+        };
+        assert_eq!(adopted(Some("adopted: 2026-12-21")), Vec::<String>::new());
+        assert_eq!(
+            adopted(None),
+            [
+                "docs/decisions/audited.md:1: the repository is audited, but audited.md has no \
+              `adopted`; add `adopted: YYYY-MM-DD`, the first day releases owe evidence."
+            ]
+        );
+        assert_eq!(
+            adopted(Some("adopted: 2026-02-30")),
+            [
+                "docs/decisions/audited.md:6: adopted is \"2026-02-30\"; it is a real date, written \
+              YYYY-MM-DD, the first day releases owe evidence."
+            ]
+        );
+        // Outside the profile, `adopted` is neither read nor reported.
+        let dir = repository(&[(
+            AUDITED,
+            &RECORD
+                .replace("accepted", "proposed")
+                .replace("adopted: 2026-12-21\n", ""),
+        )]);
+        assert!(
+            !messages(
+                &crate::tend::check(&dir, &Inputs::default())
+                    .unwrap()
+                    .problems
+            )
+            .iter()
+            .any(|problem| problem.contains("adopted")),
         );
     }
 }

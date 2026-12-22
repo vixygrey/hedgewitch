@@ -182,6 +182,12 @@ pub fn check(root: &Path, inputs: &Inputs) -> Result<Outcome, Error> {
         .collect();
     crate::glossary::check(root, &repository.files, &searched, &mut warnings)?;
     crate::vectors::check(root, &repository.files, &mut warnings);
+    crate::history_lines::check(
+        root,
+        &repository.record_paths,
+        &repository.area_paths,
+        &mut warnings,
+    )?;
     crate::status::check(root, &repository.files, &mut warnings)?;
     crate::placement::check(root, &mut warnings)?;
     crate::design::check(root, &repository.files, &mut warnings)?;
@@ -456,13 +462,14 @@ fn parse_record(
             "date" => &mut date,
             "area" => &mut area,
             "scope" => &mut scope,
-            // The audited record names its areas' default sources (AUDITED-2).
-            "sources" if path == crate::audited::AUDITED => continue,
+            // The audited record names its areas' default sources (AUDITED-2), and the day its
+            // releases owe evidence from (AUDITED-10).
+            "sources" | "adopted" if path == crate::audited::AUDITED => continue,
             _ => {
                 problem(
                     number,
                     format!(
-                        "frontmatter has no key {key:?}; the keys are status, date, area, and scope."
+                        "frontmatter has no key {key:?}; the keys are status, area, and scope."
                     ),
                 );
                 continue;
@@ -477,12 +484,7 @@ fn parse_record(
         }
         *slot = Some((number, value.to_string()));
     }
-    for (key, slot) in [
-        ("status", &status),
-        ("date", &date),
-        ("area", &area),
-        ("scope", &scope),
-    ] {
+    for (key, slot) in [("status", &status), ("area", &area), ("scope", &scope)] {
         if slot.is_none() {
             problem(1, format!("frontmatter has no {key}."));
         }
@@ -494,14 +496,6 @@ fn parse_record(
         problem(
             *line,
             format!("status is {value:?}; it is proposed or accepted."),
-        );
-    }
-    if let Some((line, value)) = &date
-        && !is_date(value)
-    {
-        problem(
-            *line,
-            format!("date is {value:?}; it is a real date, written YYYY-MM-DD."),
         );
     }
     if let Some((line, value)) = &scope {
@@ -1278,11 +1272,11 @@ The estate-wide records are [Muniment's](https://github.com/vixygrey/muniment/tr
             .replace("date: 2026-12-18", "date: 2026-02-29")
             .replace("scope: repo", "scope: repo\nowner: me");
         let problems = one_record("frontmatter", &record);
-        assert_eq!(problems.len(), 3, "{problems:#?}");
+        // `date` is allowed, whatever its value; history_lines warns on it (LINES-9).
+        assert_eq!(problems.len(), 2, "{problems:#?}");
         assert!(problems[0].starts_with("docs/decisions/planting.md:2: status is \"superseded\""));
-        assert!(problems[1].starts_with("docs/decisions/planting.md:3: date is \"2026-02-29\""));
         assert!(
-            problems[2]
+            problems[1]
                 .starts_with("docs/decisions/planting.md:6: frontmatter has no key \"owner\"")
         );
     }
@@ -1562,7 +1556,12 @@ The estate-wide records are [Muniment's](https://github.com/vixygrey/muniment/tr
     }
 
     #[test]
-    fn dates_are_real() {
+    fn a_record_needs_no_date() {
+        assert_eq!(
+            one_record("no-date", &RECORD.replace("date: 2026-12-18\n", "")),
+            Vec::<String>::new()
+        );
+        assert!(is_date("2024-02-29"));
         assert!(is_date("2024-02-29"));
         assert!(!is_date("2026-02-29"));
         assert!(!is_date("2026-13-01"));

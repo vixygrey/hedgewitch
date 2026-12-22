@@ -375,6 +375,10 @@ The vault keeps secrets.
 ## Related decisions
 
 - None yet.
+
+## History
+
+- 2026-12-18: first recorded (#1).
 ";
 
 #[test]
@@ -453,6 +457,10 @@ The vault keeps secrets.
 ## Related decisions
 
 - None yet.
+
+## History
+
+- 2026-12-18: first recorded (#1).
 ";
     let dir = checkout("anchored", &[("docs/requirements/vault.md", area)]);
     let path = dir.to_str().unwrap();

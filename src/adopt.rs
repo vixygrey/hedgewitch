@@ -80,8 +80,9 @@ fn draft(path: &str, today: &str) -> String {
     let w = TO_BE_WRITTEN;
     match path {
         AUDITED => format!(
-            "---\nstatus: proposed\ndate: {today}\narea: {w}: the part of the project this governs)\n\
-             scope: repo\nsources: [{w}: the regulations and standards areas answer to)]\n---\n\n\
+            "---\nstatus: proposed\narea: {w}: the part of the project this governs)\n\
+             scope: repo\nsources: [{w}: the regulations and standards areas answer to)]\n\
+             adopted: {w}: the first day releases owe evidence, as YYYY-MM-DD)\n---\n\n\
              # Audited\n\n\
              {w}: the decision paragraph: that this repository follows Muniment's audited profile, \
              why it may face audits, and the cost, in at most three sentences.)\n\n\
@@ -182,7 +183,13 @@ mod tests {
         adopt(&dir, "2026-12-21").unwrap();
         let record = text(&dir, AUDITED);
         assert!(
-            record.starts_with("---\nstatus: proposed\ndate: 2026-12-21\n"),
+            record.starts_with("---\nstatus: proposed\narea: "),
+            "{record}"
+        );
+        assert!(
+            record.contains(
+                "\nadopted: (to be written: the first day releases owe evidence, as YYYY-MM-DD)\n---"
+            ),
             "{record}"
         );
         let files = files(&dir).unwrap();
