@@ -9,6 +9,5 @@ malefica-mcp
 muniment
 quickening
 vixentec-site
-vixygrey
 wychhollow
 wyrdleaf
