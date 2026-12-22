@@ -25,8 +25,9 @@ tend reads the status level from one fixed line in the README and one in AGENTS.
 
 - Nine repositories rewrite their status lines in their adoption issues, Hedgewitch's in #97.
 - A level Muniment adds needs a `tend` release.
-- `press` doesn't set the level to pressed yet.
+- `press` sets each level present to `pressed`, the last on Muniment's list, when it retires a repository ([press](press.md)).
 
 ## History
 
 - 2026-12-21: first recorded (#93).
+- 2026-12-22: `press` sets the level to `pressed`, because it was the one step that changes it (#111); [the old text](https://github.com/vixygrey/hedgewitch/blob/2dfddfb9b97ac3b125765d1adcfe2887613bb5a8/docs/decisions/status-checks.md).
