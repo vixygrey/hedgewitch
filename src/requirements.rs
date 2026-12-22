@@ -1099,6 +1099,9 @@ fn requirement(text: &str, vague: &[Vague]) -> Result<Requirement, String> {
         }
         if line.starts_with("Example:") {
             examples += 1;
+        } else if line.starts_with("Vector:") {
+            // A citation, not the requirement's text (VECTORS-15).
+            metadata_words += count_words(line);
         } else if let Some(value) = line.strip_prefix("Type:") {
             metadata_words += count_words(line);
             kinds += 1;
@@ -2139,5 +2142,19 @@ The vault keeps secrets.
             &strings(&outcome(&dir, &Inputs::default()).problems),
             "README.md:1: the link to docs/requirements/gone.md leads nowhere",
         );
+    }
+    #[test]
+    fn vector_lines_are_not_requirement_text() {
+        let cited = AREA.replace(
+            "  Check: demonstration, the manual lock test",
+            "  Vector: vault/one. It is fast. When so, it isn't.\n  Vector: vault/two\n  Check: demonstration, the manual lock test",
+        );
+        assert_ne!(cited, AREA);
+        let found = warnings_only("vector-lines", &cited);
+        assert!(
+            found.iter().all(|w| w.contains("which has no manifest")),
+            "only the citations' own findings: {found:#?}"
+        );
+        assert_eq!(found.len(), 2, "{found:#?}");
     }
 }
