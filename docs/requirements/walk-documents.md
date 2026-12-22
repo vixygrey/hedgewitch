@@ -18,10 +18,10 @@ Requirements for what `walk` reports from each repository's documents and releas
   Test: `walk::tests::documents_are_read_from_the_default_branch`
 - **WALKDOCS-2:** `walk` MUST check release evidence only in repositories that [AUDITED-1](audited.md) makes audited.
   Test: `evidence::tests::only_audited_repositories_are_checked`
-- **WALKDOCS-3:** `walk` MUST check each release, prereleases included, that isn't a draft and whose `published_at`, as a UTC date, is on or after its repository's `audited.md` `date`.
-  Test: `evidence::tests::releases_since_the_audited_date_are_checked`
-- **WALKDOCS-4:** If `audited.md`'s `date` isn't a `YYYY-MM-DD` date, `walk` MUST check none of that repository's releases.
-  Test: `evidence::tests::releases_since_the_audited_date_are_checked`
+- **WALKDOCS-3:** `walk` MUST check each release, prereleases included, that isn't a draft and whose `published_at`, as a UTC date, is on or after its repository's `audited.md` `adopted`.
+  Test: `evidence::tests::releases_since_the_adopted_date_are_checked`
+- **WALKDOCS-4:** If `audited.md`'s `adopted` is missing or isn't a real calendar date written `YYYY-MM-DD`, `walk` MUST check none of that repository's releases.
+  Test: `evidence::tests::releases_since_the_adopted_date_are_checked`
 - **WALKDOCS-5:** When a checked release has no `SHA256SUMS`, no `tend.txt`, no asset matching `junit*.xml`, or none matching `*.cdx.json`, as case-sensitive globs, `walk` MUST report each one missing, with the repository, tag, and name.
   Test: `evidence::tests::missing_assets_are_reported`
 - **WALKDOCS-6:** When a checked release has neither `matrix.md` nor `matrix.csv`, `walk` MUST report one finding naming both.
@@ -48,7 +48,7 @@ Requirements for what `walk` reports from each repository's documents and releas
 
 ## Non-goals
 
-- Releases published before a repository's `audited.md` `date`.
+- Releases published before a repository's `audited.md` `adopted`.
 - Checking the evidence's contents, such as whether `SHA256SUMS` lists every asset, or verifying attestations' signatures.
 - Changing anything: `walk` reports.
 
@@ -57,3 +57,8 @@ Requirements for what `walk` reports from each repository's documents and releas
 - [Walk document reports](../decisions/walk-document-reports.md)
 - [The walk report](../decisions/walk-report.md)
 - [Reading repositories](../decisions/reading-repositories.md)
+
+## History
+
+- 2026-12-21: first recorded (#100).
+- 2026-12-22: WALKDOCS-3 and WALKDOCS-4 read `adopted` in place of `date`, because Muniment's audited-profile moved the day evidence starts there (#121); [the old text](https://github.com/vixygrey/hedgewitch/blob/fa718ec9d7c0e9e137de595510e9f1e2dc5f02a3/docs/requirements/walk-documents.md).

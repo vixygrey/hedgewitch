@@ -16,7 +16,7 @@ Requirements for `tend --adopt audited`, which drafts what a repository adopting
 
 - **ADOPT-1:** When `--adopt audited` is given, `tend` MUST write each of `docs/decisions/audited.md`, `docs/data-inventory.md`, `docs/threat-model.md`, and `AI-DECLARATION.md` that is missing, with `(to be written` in every value and section that Muniment's audited-profile, data-inventory, threat-model, or authorship-and-review record requires.
   Check: inspection of the drafts in `src/adopt.rs` against those records.
-- **ADOPT-2:** `--adopt audited` MUST write `audited.md` with `status: proposed`, so the profile starts only when a person accepts it.
+- **ADOPT-2:** `--adopt audited` MUST write `audited.md` with `status: proposed`, so the profile starts only when a person accepts it, with no `date` and the frontmatter line `adopted: (to be written: the first day releases owe evidence, as YYYY-MM-DD)`.
   Test: `adopt::tests::the_audited_record_starts_proposed`
 - **ADOPT-3:** `--adopt audited` MUST add `type: (to be written)` as the last frontmatter key of each area that has frontmatter but no `type`.
   Test: `adopt::tests::areas_gain_a_type`
@@ -44,3 +44,8 @@ Requirements for `tend --adopt audited`, which drafts what a repository adopting
 
 - [Audited profile checks](../decisions/audited-profile-checks.md)
 - [tend --migrate](../decisions/tend-migrate.md), whose placeholders `--adopt` follows
+
+## History
+
+- 2026-12-21: first recorded (#99).
+- 2026-12-22: ADOPT-2 writes `adopted` and no `date`, because Muniment's record-format and audited-profile changed (#121); [the old text](https://github.com/vixygrey/hedgewitch/blob/fa718ec9d7c0e9e137de595510e9f1e2dc5f02a3/docs/requirements/adopt.md).
