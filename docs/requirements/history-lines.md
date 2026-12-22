@@ -1,5 +1,7 @@
 ---
 area: history-lines
+type: functional
+sources: [Muniment]
 paths: [src/history_lines.rs, src/tend.rs, src/requirements.rs]
 anchored: false
 ---

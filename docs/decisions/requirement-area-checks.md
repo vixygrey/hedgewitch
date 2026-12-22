@@ -1,6 +1,5 @@
 ---
 status: accepted
-date: 2026-12-18
 area: tend
 scope: repo
 ---

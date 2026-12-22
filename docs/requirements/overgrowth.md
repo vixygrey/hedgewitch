@@ -1,5 +1,7 @@
 ---
 area: overgrowth
+type: functional
+sources: [the maintainer]
 paths: [src/overgrowth.rs, src/npm.rs, src/flake_inputs.rs]
 anchored: false
 ---
@@ -23,11 +25,11 @@ Overgrowth is dependencies behind their newest release, possibly unused, or pinn
 - **GROW-4:** Without `--build`, a direct dependency of any kind whose name as Rust writes it appears as a whole word in none of its package's `.rs` files, nested packages' aside, MUST be reported possibly unused, naming the method.
   Test: `overgrowth::tests::names_are_matched_as_whole_words`, `overgrowth::tests::unused_dependencies_are_found_in_each_package`
 - **GROW-5:** `walk --build` MUST run `cargo check --workspace --all-targets --locked --message-format=json` from the cache directory, with `unused_crate_dependencies` on through `CARGO_ENCODED_RUSTFLAGS`, keeping output in the cache's `targets/<owner>/<repo>`.
-  Check: review of `src/overgrowth.rs`.
+  Check: inspection of `src/overgrowth.rs`.
 - **GROW-6:** With `--build`, a crate MUST be unused where Cargo's `unused_dependencies` lint names it, or where every unit that receives it reports it through rustc; walk reads both.
   Test: `overgrowth::tests::cargos_own_lint_is_read_from_its_warnings`, `overgrowth::tests::rustcs_reports_count_a_crate_unused_only_where_every_unit_that_receives_it_agrees`
 - **GROW-7:** A project that doesn't compile under `--build` MUST be an error for its repository, keeping the static scan's findings, labelled as such.
-  Check: review of `src/overgrowth.rs`.
+  Check: inspection of `src/overgrowth.rs`.
 - **GROW-8:** Every directory with a committed `package.json` and a pnpm or npm lockfile beside it MUST be checked, with pnpm's workspace members; any other `package.json` MUST be noted.
   Test: `npm::tests::each_lockfile_with_a_manifest_is_a_project`, `npm::tests::manifests_no_lockfile_covers_are_noted`
 - **GROW-9:** Locked versions MUST come from `pnpm list --lockfile-only` or `npm ls --package-lock-only` in a temporary checkout, run from the cache directory, ignoring `.pnpmfile.cjs` and with pnpm's version switching off.
@@ -39,7 +41,7 @@ Overgrowth is dependencies behind their newest release, possibly unused, or pinn
 - **GROW-12:** Findings MUST share the `outdated` and `possibly_unused` kinds, with `ecosystem` `cargo` or `npm`.
   Test: `report::tests::the_report_matches_its_schema`
 - **GROW-13:** A missing `cargo`, `pnpm`, or `npm` MUST be an error for the repositories that need it, and the walk goes on.
-  Check: review of `src/overgrowth.rs` and `src/npm.rs`.
+  Check: inspection of `src/overgrowth.rs` and `src/npm.rs`.
 - **GROW-14:** Every committed `flake.lock` MUST be read without Nix, and a `flake.nix` without one noted. Only direct inputs are judged; a following input through the one it follows, and one without `lastModified` not at all.
   Test: `flake_inputs::tests::direct_inputs_with_times_are_read`
 - **GROW-15:** An input MUST be stale when its `lastModified` is more than `stale-input-days`, 90 by default, before the walk, giving its name, source, revision, date, and age; the report's `settings` states the limit.
@@ -55,3 +57,7 @@ Overgrowth is dependencies behind their newest release, possibly unused, or pinn
 - [Cargo overgrowth](../decisions/cargo-overgrowth.md)
 - [JavaScript overgrowth](../decisions/javascript-overgrowth.md)
 - [Stale flake inputs](../decisions/stale-flake-inputs.md)
+
+## History
+
+- 2026-12-18: first recorded, from the numbered ADRs (#65).

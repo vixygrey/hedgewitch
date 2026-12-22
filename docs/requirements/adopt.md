@@ -1,5 +1,7 @@
 ---
 area: adopt
+type: functional
+sources: [Muniment]
 paths: [src/adopt.rs]
 anchored: false
 ---

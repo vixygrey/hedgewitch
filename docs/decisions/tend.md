@@ -1,6 +1,5 @@
 ---
 status: accepted
-date: 2026-12-18
 area: tend
 scope: repo
 ---
@@ -32,7 +31,7 @@ tend checks a repository's decision records, requirement areas, and links from i
 
 ## History
 
-- 2026-12-18: decided as ADR-0018; [its last text](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0018-tend-decision-records.md).
+- 2026-12-18: first recorded, from [ADR-0018](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0018-tend-decision-records.md) (#59).
 - 2026-12-18: decided as ADR-0020; [its last text](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0020-tend-decision-paragraph.md).
 - 2026-12-18: moved to this topic file, with its detailed rules in [tend.md](../requirements/tend.md) (#65).
 - 2026-12-18: tend checks requirement areas too, and warns where a rule says "about" (#61); [the old text](https://github.com/vixygrey/hedgewitch/blob/cdbfabdee6e25b04c2eed9230088117b1d0ddcb2/docs/decisions/tend.md).

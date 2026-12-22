@@ -1,5 +1,7 @@
 ---
 area: walk
+type: functional
+sources: [the maintainer]
 paths: [src/walk.rs, src/report.rs, src/terminal.rs, src/leavings.rs, src/slow_roots.rs, schema/**]
 anchored: false
 ---
@@ -25,11 +27,11 @@ Requirements for `hedgewitch walk` and its report, in the format Muniment's [req
 - **WALK-5:** A grounds file that can't be read, or `gh` without credentials, MUST stop the walk at once with exit status 1.
   Test: `walk_stops_when_the_grounds_file_is_missing`, `walk_stops_when_gh_has_no_credentials`
 - **WALK-6:** The report's `schema_version` MUST stay the same when a field is added, and increase when one is removed, renamed, or changes meaning.
-  Check: review of every change to `schema/`.
+  Check: inspection of every change to `schema/`.
 - **WALK-7:** Each version's schema MUST forbid fields it doesn't name, and `walk --json` MUST validate against the current one.
   Test: `report::tests::the_report_matches_its_schema`, `report::tests::the_schema_rejects_fields_it_doesnt_name`, `walk_json_matches_its_schema_and_unreadable_repositories_exit_1`
 - **WALK-8:** The README MUST document the report's schema and where its file is.
-  Check: the README's report section links `schema/`.
+  Check: inspection of the README's report section, which links `schema/`.
 - **WALK-9:** A job's siblings MUST be the other jobs of its workflow file, each matrix job counting as its own; a workflow with one job MUST NOT be judged.
   Test: `slow_roots::tests::a_workflow_with_one_job_is_never_judged`
 - **WALK-10:** The `slow-roots` check MUST read each active workflow's latest `runs` successful runs on the default branch, and take a job's median over the runs it succeeded in.
@@ -41,7 +43,7 @@ Requirements for `hedgewitch walk` and its report, in the format Muniment's [req
 - **WALK-13:** `runs` MUST be 1 to 100, `needed` 1 to `runs`, `ratio` above 1, and `floor-seconds` 0 or more. The report's `settings` MUST state the values used, and its notes MUST NOT change the exit status.
   Test: `grounds::tests::slow_roots_settings_out_of_range_are_errors`, `grounds::tests::slow_roots_settings_are_read`
 - **WALK-14:** Slow roots SHOULD read each run's jobs up to 8 at a time.
-  Check: review of `src/slow_roots.rs`.
+  Check: inspection of `src/slow_roots.rs`.
 
 ## Non-goals
 
@@ -54,3 +56,7 @@ Requirements for `hedgewitch walk` and its report, in the format Muniment's [req
 - [Slow roots](../decisions/slow-roots.md)
 - [Reading repositories](../decisions/reading-repositories.md)
 - Drift, glyphs, mastheads, and shared files: [drift.md](drift.md)
+
+## History
+
+- 2026-12-18: first recorded, from the numbered ADRs (#65).

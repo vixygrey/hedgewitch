@@ -1,6 +1,5 @@
 ---
 status: accepted
-date: 2026-12-21
 area: walk
 scope: repo
 ---
@@ -31,5 +30,5 @@ The cost is more GitHub requests per walk.
 
 ## History
 
-- 2026-12-21: first recorded (#100), with the closed-marker report moved from #91.
+- 2026-12-21: first recorded, with the closed-marker report moved from #91 (#100).
 - 2026-12-22: evidence starts at `adopted`, because records no longer carry `date` (#121); [the old text](https://github.com/vixygrey/hedgewitch/blob/fa718ec9d7c0e9e137de595510e9f1e2dc5f02a3/docs/decisions/walk-document-reports.md).

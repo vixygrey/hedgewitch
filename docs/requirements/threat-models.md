@@ -1,5 +1,7 @@
 ---
 area: threat-models
+type: functional
+sources: [Muniment]
 paths: [src/threats.rs]
 anchored: false
 ---
@@ -57,3 +59,7 @@ Each failure here warns until v0.5.0, then fails, as [TEND-15](tend.md) sets out
 
 - [Threat model checks](../decisions/threat-model-checks.md)
 - Muniment's [threat-model](https://github.com/vixygrey/muniment/blob/main/docs/decisions/threat-model.md)
+
+## History
+
+- 2026-12-21: first recorded (#90).

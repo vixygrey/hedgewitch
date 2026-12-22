@@ -1,5 +1,7 @@
 ---
 area: status
+type: functional
+sources: [Muniment]
 paths: [src/status.rs]
 anchored: false
 ---
@@ -41,3 +43,7 @@ Each failure here warns until v0.5.0, then fails, as [TEND-15](tend.md) sets out
 
 - [Status checks](../decisions/status-checks.md)
 - Muniment's [status](https://github.com/vixygrey/muniment/blob/main/docs/decisions/status.md) record
+
+## History
+
+- 2026-12-21: first recorded (#93).

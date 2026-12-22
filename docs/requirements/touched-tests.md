@@ -1,5 +1,7 @@
 ---
 area: touched-tests
+type: functional
+sources: [Muniment]
 paths: [src/touched.rs]
 anchored: false
 ---
@@ -43,3 +45,7 @@ Requirements for how `tend --base` notes the requirements whose tests a change t
 
 - [Touched tests](../decisions/touched-tests.md)
 - [Requirement area checks](../decisions/requirement-area-checks.md)
+
+## History
+
+- 2026-12-21: first recorded (#88).

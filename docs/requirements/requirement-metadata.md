@@ -1,5 +1,7 @@
 ---
 area: requirement-metadata
+type: functional
+sources: [Muniment]
 paths: [src/requirements.rs, src/matrix.rs]
 anchored: false
 ---
@@ -44,3 +46,7 @@ Requirements for how `tend` reads each requirement's type, source, rationale, an
 
 - [Requirement area checks](../decisions/requirement-area-checks.md)
 - [Traceability matrix](../decisions/traceability-matrix.md)
+
+## History
+
+- 2026-12-21: first recorded (#98).

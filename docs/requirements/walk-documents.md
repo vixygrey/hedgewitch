@@ -1,5 +1,7 @@
 ---
 area: walk-documents
+type: functional
+sources: [Muniment]
 paths: [src/evidence.rs, src/reviews.rs, src/markers.rs]
 anchored: false
 ---

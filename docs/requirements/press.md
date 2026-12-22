@@ -1,5 +1,7 @@
 ---
 area: press
+type: functional
+sources: [the maintainer]
 paths: [src/press.rs]
 anchored: false
 ---

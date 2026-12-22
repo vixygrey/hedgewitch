@@ -7,8 +7,8 @@ People should start with the [README](README.md), [CONTRIBUTING.md](CONTRIBUTING
 
 Hedgewitch is a Rust command-line tool that checks every repository you own for stale dependencies, leftover files, and descriptions that have drifted from the house style, and turns what it finds into pull requests for you to review. It can also retire a project on purpose: a final release, a note saying why, and an archive.
 
-**Current status: early development.**
-`hedgewitch walk` works, reporting leavings, drift, overgrowth in Cargo, pnpm, and npm projects and flake inputs, slow roots, and bare soil; `hedgewitch prune` cuts leavings; and `hedgewitch press` retires a repository. `walk --build` confirms unused crates with the compiler. `hedgewitch tend` checks a repository's decision records, their index, and its requirement areas from inside its checkout, and `tend --migrate` drafts topic files from numbered records; `action.yml` runs `tend` in other repositories' CI. Other kinds of cut are specified in the README and the issues, and not built yet.
+**Current status: released.**
+What works, and what doesn't yet, is in the [README](README.md)'s status.
 The accepted decisions are in [docs/decisions/](docs/decisions/).
 Update this section as soon as that stops being true.
 
@@ -169,7 +169,7 @@ Refs: #<issue>
 ### Pull requests
 
 - **Title:** a Conventional Commit summary.
-- **Body:** `Closes #N`; what changed and why; the decision records affected; how it was verified (tests, lint, manual checks); any follow-up issues opened. The pull request template has a heading for each.
+- **Body:** `Closes #N`; what changed and why; the decision records affected; the requirements affected, with the cold-read note, or "None." rather than a deleted heading; how it was verified (tests, lint, manual checks); any follow-up issues opened. The pull request template has a heading for each.
 - **Size:** small enough to review in one sitting.
 - **Land** with GitHub's **Create a merge commit** button, the only merge method the repository allows:
   1. Rebase the branch on the current `main`, so the merge commit holds the same files CI tested.

@@ -1,5 +1,7 @@
 ---
 area: placement
+type: functional
+sources: [Muniment]
 paths: [src/placement.rs]
 anchored: false
 ---
@@ -41,3 +43,7 @@ These only ever warn: [TEND-15](tend.md)'s move to failing doesn't apply.
 
 - [Document placement](../decisions/document-placement.md)
 - Muniment's [project-documents](https://github.com/vixygrey/muniment/blob/main/docs/decisions/project-documents.md)
+
+## History
+
+- 2026-12-21: first recorded (#94).

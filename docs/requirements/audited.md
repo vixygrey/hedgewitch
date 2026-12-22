@@ -1,5 +1,7 @@
 ---
 area: audited
+type: functional
+sources: [Muniment]
 paths: [src/audited.rs]
 anchored: false
 ---

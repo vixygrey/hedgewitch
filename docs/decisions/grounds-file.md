@@ -1,6 +1,5 @@
 ---
 status: accepted
-date: 2026-12-18
 area: configuration
 scope: repo
 ---
@@ -29,5 +28,5 @@ The grounds file lives in the user's config directory, and anything in it Hedgew
 
 ## History
 
-- 2026-12-14: decided as ADR-0007; [its last text](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0007-grounds-file.md).
+- 2026-12-14: first recorded, from [ADR-0007](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0007-grounds-file.md) (#2).
 - 2026-12-18: moved to this topic file (#65).

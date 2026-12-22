@@ -1,5 +1,7 @@
 ---
 area: branches
+type: functional
+sources: [the maintainer]
 paths: [src/branches.rs]
 anchored: false
 ---
@@ -40,3 +42,7 @@ Merged branches are branches whose work has landed; `walk` reports them and `pru
 
 - [Merged branches](../decisions/merged-branches.md)
 - [Prune](../decisions/prune.md)
+
+## History
+
+- 2026-12-18: first recorded (#48).
