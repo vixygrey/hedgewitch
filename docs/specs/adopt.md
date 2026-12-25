@@ -1,5 +1,5 @@
 ---
-area: adopt
+spec: adopt
 type: functional
 sources: [Muniment]
 paths: [src/adopt.rs]
@@ -22,7 +22,7 @@ Requirements for `tend --adopt audited`, which drafts what a repository adopting
 - **ADOPT-2:** `--adopt audited` MUST write `audited.md` with `status: proposed`, so the profile starts only when a person accepts it, with no `date` and the frontmatter line `adopted: (to be written: the first day releases owe evidence, as YYYY-MM-DD)`.
   Test: `adopt::tests::the_audited_record_starts_proposed`
   Why: [audited-profile-checks](../decisions/audited-profile-checks.md)
-- **ADOPT-3:** `--adopt audited` MUST add `type: (to be written)` as the last frontmatter key of each area that has frontmatter but no `type`.
+- **ADOPT-3:** `--adopt audited` MUST add `type: (to be written)` as the last frontmatter key of each spec that has frontmatter but no `type`.
   Test: `adopt::tests::areas_gain_a_type`
   Why: [audited-profile-checks](../decisions/audited-profile-checks.md)
 - **ADOPT-4:** `--adopt` MUST change nothing else in a file that exists.

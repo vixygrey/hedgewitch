@@ -1,5 +1,5 @@
 ---
-area: history-lines
+spec: history-lines
 type: functional
 sources: [Muniment]
 paths: [src/history_lines.rs, src/tend.rs, src/requirements.rs]
@@ -8,7 +8,7 @@ anchored: false
 
 # History lines
 
-Requirements for how `tend` checks the History of records and areas, as Muniment's [record-format](https://github.com/vixygrey/muniment/blob/main/docs/decisions/record-format.md) sets out.
+Requirements for how `tend` checks the History of records and specs, as Muniment's [record-format](https://github.com/vixygrey/muniment/blob/main/docs/decisions/record-format.md) sets out.
 
 ## Purpose
 
@@ -18,17 +18,17 @@ Each failure here warns in versions before v0.5.0 and fails from it, as [TEND-15
 
 ## Requirements
 
-- **LINES-1:** `tend` MUST check the History items of each `docs/decisions/*.md` and `docs/requirements/*.md` other than `README.md` and `_template.md`, as LINES-2 to LINES-9 set out, an item being read as [HISTORY-8](history.md) reads it, and a failure naming its first line.
+- **LINES-1:** `tend` MUST check the History items of each `docs/decisions/*.md` and `docs/specs/*.md` other than `README.md` and `_template.md`, as LINES-2 to LINES-9 set out, an item being read as [HISTORY-8](history.md) reads it, and a failure naming its first line.
   Test: `history_lines::tests::records_and_areas_are_checked`
   Why: [history-line-checks](../decisions/history-line-checks.md)
-- **LINES-2:** If an area has no `## History` heading, or its History has no items, `tend` MUST fail, saying it needs a first item such as `YYYY-MM-DD: first recorded (#N).`
+- **LINES-2:** If a spec has no `## History` heading, or its History has no items, `tend` MUST fail, saying it needs a first item such as `YYYY-MM-DD: first recorded (#N).`
   Test: `history_lines::tests::an_area_needs_a_history`
   Why: [history-line-checks](../decisions/history-line-checks.md)
 - **LINES-3:** If an item's date is earlier than the item before it, `tend` MUST fail on that item, whatever the items' dates; equal dates pass.
   Test: `history_lines::tests::items_run_oldest_first`
   Why: [history-line-checks](../decisions/history-line-checks.md)
 - **LINES-4:** If the first item isn't its date, a colon and a space, `first recorded`, optionally a comma and any text, then a space and `(<refs>).` ending the item, `(<refs>)` being its last parenthesised group, `tend` MUST fail, matching case-sensitively.
-  Example: `2026-12-21: first recorded, from [requirement-areas](requirement-areas.md) (#15).` passes.
+  Example: `2026-12-21: first recorded, from [specs](specs.md) (#15).` passes.
   Test: `history_lines::tests::the_first_item_is_first_recorded`
   Why: [history-line-checks](../decisions/history-line-checks.md)
 - **LINES-5:** `tend` MUST read `<refs>` as one or more refs joined by a comma and a space, each `#N`, `owner/repo#N`, or a Markdown link whose text is `#N`, `repo#N`, or `owner/repo#N`, N being a positive integer and a link's target unchecked.
@@ -51,7 +51,7 @@ Each failure here warns in versions before v0.5.0 and fails from it, as [TEND-15
 
 - Whether a change line's `because` clause gives a real reason: review checks that.
 - The ending of items dated before 2026-12-22, other than a first item: Muniment's record-format leaves them as written.
-- `date` in an area's frontmatter: areas have none.
+- `date` in a spec's frontmatter: specs have none.
 - Links into other repositories, and commits a shallow clone lacks: `tend` runs offline.
 
 ## Related decisions

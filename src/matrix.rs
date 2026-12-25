@@ -31,7 +31,7 @@ pub enum Format {
 /// The header labels, in column order.
 pub const HEADERS: [&str; 7] = [
     "ID",
-    "Area",
+    "Spec",
     "Type",
     "Source",
     "Rationale",
@@ -117,7 +117,7 @@ mod tests {
         ];
         assert_eq!(
             render(&rows, Format::Markdown),
-            "| ID | Area | Type | Source | Rationale | Method | Tests or check |\n\
+            "| ID | Spec | Type | Source | Rationale | Method | Tests or check |\n\
              | --- | --- | --- | --- | --- | --- | --- |\n\
              | AUDIT-1 | audit | security | GDPR, ISO 27001 | docs/decisions/vault.md | test | vault::tests::a \\| b |\n\
              | VAULT-9 | vault | security | GDPR, ISO 27001 | docs/decisions/vault.md | test | vault::tests::a \\| b |\n\
@@ -127,7 +127,7 @@ mod tests {
         quoted.proof = "inspection of \"the\" log".to_string();
         assert_eq!(
             render(&[quoted], Format::Csv),
-            "ID,Area,Type,Source,Rationale,Method,Tests or check\r\n\
+            "ID,Spec,Type,Source,Rationale,Method,Tests or check\r\n\
              VAULT-1,vault,security,\"GDPR, ISO 27001\",docs/decisions/vault.md,test,\
              \"inspection of \"\"the\"\" log\"\r\n"
         );

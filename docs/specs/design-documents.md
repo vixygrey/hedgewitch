@@ -1,5 +1,5 @@
 ---
-area: design-documents
+spec: design-documents
 type: functional
 sources: [Muniment]
 paths: [src/design.rs]
@@ -12,8 +12,8 @@ Requirements for how `tend` checks design documents, as Muniment's [design-docum
 
 ## Purpose
 
-`tend` fails a design file that is too long, says nothing of its status, decisions, and areas, or marks design not built without its issue.
-Each failure here warns until v0.5.0, then fails, as [TEND-15](tend.md) sets out.
+`tend` fails a design file that is too long, says nothing of its status, decisions, and specs, or marks design not built without its issue.
+A design file's `areas`, for `specs`, warns until v0.7.0, then fails, as [TEND-15](tend.md) sets out.
 
 ## Requirements
 
@@ -30,14 +30,14 @@ Each failure here warns until v0.5.0, then fails, as [TEND-15](tend.md) sets out
   Example: `docs/design.md:1: the design has 2612 words; split it by subject into docs/design/<subject>.md.`
   Test: `design::tests::prose_past_2500_words_fails`, `design::tests::code_blocks_are_not_counted`
   Why: [design-document-checks](../decisions/design-document-checks.md)
-- **DESIGN-5:** If a design file has no frontmatter, or its keys are not exactly `status`, `decisions`, and `areas`, each once in any order, `tend` MUST fail.
+- **DESIGN-5:** If a design file has no frontmatter, or its keys are not exactly `status`, `decisions`, and `specs`, or `areas` in its place as DESIGN-13 reads it, each once in any order, `tend` MUST fail.
   Test: `design::tests::the_frontmatter_holds_status_decisions_and_areas`
   Why: [design-document-checks](../decisions/design-document-checks.md)
-- **DESIGN-6:** If `status` is not exactly `built`, `partly-built`, or `planned`, or `decisions` or `areas` is not a `[a, b]` list of bare names, `tend` MUST fail.
+- **DESIGN-6:** If `status` is not exactly `built`, `partly-built`, or `planned`, or `decisions` or `specs` is not a `[a, b]` list of bare names, `tend` MUST fail.
   Example: `decisions: []` passes.
   Test: `design::tests::the_frontmatter_holds_status_decisions_and_areas`
   Why: [design-document-checks](../decisions/design-document-checks.md)
-- **DESIGN-7:** If a name in `decisions` holds `/` or is no file `docs/decisions/<name>.md`, or one in `areas` holds `/` or is no file `docs/requirements/<name>.md`, `tend` MUST fail.
+- **DESIGN-7:** If a name in `decisions` holds `/` or is no file `docs/decisions/<name>.md`, or one in `specs` holds `/` or is no file `docs/specs/<name>.md`, `tend` MUST fail.
   Test: `design::tests::named_decisions_and_areas_must_exist`
   Why: [design-document-checks](../decisions/design-document-checks.md)
 - **DESIGN-8:** If a line outside code starts `> **Target design, not built:**` and the rest is not a space, then `#N.` or `owner/repo#N.` with N a whole number from 1, and nothing more, `tend` MUST fail.
@@ -56,12 +56,15 @@ Each failure here warns until v0.5.0, then fails, as [TEND-15](tend.md) sets out
   Example: `| Design | Status |`, then rows such as `| [Sync](sync.md) | partly-built |`, sorted by title byte by byte, then by file name.
   Test: `design::tests::index_writes_the_design_table`
   Why: [design-document-checks](../decisions/design-document-checks.md)
+- **DESIGN-13:** If a design file's frontmatter holds `areas` and no `specs`, `tend` MUST read `areas` as DESIGN-5 to DESIGN-7 read `specs`, and warn that it becomes `specs`, failing instead from v0.7.0.
+  Test: `design::tests::an_areas_key_warns_until_v0_7_0`
+  Why: [tend](../decisions/tend.md)
 
 ## Non-goals
 
 - Requiring design documents.
 - Reporting a marker whose issue is closed: `walk` does that, needing GitHub.
-- Whether a design restates a record or an area: that is review's.
+- Whether a design restates a record or a spec: that is review's.
 
 ## Related decisions
 
@@ -73,3 +76,4 @@ Each failure here warns until v0.5.0, then fails, as [TEND-15](tend.md) sets out
 
 - 2026-12-21: first recorded (#91).
 - 2026-12-22: requirements link the record that explains them, because Muniment's requirement-metadata asks for it (#131); [the old text](https://github.com/vixygrey/hedgewitch/blob/bd214d360c9efea9b46a8c978c3caff158b8320a/docs/requirements/design-documents.md).
+- 2026-12-25: design frontmatter names `specs`, DESIGN-13 lets `areas` warn until v0.7.0, and DESIGN-5 accepts it in place of `specs`, because Muniment's design-documents renames it (#144); [the old text](https://github.com/vixygrey/hedgewitch/blob/9c056c4bf60acb7928d8d8bc3f3b5911aebdeb9c/docs/requirements/design-documents.md).

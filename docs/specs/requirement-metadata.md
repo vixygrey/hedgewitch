@@ -1,5 +1,5 @@
 ---
-area: requirement-metadata
+spec: requirement-metadata
 type: functional
 sources: [Muniment]
 paths: [src/requirements.rs, src/matrix.rs]
@@ -16,16 +16,16 @@ Requirements for how `tend` reads each requirement's type, source, rationale, an
 
 ## Requirements
 
-- **META-1:** `tend` MUST accept an area's frontmatter `type`, exactly one of `functional`, `security`, `privacy`, `safety`, `regulatory`, or `performance`, and `sources`, a `[a, b]` list, each optional.
+- **META-1:** `tend` MUST accept a spec's frontmatter `type`, exactly one of `functional`, `security`, `privacy`, `safety`, `regulatory`, or `performance`, and `sources`, a `[a, b]` list, each optional.
   Test: `requirements::tests::an_area_names_its_type_and_sources`
   Why: [requirement-metadata](https://github.com/vixygrey/muniment/blob/main/docs/decisions/requirement-metadata.md)
-- **META-2:** `tend` MUST accept, among a requirement's indented lines and in any order, one `Type:` line from the same list and one `Source:` line, a comma-separated list replacing its area's `sources` for that requirement.
+- **META-2:** `tend` MUST accept, among a requirement's indented lines and in any order, one `Type:` line from the same list and one `Source:` line, a comma-separated list replacing its spec's `sources` for that requirement.
   Test: `requirements::tests::a_requirement_overrides_its_areas_type_and_source`
   Why: [requirement-metadata](https://github.com/vixygrey/muniment/blob/main/docs/decisions/requirement-metadata.md)
-- **META-3:** If an area's `type` or a `Type:` line is not on the list, or a requirement has two `Type:` or two `Source:` lines, `tend` MUST fail.
+- **META-3:** If a spec's `type` or a `Type:` line is not on the list, or a requirement has two `Type:` or two `Source:` lines, `tend` MUST fail.
   Test: `requirements::tests::a_type_off_the_list_or_a_second_override_fails`
   Why: [requirement-metadata](https://github.com/vixygrey/muniment/blob/main/docs/decisions/requirement-metadata.md)
-- **META-4:** If an area has no `type`, or no or an empty `sources`, `tend` MUST warn, even where every requirement overrides it.
+- **META-4:** If a spec has no `type`, or no or an empty `sources`, `tend` MUST warn, even where every requirement overrides it.
   Test: `requirements::tests::an_area_without_type_or_sources_warns`
   Why: [requirement-metadata](https://github.com/vixygrey/muniment/blob/main/docs/decisions/requirement-metadata.md)
 - **META-5:** If a requirement has no Markdown link to a `docs/decisions/*.md` file, in this repository or another, in its sentences or on a `Why:` line, `tend` MUST warn.
@@ -34,7 +34,7 @@ Requirements for how `tend` reads each requirement's type, source, rationale, an
 - **META-6:** If a `Check:` line's first run of letters is not inspection, analysis, or demonstration, compared without regard to case, `tend` MUST warn.
   Test: `requirements::tests::a_check_starts_with_its_method`
   Why: [requirement-metadata](https://github.com/vixygrey/muniment/blob/main/docs/decisions/requirement-metadata.md)
-- **META-7:** `tend` MUST NOT count `Type:`, `Source:`, or `Why:` lines toward an area's words, for the 700-word warning or the 800-word limit.
+- **META-7:** `tend` MUST NOT count `Type:`, `Source:`, or `Why:` lines toward a spec's words, for the 700-word warning or the 800-word limit.
   Test: `requirements::tests::metadata_lines_are_outside_the_word_count`
   Why: [requirement-metadata](https://github.com/vixygrey/muniment/blob/main/docs/decisions/requirement-metadata.md)
 - **META-8:** When `--matrix` is given, `tend` MUST print the matrix [traceability-matrix](../decisions/traceability-matrix.md) sets out on standard output, whatever its checks find.
@@ -53,7 +53,7 @@ Requirements for how `tend` reads each requirement's type, source, rationale, an
 
 ## Related decisions
 
-- [Requirement area checks](../decisions/requirement-area-checks.md)
+- [Spec checks](../decisions/spec-checks.md)
 - [Traceability matrix](../decisions/traceability-matrix.md)
 - Muniment's [requirement-metadata](https://github.com/vixygrey/muniment/blob/main/docs/decisions/requirement-metadata.md), which META-1 to META-7 check
 

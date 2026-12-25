@@ -15,7 +15,7 @@ The cost is that a name also used outside its test can be noted wrongly.
 - A test's short name is its `Test:` name after the last `::`.
 - A changed line's enclosing lines are those above it, each indented less than every non-blank line between, as functions enclose their bodies in most languages.
 - Notes are a report: they never change the exit status, and aren't counted as warnings.
-- [touched-tests](../requirements/touched-tests.md) has the rules.
+- [touched-tests](../specs/touched-tests.md) has the rules.
 
 ## Options considered
 

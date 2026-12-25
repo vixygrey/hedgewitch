@@ -14,7 +14,7 @@ walk compares the shared files the grounds file lists with a baseline repository
 - The baseline's copy of `.github/dependabot.yml` is `dot-github/dependabot.yml` in that directory, as Quickening names its templates.
 - `file` must match the baseline's copy byte for byte; `sections` must contain every `##` heading of the baseline's copy, outside fenced code, and may add its own.
 - A missing file is drift; an unreadable baseline, or one lacking a listed file, is an error in every repository's report.
-- [drift.md](../requirements/drift.md) has the details.
+- [drift.md](../specs/drift.md) has the details.
 
 ## Options considered
 

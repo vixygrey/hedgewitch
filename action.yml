@@ -3,7 +3,7 @@
 # (docs/decisions/github-action.md). Pin it to a full commit SHA, with the version in a
 # comment, and let Dependabot move it.
 name: Hedgewitch tend
-description: Check a repository's decision records and requirement areas with hedgewitch tend.
+description: Check a repository's decision records and specs with hedgewitch tend.
 author: vixygrey
 branding:
   icon: check-circle
@@ -16,12 +16,12 @@ inputs:
   tests:
     description: >
       A file holding the output of the repository's test-listing command, such as
-      `cargo test -- --list`. Anchored requirement areas need it.
+      `cargo test -- --list`. Anchored specs need it.
     default: ""
   base:
     description: >
       The commit a pull request starts from, such as origin/main, fetched in the checkout.
-      An anchored requirement area fails when the change touches its paths but not the area.
+      An anchored spec fails when the change touches its paths but not the spec.
     default: ""
 
 runs:

@@ -1,5 +1,5 @@
 ---
-area: history
+spec: history
 type: functional
 sources: [Muniment]
 paths: [src/history.rs]
@@ -32,7 +32,7 @@ Requirements for `tend --history`, which gathers the Spec changes section of rel
 - **HISTORY-5:** If `--history` comes with `--index`, `--migrate`, `--matrix`, `--tests`, or `--base`, or `--since` comes without `--history`, `tend` MUST print a usage error and exit 2.
   Test: `tend_history_refuses_other_modes`
   Why: [spec-history](../decisions/spec-history.md)
-- **HISTORY-6:** `tend` MUST compare, as committed at `HEAD` and at the base and never from the working tree, each `docs/decisions/*.md` and `docs/requirements/*.md` other than `README.md` and `_template.md`, and `docs/threat-model.md`.
+- **HISTORY-6:** `tend` MUST compare, as committed at `HEAD` and at the base and never from the working tree, each `docs/decisions/*.md` and `docs/specs/*.md` other than `README.md` and `_template.md`, and `docs/threat-model.md`.
   Test: `history::tests::records_areas_and_the_threat_model_are_read`
   Why: [spec-history](../decisions/spec-history.md)
 - **HISTORY-7:** When git's rename detection, at its default similarity, pairs a file at `HEAD` with another path at the base, `tend` MUST compare the file with the base's file at that path.
@@ -48,7 +48,7 @@ Requirements for `tend --history`, which gathers the Spec changes section of rel
   Example: `- docs/decisions/tend.md: 2026-12-21: first recorded (#61)`
   Test: `history::tests::the_output_is_markdown_for_release_notes`
   Why: [spec-history](../decisions/spec-history.md)
-- **HISTORY-11:** `tend` MUST print records' items first, then areas', then the threat model's, each group sorted by path in byte order and each file's items in its order.
+- **HISTORY-11:** `tend` MUST print records' items first, then specs', then the threat model's, each group sorted by path in byte order and each file's items in its order.
   Test: `history::tests::the_output_is_markdown_for_release_notes`
   Why: [spec-history](../decisions/spec-history.md)
 - **HISTORY-12:** If no item is printed, `tend` MUST print only the line `Spec changes: none.` and a newline.

@@ -41,7 +41,7 @@ pub(crate) fn check(
         if is_area && (!has_heading || items.is_empty()) {
             found.push((
                 1,
-                format!("the area has no History; add `## History` with a first item such as {FIRST_FORM}"),
+                format!("the spec has no History; add `## History` with a first item such as {FIRST_FORM}"),
             ));
         }
         let mut previous: Option<&str> = None;
@@ -108,7 +108,7 @@ pub(crate) fn check(
 #[cfg(test)]
 pub(crate) fn is_history_line_warning(message: &str) -> bool {
     [
-        "the area has no History;",
+        "the spec has no History;",
         "the first History item reads",
         "History runs oldest first",
         "an item from 2026-12-22 on",
@@ -357,17 +357,17 @@ The garden is sown in spring, rather than autumn, so the seedlings live. The cos
                     "docs/decisions/planting.md",
                     &format!("{RECORD}- 2026-12-18: begun (#1).\n"),
                 ),
-                ("docs/requirements/vault.md", area),
+                ("docs/specs/vault.md", area),
             ],
         );
         let found = found(
             &dir,
             &["docs/decisions/planting.md"],
-            &["docs/requirements/vault.md"],
+            &["docs/specs/vault.md"],
         );
         assert_eq!(found.len(), 2, "{found:#?}");
         assert!(found[0].starts_with("docs/decisions/planting.md:25: the first History item"));
-        assert!(found[1].starts_with("docs/requirements/vault.md:5: the first History item"));
+        assert!(found[1].starts_with("docs/specs/vault.md:5: the first History item"));
     }
 
     #[test]
@@ -376,23 +376,19 @@ The garden is sown in spring, rather than autumn, so the seedlings live. The cos
             "no-history",
             &[
                 (
-                    "docs/requirements/none.md",
+                    "docs/specs/none.md",
                     "# None\n\n## Related decisions\n\n- None.\n",
                 ),
-                ("docs/requirements/empty.md", "# Empty\n\n## History\n"),
+                ("docs/specs/empty.md", "# Empty\n\n## History\n"),
             ],
         );
-        let found = found(
-            &dir,
-            &[],
-            &["docs/requirements/none.md", "docs/requirements/empty.md"],
-        );
+        let found = found(&dir, &[], &["docs/specs/none.md", "docs/specs/empty.md"]);
         assert_eq!(
             found,
             [
-                "docs/requirements/none.md:1: the area has no History; add `## History` with a \
+                "docs/specs/none.md:1: the spec has no History; add `## History` with a \
                  first item such as `YYYY-MM-DD: first recorded (#N).`",
-                "docs/requirements/empty.md:1: the area has no History; add `## History` with a \
+                "docs/specs/empty.md:1: the spec has no History; add `## History` with a \
                  first item such as `YYYY-MM-DD: first recorded (#N).`"
             ]
         );
@@ -420,7 +416,7 @@ The garden is sown in spring, rather than autumn, so the seedlings live. The cos
     fn the_first_item_is_first_recorded() {
         for good in [
             "2026-12-21: first recorded (#15).",
-            "2026-12-21: first recorded, from [requirement-areas](requirement-areas.md) (#15).",
+            "2026-12-21: first recorded, from [requirement-specs](requirement-specs.md) (#15).",
             "2026-12-18: first recorded ([quickening#84](https://github.com/o/quickening/issues/84), #1).",
         ] {
             assert_eq!(
@@ -581,10 +577,7 @@ The garden is sown in spring, rather than autumn, so the seedlings live. The cos
         );
         // An area's frontmatter isn't read for it.
         let area = "---\ndate: x\n---\n\n# A\n\n## History\n\n- 2026-12-18: first recorded (#1).\n";
-        let dir = repository("dated-area", &[("docs/requirements/a.md", area)]);
-        assert_eq!(
-            found(&dir, &[], &["docs/requirements/a.md"]),
-            Vec::<String>::new()
-        );
+        let dir = repository("dated-area", &[("docs/specs/a.md", area)]);
+        assert_eq!(found(&dir, &[], &["docs/specs/a.md"]), Vec::<String>::new());
     }
 }

@@ -10,10 +10,10 @@ tend checks each History line's form, its order, and, where git holds the commit
 
 ## Decision
 
-- Every History, in records and areas, opens with a `first recorded` line; areas without a History fail.
+- Every History, in records and specs, opens with a `first recorded` line; specs without a History fail.
 - Lines dated on or after 2026-12-22, a fixed date, end with their refs and an old-text link to a commit; earlier lines stay as written.
 - An old-text link into this repository is checked when git has its commit: an ancestor of `HEAD`, holding the file.
-- [history-lines](../requirements/history-lines.md) has the rules.
+- [history-lines](../specs/history-lines.md) has the rules.
 
 ## Options considered
 

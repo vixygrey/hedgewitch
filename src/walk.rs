@@ -778,7 +778,7 @@ mod tests {
         let dir = temp_dir("walk-documents");
         let remotes = dir.join("remotes");
         let model = "---\nreviewed: 2020-01-01\n---\n\n# Threat model\n";
-        let design = "---\nstatus: planned\ndecisions: []\nareas: []\n---\n\n# Sync\n\n> **Target design, not built:** #5.\n";
+        let design = "---\nstatus: planned\ndecisions: []\nspecs: []\n---\n\n# Sync\n\n> **Target design, not built:** #5.\n";
         remote_with(
             &remotes,
             "o",

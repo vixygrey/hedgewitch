@@ -26,7 +26,7 @@ const TYPES: [&str; 3] = ["security", "privacy", "safety"];
 /// The prefix every threat ID has.
 const PREFIX: &str = "THREAT";
 
-/// What the threat model needs to know about one requirement area.
+/// What the threat model needs to know about one spec.
 #[derive(Debug, Clone, Default)]
 pub struct KnownArea {
     /// The area's path, from the repository's root.
@@ -37,16 +37,13 @@ pub struct KnownArea {
     pub retired: BTreeSet<String>,
 }
 
-/// Checks the threat model, when `files` lists one, against the areas `known`. Each
-/// finding fails in an audited repository, and elsewhere warns until
-/// [`STRICT_FROM`](crate::tend::STRICT_FROM), then fails (threat-models' Purpose).
+/// Checks the threat model, when `files` lists one, against the specs `known`. Each
+/// finding fails, audited or not (THREATS-1).
 pub(crate) fn check(
     root: &Path,
     files: &[String],
     known: &[KnownArea],
-    profile: &crate::audited::Profile,
     failures: &mut Vec<Problem>,
-    warnings: &mut Vec<Problem>,
 ) -> Result<(), Error> {
     if !files.iter().any(|path| path == THREAT_MODEL) {
         return Ok(());
@@ -59,14 +56,7 @@ pub(crate) fn check(
             line,
             message,
         });
-    if profile.audited {
-        failures.extend(found);
-    } else {
-        warnings.extend(found.map(|problem| Problem {
-            message: crate::tend::staged(problem.message),
-            ..problem
-        }));
-    }
+    failures.extend(found);
     Ok(())
 }
 
@@ -448,7 +438,7 @@ fn countered_by(
         let message = match known.iter().find(|area| area.retired.contains(item)) {
             Some(area) => format!("{id} cites {item}, which {} retired.", area.path),
             None => {
-                format!("{id} cites {item}, which is no requirement in this repository's areas.")
+                format!("{id} cites {item}, which is no requirement in this repository's specs.")
             }
         };
         found.push((line, message));
@@ -538,7 +528,7 @@ What the vault protects.
 
     fn known() -> Vec<KnownArea> {
         vec![KnownArea {
-            path: "docs/requirements/vault.md".to_string(),
+            path: "docs/specs/vault.md".to_string(),
             ids: ["VAULT-1", "VAULT-2"].map(str::to_string).into(),
             retired: ["VAULT-3"].map(str::to_string).into(),
         }]
@@ -588,7 +578,7 @@ What the vault protects.
     }
 
     const AREA: &str = "---
-area: vault
+spec: vault
 paths: [src/vault.rs]
 anchored: false
 ---
@@ -626,7 +616,7 @@ The vault keeps secrets.
             "in-format",
             &[
                 ("docs/threat-model.md", MODEL),
-                ("docs/requirements/vault.md", AREA),
+                ("docs/specs/vault.md", AREA),
             ],
         );
         let outcome = crate::tend::check(&dir, &Inputs::default()).unwrap();
@@ -643,29 +633,33 @@ The vault keeps secrets.
             "broken-citation",
             &[
                 ("docs/threat-model.md", &broken),
-                ("docs/requirements/vault.md", AREA),
+                ("docs/specs/vault.md", AREA),
             ],
         );
         let outcome = crate::tend::check(&dir, &Inputs::default()).unwrap();
         let ours: Vec<String> = outcome
-            .warnings
+            .problems
             .iter()
-            .filter(|warning| warning.path == THREAT_MODEL)
+            .filter(|problem| problem.path == THREAT_MODEL)
             .map(ToString::to_string)
             .collect();
         assert_eq!(
             ours,
             [
                 "docs/threat-model.md:21: THREAT-1 cites VAULT-9, which is no requirement in this \
-              repository's areas. This warns until v0.6.0, then fails."
+              repository's specs."
             ]
         );
-        assert_eq!(outcome.problems, []);
+        assert!(
+            !outcome.warnings.iter().any(|w| w.path == THREAT_MODEL),
+            "{:#?}",
+            outcome.warnings
+        );
     }
 
     #[test]
     fn a_repository_without_a_threat_model_passes() {
-        let dir = repository("none", &[("docs/requirements/vault.md", AREA)]);
+        let dir = repository("none", &[("docs/specs/vault.md", AREA)]);
         let outcome = crate::tend::check(&dir, &Inputs::default()).unwrap();
         assert!(!outcome.warnings.iter().any(|w| w.path == THREAT_MODEL));
     }
@@ -860,11 +854,11 @@ The vault keeps secrets.
     fn a_citation_of_a_missing_or_retired_requirement_fails() {
         assert_one(
             &found(&MODEL.replace("VAULT-1, ¦VAULT-2¦", "VAULT-3")),
-            "THREAT-1 cites VAULT-3, which docs/requirements/vault.md retired.",
+            "THREAT-1 cites VAULT-3, which docs/specs/vault.md retired.",
         );
         assert_one(
             &found(&MODEL.replace("VAULT-1, ¦VAULT-2¦", "THREAT-2")),
-            "THREAT-1 cites THREAT-2, which is no requirement in this repository's areas.",
+            "THREAT-1 cites THREAT-2, which is no requirement in this repository's specs.",
         );
     }
 }

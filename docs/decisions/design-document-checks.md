@@ -10,9 +10,9 @@ tend checks each design file's size, frontmatter, and not-built markers, and wri
 
 ## Decision
 
-- `docs/design.md` and `docs/design/*.md` are checked, as Muniment's [design-documents](https://github.com/vixygrey/muniment/blob/main/docs/decisions/design-documents.md) sets out; [design-documents](../requirements/design-documents.md) has the rules.
+- `docs/design.md` and `docs/design/*.md` are checked, as Muniment's [design-documents](https://github.com/vixygrey/muniment/blob/main/docs/decisions/design-documents.md) sets out; [design-documents](../specs/design-documents.md) has the rules.
 - Words are counted as records' are, without fenced or indented code.
-- `decisions` names records in `docs/decisions/`, and `areas` areas in `docs/requirements/`, by file name without `.md`.
+- `decisions` names records in `docs/decisions/`, and `specs` specs in `docs/specs/`, by file name without `.md`.
 - `--index` writes `docs/design/README.md`'s table, as it writes the decision index.
 
 ## Options considered

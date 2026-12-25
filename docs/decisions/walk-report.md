@@ -13,7 +13,7 @@ Walk's JSON report carries an integer schema_version and a strict JSON Schema fo
 - `walk --json` carries `schema_version`, an integer from 1. Adding a field keeps the version; removing, renaming, or changing a field's meaning increments it.
 - Each version's JSON Schema is checked in under `schema/`, forbids fields it doesn't name, and is updated with any new field; a test validates `walk --json` against it.
 - `walk` exits 0 whenever it walks every repository, whatever it finds. A repository it can't read is an error in the report, the walk goes on, and the exit status is 1; a grounds file it can't read, or a missing `gh` or `git`, stops it at once with 1.
-- Leavings use `.gitignore` syntax, and mastheads a path template; [walk.md](../requirements/walk.md) has the details.
+- Leavings use `.gitignore` syntax, and mastheads a path template; [walk.md](../specs/walk.md) has the details.
 
 ## Options considered
 
@@ -30,4 +30,4 @@ Walk's JSON report carries an integer schema_version and a strict JSON Schema fo
 
 - 2026-12-14: first recorded, from [ADR-0006](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0006-json-report-schema.md) (#7).
 - 2026-12-14: decided as ADR-0009; [its last text](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0009-what-walk-reports.md).
-- 2026-12-18: moved to this topic file, with its detailed rules in [walk.md](../requirements/walk.md) (#65).
+- 2026-12-18: moved to this topic file, with its detailed rules in [walk.md](../specs/walk.md) (#65).

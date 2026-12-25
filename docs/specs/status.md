@@ -1,5 +1,5 @@
 ---
-area: status
+spec: status
 type: functional
 sources: [Muniment]
 paths: [src/status.rs]

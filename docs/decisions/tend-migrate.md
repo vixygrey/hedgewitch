@@ -13,7 +13,7 @@ tend --migrate drafts topic files from numbered records, leaving placeholders th
 - `hedgewitch tend --migrate [DIR]` drafts a topic file for each numbered record still in force, writes a new index with a Former numbers table, points relative links at the topics, deletes the numbered records, and then checks. It commits nothing.
 - It refuses before changing anything when the records are uncommitted, `origin` isn't on GitHub, a draft would overwrite a file, or a successor is missing.
 - What only a person can write is left as a marked placeholder, which `tend` fails.
-- [tend.md](../requirements/tend.md) has what each draft holds.
+- [tend.md](../specs/tend.md) has what each draft holds.
 
 ## Options considered
 
@@ -30,4 +30,4 @@ tend --migrate drafts topic files from numbered records, leaving placeholders th
 
 - 2026-12-18: first recorded, from [ADR-0019](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0019-tend-migrate.md) (#60).
 - 2026-12-18: ADR-0020 changed its placeholder to the decision paragraph.
-- 2026-12-18: moved to this topic file, with its detailed rules in [tend.md](../requirements/tend.md) (#65).
+- 2026-12-18: moved to this topic file, with its detailed rules in [tend.md](../specs/tend.md) (#65).

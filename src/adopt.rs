@@ -147,7 +147,7 @@ mod tests {
     static RUNS: AtomicUsize = AtomicUsize::new(0);
 
     const AREA: &str =
-        "---\narea: vault\npaths: [src/vault.rs]\nanchored: false\n---\n\n# The vault\n";
+        "---\nspec: vault\npaths: [src/vault.rs]\nanchored: false\n---\n\n# The vault\n";
 
     fn git(dir: &Path, args: &[&str]) -> String {
         let output = Command::new("git")
@@ -206,23 +206,23 @@ mod tests {
             .replace("anchored: false\n", "type: security\nanchored: false\n")
             .replace("vault", "keys");
         let dir = repository(&[
-            ("docs/requirements/vault.md", AREA),
-            ("docs/requirements/keys.md", &typed),
-            ("docs/requirements/loose.md", "# Loose\n"),
-            ("docs/requirements/README.md", "---\nindex: true\n---\n"),
+            ("docs/specs/vault.md", AREA),
+            ("docs/specs/keys.md", &typed),
+            ("docs/specs/loose.md", "# Loose\n"),
+            ("docs/specs/README.md", "---\nindex: true\n---\n"),
         ]);
         adopt(&dir, "2026-12-21").unwrap();
         assert_eq!(
-            text(&dir, "docs/requirements/vault.md"),
+            text(&dir, "docs/specs/vault.md"),
             AREA.replace(
                 "anchored: false\n",
                 "anchored: false\ntype: (to be written)\n"
             )
         );
-        assert_eq!(text(&dir, "docs/requirements/keys.md"), typed);
-        assert_eq!(text(&dir, "docs/requirements/loose.md"), "# Loose\n");
+        assert_eq!(text(&dir, "docs/specs/keys.md"), typed);
+        assert_eq!(text(&dir, "docs/specs/loose.md"), "# Loose\n");
         assert_eq!(
-            text(&dir, "docs/requirements/README.md"),
+            text(&dir, "docs/specs/README.md"),
             "---\nindex: true\n---\n"
         );
     }
@@ -233,14 +233,14 @@ mod tests {
         let files: Vec<(&str, &str)> = [AUDITED, DOCUMENTS[0], DOCUMENTS[1], DOCUMENTS[2]]
             .into_iter()
             .map(|path| (path, mine))
-            .chain([("docs/requirements/vault.md", AREA)])
+            .chain([("docs/specs/vault.md", AREA)])
             .collect();
         let dir = repository(&files);
         adopt(&dir, "2026-12-21").unwrap();
         for (path, _) in &files[..4] {
             assert_eq!(text(&dir, path), mine, "{path}");
         }
-        let area = text(&dir, "docs/requirements/vault.md");
+        let area = text(&dir, "docs/specs/vault.md");
         assert_eq!(area.replacen("type: (to be written)\n", "", 1), AREA);
     }
 
@@ -249,8 +249,8 @@ mod tests {
         let template = "## Verification\n\n## AI assistance\n";
         let dir = repository(&[
             (DOCUMENTS[0], "# Threat model\n"),
-            ("docs/requirements/vault.md", AREA),
-            ("docs/requirements/loose.md", "# Loose\n"),
+            ("docs/specs/vault.md", AREA),
+            ("docs/specs/loose.md", "# Loose\n"),
             (".github/pull_request_template.md", template),
         ]);
         let lines = adopt(&dir, "2026-12-21").unwrap();
@@ -259,8 +259,8 @@ mod tests {
             "wrote docs/data-inventory.md",
             "left docs/threat-model.md: it exists",
             "wrote AI-DECLARATION.md",
-            "left docs/requirements/loose.md: no frontmatter",
-            "changed docs/requirements/vault.md",
+            "left docs/specs/loose.md: no frontmatter",
+            "changed docs/specs/vault.md",
         ]
         .iter()
         .map(ToString::to_string)
@@ -275,8 +275,8 @@ mod tests {
                 "left docs/data-inventory.md: it exists",
                 "left docs/threat-model.md: it exists",
                 "left AI-DECLARATION.md: it exists",
-                "left docs/requirements/loose.md: no frontmatter",
-                "left docs/requirements/vault.md: it exists",
+                "left docs/specs/loose.md: no frontmatter",
+                "left docs/specs/vault.md: it exists",
             ]
         );
         std::fs::write(
@@ -291,7 +291,7 @@ mod tests {
 
     #[test]
     fn adopt_commits_nothing() {
-        let dir = repository(&[("docs/requirements/vault.md", AREA)]);
+        let dir = repository(&[("docs/specs/vault.md", AREA)]);
         git(&dir, &["add", "-A"]);
         git(&dir, &["commit", "-q", "-m", "start"]);
         let head = git(&dir, &["rev-parse", "HEAD"]);
@@ -301,7 +301,7 @@ mod tests {
         assert_eq!(git(&dir, &["diff", "--cached", "--name-only"]), staged);
         assert_eq!(git(&dir, &["rev-list", "--count", "--all"]), "1\n");
         let status = git(&dir, &["status", "--porcelain"]);
-        assert!(status.contains(" M docs/requirements/vault.md"), "{status}");
+        assert!(status.contains(" M docs/specs/vault.md"), "{status}");
         assert!(status.contains("?? AI-DECLARATION.md"), "{status}");
     }
 }

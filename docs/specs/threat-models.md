@@ -1,5 +1,5 @@
 ---
-area: threat-models
+spec: threat-models
 type: functional
 sources: [Muniment]
 paths: [src/threats.rs]
@@ -13,12 +13,12 @@ Requirements for how `tend` checks a threat model, as Muniment's [threat-model](
 ## Purpose
 
 `tend` fails a threat model whose threats can't be read, or cite requirements that don't exist.
-Each failure here fails while the repository is [audited](audited.md); elsewhere it warns until v0.6.0, then fails, as [TEND-15](tend.md) sets out.
+Each failure here fails in every repository.
 
 ## Requirements
 
-- **THREATS-1:** When `docs/threat-model.md` exists, `tend` MUST check it as THREATS-2 to THREATS-14 set out.
-  Test: `threats::tests::a_threat_model_in_the_format_passes`, `threats::tests::a_repository_without_a_threat_model_passes`, `audited::tests::threat_model_findings_fail_when_audited_and_warn_until_v0_6_0_elsewhere`
+- **THREATS-1:** When `docs/threat-model.md` exists, `tend` MUST check it as THREATS-2 to THREATS-14 set out, and fail on each finding, audited or not.
+  Test: `threats::tests::a_threat_model_in_the_format_passes`, `threats::tests::a_repository_without_a_threat_model_passes`, `audited::tests::threat_model_findings_fail_whether_audited_or_not`
   Why: [threat-model-checks](../decisions/threat-model-checks.md)
 - **THREATS-2:** If the file has no frontmatter, holds a key other than `reviewed`, lacks `reviewed`, or `reviewed` isn't a calendar date written `YYYY-MM-DD`, `tend` MUST fail.
   Test: `threats::tests::the_frontmatter_holds_a_review_date`
@@ -59,7 +59,7 @@ Each failure here fails while the repository is [audited](audited.md); elsewhere
 - **THREATS-13:** If an Accepted threat's reason or `<who>` is empty, or its review-by isn't a calendar date written `YYYY-MM-DD`, `tend` MUST fail.
   Test: `threats::tests::an_accepted_threat_names_its_reason_who_and_date`
   Why: [threat-model-checks](../decisions/threat-model-checks.md)
-- **THREATS-14:** If a cited ID is a requirement in no `docs/requirements/*.md` area of this repository, `tend` MUST fail, naming the area whose History retired it, if any.
+- **THREATS-14:** If a cited ID is a requirement in no `docs/specs/*.md` spec of this repository, `tend` MUST fail, naming the spec whose History retired it, if any.
   Test: `threats::tests::a_citation_of_a_missing_or_retired_requirement_fails`
   Why: [threat-model-checks](../decisions/threat-model-checks.md)
 
@@ -79,3 +79,4 @@ Each failure here fails while the repository is [audited](audited.md); elsewhere
 - 2026-12-21: first recorded (#90).
 - 2026-12-22: requirements link the record that explains them, and THREATS-2 names a missing `reviewed`, because Muniment's requirement-metadata asks for it and a cold read found it unclear (#131); [the old text](https://github.com/vixygrey/hedgewitch/blob/bd214d360c9efea9b46a8c978c3caff158b8320a/docs/requirements/threat-models.md).
 - 2026-12-25: the Purpose says each failure fails while audited, and elsewhere warns until v0.6.0, because v0.5.0 followed AUDITED-8 and only warned, and Muniment's audited-profile now has threat-model checks fail with or without the profile (#142); [the old text](https://github.com/vixygrey/hedgewitch/blob/5705966be19afe39f4d010b7019aa8952e240ace/docs/requirements/threat-models.md).
+- 2026-12-25: each failure fails in every repository, as THREATS-1 now says, because v0.5.x's warning outside an audited one was for one release, as TEND-15 sets out (#144); [the old text](https://github.com/vixygrey/hedgewitch/blob/9c056c4bf60acb7928d8d8bc3f3b5911aebdeb9c/docs/requirements/threat-models.md).

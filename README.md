@@ -19,7 +19,7 @@ Every estate has a hedgewitch. She walks the grounds at dusk, notices what has g
 
 Hedgewitch does the same for a garden of repositories. It walks every repo you own, tells you what has withered — stale dependencies, leftovers from old experiments, descriptions that have drifted from the house style — and offers to cut it back. When a project's season is over, it **presses** it: a final release, a pinned version, an honest note about why it was kept, and an archive that reads as a choice, not an abandonment.
 
-> **Status: released.** A seedling still: `walk` works, with all seven of its checks (overgrowth for Cargo, pnpm, and npm dependencies and flake inputs); `prune` cuts leavings and merged branches; `press` retires a repository; and `tend` checks a repository's decision records, requirement areas, and the documents around them. The issues are the beds.
+> **Status: released.** A seedling still: `walk` works, with all seven of its checks (overgrowth for Cargo, pnpm, and npm dependencies and flake inputs); `prune` cuts leavings and merged branches; `press` retires a repository; and `tend` checks a repository's decision records, specs, and the documents around them. The issues are the beds.
 > Install a release's binary, or build it from source: see [Planting](#planting).
 
 ## The four rites
@@ -103,14 +103,14 @@ Archiving makes a repository read-only, and only its Settings on GitHub can undo
 
 ### `hedgewitch tend` — keep the records in order
 
-Runs inside one repository's checkout, in its CI or on your machine, and checks its decision records and requirement areas against the formats Muniment's [decision-records](https://github.com/vixygrey/muniment/blob/main/docs/decisions/decision-records.md) and [requirement-areas](https://github.com/vixygrey/muniment/blob/main/docs/decisions/requirement-areas.md) set ([tend](docs/decisions/tend.md)):
+Runs inside one repository's checkout, in its CI or on your machine, and checks its decision records and specs against the formats Muniment's [decision-records](https://github.com/vixygrey/muniment/blob/main/docs/decisions/decision-records.md) and [specs](https://github.com/vixygrey/muniment/blob/main/docs/decisions/specs.md) set ([tend](docs/decisions/tend.md)):
 
 ```sh
 hedgewitch tend            # check, changing nothing
 hedgewitch tend --index    # write the index's topic table, then check
 hedgewitch tend --migrate  # draft topic files from numbered ADRs, then check
 
-# check anchored requirement areas against the tests and the change since main
+# check anchored specs against the tests and the change since main
 cargo test --workspace --locked -- --list | hedgewitch tend --tests - --base origin/main
 # print a traceability matrix of every requirement, as Markdown or CSV
 hedgewitch tend --matrix --format csv > matrix.csv
@@ -118,33 +118,33 @@ hedgewitch tend --history   # the Spec changes section for the next release's no
 hedgewitch tend --adopt audited  # draft the audited profile's documents, then check
 ```
 
-- Each record in `docs/decisions/` has its frontmatter, a decision paragraph of at most 3 sentences and 60 words, its four sections, one to three options with one chosen, dated History lines, and at most 250 words without History.
-- Each area in `docs/requirements/` has its frontmatter (`area`, `paths`, `anchored`), its four sections and a History, at most 800 words outside the History, and requirements with one ID prefix, MUST, SHOULD, or MAY, at most 2 sentences, and one `Test:` or `Check:` each.
-- A requirement opens in an EARS form: a `When`, `While`, or `If` clause ending in a comma and then its subject, or its subject alone, the subject being one code span or words starting "The". Any other opening fails ([requirement-areas](docs/requirements/requirement-areas.md)).
+- Each record in `docs/decisions/` has its frontmatter, a decision paragraph of at most 3 sentences and 60 words, its four sections, one to three options with one chosen, dated History lines, and at most 250 words without History, or 400 with a reason in `long`, which `tend` prints.
+- Each spec in `docs/specs/` has its frontmatter (`spec`, `paths`, `anchored`; `docs/requirements/` and `area` warn until v0.7.0), its four sections and a History, at most 800 words outside the History, and requirements with one ID prefix, MUST, SHOULD, or MAY, at most 2 sentences, and one `Test:` or `Check:` each.
+- A requirement opens in an EARS form: a `When`, `While`, or `If` clause ending in a comma and then its subject, or its subject alone, the subject being one code span or words starting "The". Any other opening fails ([specs](docs/specs/specs.md)).
 - History follows Muniment's record-format: it opens `YYYY-MM-DD: first recorded (#N).`, runs oldest first, and each item from 2026-12-22 on ends with its refs and `[the old text](<link>)`, a link to the file at a commit this repository holds; a record no longer carries `date` ([history-line-checks](docs/decisions/history-line-checks.md)). These warn until v0.5.0, then fail.
-- Each ID keeps one meaning: a number below an area's highest is a requirement or retired by a History line, a retired ID isn't used again, and with `--base`, an ID gone since the base has a retirement line ([requirement-ids](docs/requirements/requirement-ids.md)). These warn until v0.5.0, then fail.
-- In an anchored area, every `Test:` names a test in the list `--tests` reads, and with `--base`, a change that touches the area's `paths` also touches the area ([requirement-area-checks](docs/decisions/requirement-area-checks.md)).
+- Each ID keeps one meaning: a number below a spec's highest is a requirement or retired by a History line, a retired ID isn't used again, and with `--base`, an ID gone since the base has a retirement line ([requirement-ids](docs/specs/requirement-ids.md)). These warn until v0.5.0, then fail.
+- In an anchored spec, every `Test:` names a test in the list `--tests` reads, and with `--base`, a change that touches the spec's `paths` also touches the spec, unless a commit carries `Spec-unchanged: <spec>, <reason>`, which `tend` prints ([spec-checks](docs/decisions/spec-checks.md)).
 - With `--base`, each requirement whose `Test:` names a test the change touches gets a note, so a reviewer sees which requirements a test change bears on; notes never change the exit status ([touched-tests](docs/decisions/touched-tests.md)).
-- Every link into `docs/decisions/` or `docs/requirements/` from the repository's Markdown leads to a file.
+- Every link into `docs/decisions/` or `docs/specs/` from the repository's Markdown leads to a file.
 - The index, `docs/decisions/README.md`, links to Muniment's estate-wide records, and holds the topic table that `--index` writes between the lines `<!-- tend:topics -->` and `<!-- /tend:topics -->`.
-- `docs/threat-model.md`, where there is one, has a `reviewed` date, its four sections, and one table of threats, each with a `THREAT-N` ID, a type, a strength, and the requirements that counter it or an Accepted risk; a cited requirement must exist in the repository's areas ([threat-model-checks](docs/decisions/threat-model-checks.md)).
-- A repository whose `docs/decisions/audited.md` is an accepted repo record follows Muniment's audited profile: it needs a threat model, a data inventory, `AI-DECLARATION.md`, and `## AI assistance` right after `## Verification` in its pull request template; the requirement-metadata findings fail there and warn elsewhere, and the threat-model findings fail there and warn elsewhere until v0.6.0, then fail; and areas without `sources` take the record's ([audited-profile-checks](docs/decisions/audited-profile-checks.md)).
-- `docs/glossary.md`, where there is one, holds one entry per term, `**Term**: meaning`, with an optional `Not:` line of phrases to avoid; a decision record or requirement area that uses one of those phrases is a warning ([glossary-checks](docs/decisions/glossary-checks.md)).
+- `docs/threat-model.md`, where there is one, has a `reviewed` date, its four sections, and one table of threats, each with a `THREAT-N` ID, a type, a strength, and the requirements that counter it or an Accepted risk; a cited requirement must exist in the repository's specs ([threat-model-checks](docs/decisions/threat-model-checks.md)).
+- A repository whose `docs/decisions/audited.md` is an accepted repo record follows Muniment's audited profile: it needs a threat model, a data inventory, `AI-DECLARATION.md`, and `## AI assistance` right after `## Verification` in its pull request template; the requirement-metadata findings fail there and warn elsewhere, and the threat-model findings fail everywhere; and specs without `sources` take the record's ([audited-profile-checks](docs/decisions/audited-profile-checks.md)).
+- `docs/glossary.md`, where there is one, holds one entry per term, `**Term**: meaning`, with an optional `Not:` line of phrases to avoid; a decision record or spec that uses one of those phrases is a warning ([glossary-checks](docs/decisions/glossary-checks.md)).
 - Each `docs/formats/vectors/<format>/manifest.json` is a JSON object whose `vectors` lists entries with a `name`, a `file` in its directory, and an `expected` result, `valid` with `hashes` or `refused` with a `reason`; a file no entry names is a warning ([vector-checks](docs/decisions/vector-checks.md)).
 - A requirement cites a refused vector on an indented `Vector: <format>/<name>` line; once a manifest exists, a requirement saying `MUST refuse` without one fails, and so does a refused vector no requirement cites.
 - `README.md` and `AGENTS.md` each state the repository's status once, as `> **Status: <level>.**` and `**Current status: <level>.**`, with the same level from Muniment's list and no task IDs in the status paragraph ([status-checks](docs/decisions/status-checks.md)).
 - A document Muniment lists, found under a near name outside its place (`specs/design.md` rather than `docs/design.md`, say), a `docs/<name>-format.md` page, or a `tasks.md` file is a warning naming where it belongs ([document-placement](docs/decisions/document-placement.md)).
-- Design documents, `docs/design.md` or the files in `docs/design/`, start with frontmatter giving `status` (`built`, `partly-built`, or `planned`), `decisions`, and `areas`, then a `#` title, stay within 2,500 words of prose, and mark design not built with `> **Target design, not built:** #N.`; `--index` writes the table in `docs/design/README.md` ([design-document-checks](docs/decisions/design-document-checks.md)).
+- Design documents, `docs/design.md` or the files in `docs/design/`, start with frontmatter giving `status` (`built`, `partly-built`, or `planned`), `decisions`, and `specs`, then a `#` title, stay within 2,500 words of prose, and mark design not built with `> **Target design, not built:** #N.`; `--index` writes the table in `docs/design/README.md` ([design-document-checks](docs/decisions/design-document-checks.md)).
 
 Each problem is printed as `path:line: what is wrong`.
-An area with more than 15 requirements or 700 words, and a requirement sentence with a vague word such as "fast" and no number, are printed as warnings, which don't change the exit status.
-A repository adds its own vague words, one per line, in `docs/requirements/vague-words.txt`; words in code spans aren't checked.
-Each area also names its `type` and `sources` in its frontmatter, and a requirement may override them on indented `Type:` and `Source:` lines; a requirement with no link to a decision record, or a `Check:` that doesn't start with inspection, analysis, or demonstration, is a warning too ([requirement-metadata](docs/requirements/requirement-metadata.md)). These warn in every release, and fail in an audited repository.
+A spec with more than 15 requirements or 700 words, and a requirement sentence with a vague word such as "fast" and no number, are printed as warnings, which don't change the exit status.
+A repository adds its own vague words, one per line, in `docs/specs/vague-words.txt`; words in code spans aren't checked.
+Each spec also names its `type` and `sources` in its frontmatter, and a requirement may override them on indented `Type:` and `Source:` lines; a requirement with no link to a decision record, or a `Check:` that doesn't start with inspection, analysis, or demonstration, is a warning too ([requirement-metadata](docs/specs/requirement-metadata.md)). These warn in every release, and fail in an audited repository.
 `--matrix` prints one row per requirement, with its type, source, rationale, and how it is verified, and sends everything else to standard error ([traceability-matrix](docs/decisions/traceability-matrix.md)).
 
-`--history` prints the History items that decision records, requirement areas, and the threat model gained since the last `v*` tag, or since `--since <REF>`, as the Spec changes section Muniment's releases record asks of release notes, and checks nothing else ([spec-history](docs/decisions/spec-history.md)).
+`--history` prints the History items that decision records, specs, and the threat model gained since the last `v*` tag, or since `--since <REF>`, as the Spec changes section Muniment's releases record asks of release notes, and checks nothing else ([spec-history](docs/decisions/spec-history.md)).
 
-`--adopt audited` writes a draft of each of `docs/decisions/audited.md` (proposed), `docs/data-inventory.md`, `docs/threat-model.md`, and `AI-DECLARATION.md` that is missing, adds `type: (to be written)` to each area without a `type`, prints what it did and the steps it can't take, then checks. It overwrites and commits nothing ([audited-profile-checks](docs/decisions/audited-profile-checks.md)).
+`--adopt audited` writes a draft of each of `docs/decisions/audited.md` (proposed), `docs/data-inventory.md`, `docs/threat-model.md`, and `AI-DECLARATION.md` that is missing, adds `type: (to be written)` to each spec without a `type`, prints what it did and the steps it can't take, then checks. It overwrites and commits nothing ([audited-profile-checks](docs/decisions/audited-profile-checks.md)).
 A requirement may give one `Example:` line beside its `Test:` or `Check:`.
 `tend` exits 0 when all is in order, 1 when a rule fails, 2 for wrong usage, and 3 when it fails itself, such as outside a git checkout; anything but 0 fails a CI check.
 A repository still on numbered ADRs fails until it moves to topic files.
@@ -234,7 +234,7 @@ In GitHub Actions, run `tend` with the Action in this repository, pinned to a fu
 - run: cargo test --workspace --locked -- --list > "$RUNNER_TEMP/tests.txt"
 - uses: vixygrey/hedgewitch@<sha> # v<version>, from v0.2.0
   with:
-    tests: ${{ runner.temp }}/tests.txt                 # for anchored requirement areas
+    tests: ${{ runner.temp }}/tests.txt                 # for anchored specs
     base: origin/${{ github.base_ref }}                # on pull requests
 ```
 

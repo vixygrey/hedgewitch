@@ -10,7 +10,7 @@ tend reads the status level from one fixed line in the README and one in AGENTS.
 
 ## Decision
 
-- The README's level is on its line starting `> **Status: `, and AGENTS.md's on its line starting `**Current status: `, each up to the first `.**`; [status](../requirements/status.md) has the rules.
+- The README's level is on its line starting `> **Status: `, and AGENTS.md's on its line starting `**Current status: `, each up to the first `.**`; [status](../specs/status.md) has the rules.
 - The levels are copied into `tend` from Muniment's [status](https://github.com/vixygrey/muniment/blob/main/docs/decisions/status.md) record, and matched exactly.
 - A task ID in the paragraph holding either line fails.
 

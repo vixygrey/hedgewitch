@@ -6,7 +6,7 @@ scope: repo
 
 # Spec history
 
-`tend --history` prints the History items that records, areas, and the threat model gained since the last release tag, comparing each file's History then and now, rather than reading dates or diff lines.
+`tend --history` prints the History items that records, specs, and the threat model gained since the last release tag, comparing each file's History then and now, rather than reading dates or diff lines.
 Back-dated items, reflowed items, and same-day releases come out right.
 The cost is that an old item edited since the tag reads as gained.
 
@@ -15,7 +15,7 @@ The cost is that an old item edited since the tag reads as gained.
 - The base is the nearest release tag, by commits, reachable from `HEAD`'s first parent, so a tagged release still finds the one before it; a first release compares with an empty base, so every History item is printed.
 - `--since <REF>` names another base.
 - A file renamed since the base is compared with its old path.
-- The output is Markdown for release notes, as Muniment's [releases](https://github.com/vixygrey/muniment/blob/main/docs/decisions/releases.md) asks; [history](../requirements/history.md) has its format.
+- The output is Markdown for release notes, as Muniment's [releases](https://github.com/vixygrey/muniment/blob/main/docs/decisions/releases.md) asks; [history](../specs/history.md) has its format.
 - It reads committed text only, prints nothing else, and changes nothing.
 
 ## Options considered

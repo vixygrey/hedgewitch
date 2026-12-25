@@ -23,7 +23,7 @@ struct Entry {
 }
 
 /// Checks every vector directory under `docs/formats/vectors/`, when there is one, and every
-/// `Vector:` citation in the requirement areas. Failures are problems; a file no entry names is a
+/// `Vector:` citation in the specs. Failures are problems; a file no entry names is a
 /// warning (VECTORS-9).
 pub(crate) fn check(
     root: &Path,
@@ -193,17 +193,10 @@ fn citations(
     problems: &mut Vec<Problem>,
 ) {
     let mut requirements = Vec::new();
-    for path in files {
-        let Some(name) = path.strip_prefix("docs/requirements/") else {
-            continue;
-        };
-        if name.contains('/')
-            || !name.ends_with(".md")
-            || name == "README.md"
-            || name == "_template.md"
-        {
-            continue;
-        }
+    for path in files
+        .iter()
+        .filter(|path| crate::requirements::is_area_path(path))
+    {
         if let Ok(text) = std::fs::read_to_string(root.join(path)) {
             requirements.extend(requirements_in(path, &text));
         }
@@ -716,10 +709,10 @@ mod tests {
             ]
         );
     }
-    /// What `check` says about the vault manifest and an area, `docs/requirements/vault.md`,
+    /// What `check` says about the vault manifest and an area, `docs/specs/vault.md`,
     /// holding `area`; with no manifest when `manifest` is false.
     fn cited(name: &str, manifest: bool, area: &str) -> Vec<String> {
-        let mut files = vec![("docs/requirements/vault.md", area)];
+        let mut files = vec![("docs/specs/vault.md", area)];
         if manifest {
             files.extend([
                 ("docs/formats/vectors/vault/manifest.json", MANIFEST_TEXT),
@@ -762,7 +755,7 @@ mod tests {
             cited("cite-slash", true, &area("Vector: truncated-header"))
                 .iter()
                 .any(|f| f.contains(
-                    "docs/requirements/vault.md:2: the citation \"truncated-header\" has no `/`"
+                    "docs/specs/vault.md:2: the citation \"truncated-header\" has no `/`"
                 )),
         );
         assert!(
@@ -792,7 +785,7 @@ mod tests {
         let uncited = CITING.replace("  Vector: vault/truncated-header\n", "");
         let found = cited("refuse-uncited", true, &uncited);
         assert!(
-            found.iter().any(|f| f.contains("docs/requirements/vault.md:3: the requirement says MUST refuse but cites no refused vector")),
+            found.iter().any(|f| f.contains("docs/specs/vault.md:3: the requirement says MUST refuse but cites no refused vector")),
             "{found:#?}"
         );
         // Without a manifest, a refusal needs no citation.

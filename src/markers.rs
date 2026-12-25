@@ -132,7 +132,7 @@ mod tests {
     const DESIGN: &str = "---
 status: partly-built
 decisions: []
-areas: []
+specs: []
 ---
 
 # Sync

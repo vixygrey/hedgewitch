@@ -1,5 +1,5 @@
 ---
-area: vectors
+spec: vectors
 type: functional
 sources: [Muniment]
 paths: [src/vectors.rs, src/requirements.rs]
@@ -48,7 +48,7 @@ Each failure here warns in versions before v0.5.0 and fails from it, as [TEND-15
 - **VECTORS-10:** `tend` MUST NOT fail or warn on keys it doesn't name, `hashes` on a `refused` entry, or `reason` on a `valid` one.
   Test: `vectors::tests::a_manifest_in_the_format_passes`
   Why: [vector-checks](../decisions/vector-checks.md)
-- **VECTORS-11:** `tend` MUST read as a citation each line of a requirement, from its ID's list item up to the next list item or heading and outside fenced code, in any area, that starts with `Vector:`, case-sensitive, after its indentation, taking the rest, trimmed of whitespace, as `<format>/<name>`: `<format>` up to the first `/`, and `<name>` the rest.
+- **VECTORS-11:** `tend` MUST read as a citation each line of a requirement, from its ID's list item up to the next list item or heading and outside fenced code, in any spec, that starts with `Vector:`, case-sensitive, after its indentation, taking the rest, trimmed of whitespace, as `<format>/<name>`: `<format>` up to the first `/`, and `<name>` the rest.
   Test: `vectors::tests::citations_are_read_as_written`
   Why: [vector-checks](../decisions/vector-checks.md)
 - **VECTORS-12:** If a citation has no `/`, its `<format>` has no manifest VECTORS-1 checks, its `<name>` is no entry's `name` there, compared exactly, or the first such entry's `expected` isn't `refused`, `tend` MUST fail on the citation's line.
@@ -58,7 +58,7 @@ Each failure here warns in versions before v0.5.0 and fails from it, as [TEND-15
 - **VECTORS-13:** If VECTORS-1 checks a manifest and a requirement's text, outside code spans, fenced code, and its `Test:`, `Check:`, `Example:`, `Vector:`, `Type:`, `Source:`, and `Why:` lines, holds `MUST` then whitespace then `refuse` as a whole word, case-sensitive, with none of its citations passing VECTORS-12, `tend` MUST fail on the requirement.
   Test: `vectors::tests::a_refusal_requirement_cites_a_vector`
   Why: [vector-checks](../decisions/vector-checks.md)
-- **VECTORS-14:** If an entry's `expected` is `refused` and no citation that passes VECTORS-12, in any area, names it, `tend` MUST fail on its manifest, naming the entry as VECTORS-4 does.
+- **VECTORS-14:** If an entry's `expected` is `refused` and no citation that passes VECTORS-12, in any spec, names it, `tend` MUST fail on its manifest, naming the entry as VECTORS-4 does.
   Test: `vectors::tests::each_refused_entry_is_cited`
   Why: [vector-checks](../decisions/vector-checks.md)
 - **VECTORS-15:** `tend` MUST NOT count a citation as its requirement's text in AREAS-5, AREAS-6, AREAS-12, or AREAS-15; a requirement may have any number of citations.

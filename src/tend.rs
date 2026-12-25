@@ -1,4 +1,4 @@
-//! `tend`: checks a repository's decision records and requirement areas from inside its own
+//! `tend`: checks a repository's decision records and specs from inside its own
 //! checkout, and writes the records' index (decisions/tend.md).
 //!
 //! The format is the one Muniment's `decision-records.md` sets: one file per topic in
@@ -14,7 +14,7 @@ use std::process::Command;
 
 use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
-use crate::requirements::{self, Inputs, REQUIREMENTS};
+use crate::requirements::{self, Inputs, SPEC_DIRS};
 
 /// Where decision records live, from the repository's root.
 pub const DECISIONS: &str = "docs/decisions";
@@ -24,6 +24,8 @@ pub const INDEX: &str = "docs/decisions/README.md";
 const TEMPLATE: &str = "_template.md";
 /// The most words a record may have, without frontmatter and History.
 pub const WORD_LIMIT: usize = 250;
+/// The most a record with a reason in its frontmatter's `long` may have (TEND-7).
+pub const LONG_WORD_LIMIT: usize = 400;
 /// The most options a record may list.
 pub const MAX_OPTIONS: usize = 3;
 /// The line before the topic table in the index.
@@ -53,7 +55,12 @@ pub struct Problem {
 
 impl fmt::Display for Problem {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}:{}: {}", self.path, self.line, self.message)
+        // A problem with a commit, rather than a file, has no line (ANCHORED-6).
+        if self.line == 0 {
+            write!(f, "{}: {}", self.path, self.message)
+        } else {
+            write!(f, "{}:{}: {}", self.path, self.line, self.message)
+        }
     }
 }
 
@@ -62,7 +69,7 @@ impl fmt::Display for Problem {
 pub struct Outcome {
     /// How many decision records the repository has.
     pub records: usize,
-    /// How many requirement areas the repository has.
+    /// How many specs the repository has.
     pub areas: usize,
     /// Every problem, by file and then line.
     pub problems: Vec<Problem>,
@@ -128,13 +135,14 @@ impl std::error::Error for Error {
     }
 }
 
-/// Checks the repository at `root`: its decision records, their index, its requirement areas,
-/// and every link into `docs/decisions/` or `docs/requirements/` from its Markdown. `inputs`
+/// Checks the repository at `root`: its decision records, their index, its specs,
+/// and every link into `docs/decisions/` or `docs/specs/` from its Markdown. `inputs`
 /// give the anchored areas' checks what they need. Changes nothing.
 pub fn check(root: &Path, inputs: &Inputs) -> Result<Outcome, Error> {
     let repository = Repository::read(root)?;
     let mut problems = Vec::new();
-    let records = repository.records(&mut problems);
+    let mut notes = Vec::new();
+    let records = repository.records(&mut problems, &mut notes);
     if let Some(index) = &repository.index {
         problems.extend(index_problems(index, &records, repository.is_muniment));
     } else if !repository.record_paths.is_empty() {
@@ -149,7 +157,6 @@ pub fn check(root: &Path, inputs: &Inputs) -> Result<Outcome, Error> {
     }
     let mut warnings = Vec::new();
     let mut rows = Vec::new();
-    let mut notes = Vec::new();
     let profile = crate::audited::profile(root, &repository.files, &mut problems)?;
     let known = requirements::check(
         root,
@@ -161,14 +168,7 @@ pub fn check(root: &Path, inputs: &Inputs) -> Result<Outcome, Error> {
         &mut notes,
         &profile,
     )?;
-    crate::threats::check(
-        root,
-        &repository.files,
-        &known,
-        &profile,
-        &mut problems,
-        &mut warnings,
-    )?;
+    crate::threats::check(root, &repository.files, &known, &mut problems)?;
     crate::audited::check(root, &repository.files, &profile, &mut problems)?;
     let searched: Vec<String> = (repository.record_paths.iter())
         .chain(&repository.area_paths)
@@ -190,7 +190,7 @@ pub fn check(root: &Path, inputs: &Inputs) -> Result<Outcome, Error> {
     )?;
     crate::status::check(root, &repository.files, &mut problems)?;
     crate::placement::check(root, &mut warnings)?;
-    crate::design::check(root, &repository.files, &mut problems)?;
+    crate::design::check(root, &repository.files, &mut problems, &mut warnings)?;
     for path in repository.markdown() {
         let text = read(root, path)?;
         problems.extend(link_problems(root, path, &text));
@@ -210,7 +210,7 @@ pub fn check(root: &Path, inputs: &Inputs) -> Result<Outcome, Error> {
 /// Writes the topic table into the index, from the records that can be read.
 pub fn write_index(root: &Path) -> Result<Written, Error> {
     let repository = Repository::read(root)?;
-    let records = repository.records(&mut Vec::new());
+    let records = repository.records(&mut Vec::new(), &mut Vec::new());
     let Some(index) = &repository.index else {
         return Ok(Written::Nowhere);
     };
@@ -267,7 +267,7 @@ struct Repository {
     files: Vec<String>,
     /// The decision records' paths, sorted.
     record_paths: Vec<String>,
-    /// The requirement areas' paths, sorted.
+    /// The specs' paths, sorted.
     area_paths: Vec<String>,
     index: Option<Index>,
     /// Whether this is Muniment, the one repository with estate-wide records.
@@ -320,7 +320,7 @@ impl Repository {
 
     /// Reads every record, adding what is wrong with each to `problems`, and returns those
     /// that can go in the index.
-    fn records(&self, problems: &mut Vec<Problem>) -> Vec<Record> {
+    fn records(&self, problems: &mut Vec<Problem>, notes: &mut Vec<Problem>) -> Vec<Record> {
         let mut records = Vec::new();
         for path in &self.record_paths {
             let text = match read(&self.root, path) {
@@ -334,7 +334,7 @@ impl Repository {
                     continue;
                 }
             };
-            if let Some(record) = parse_record(path, &text, self.is_muniment, problems) {
+            if let Some(record) = parse_record(path, &text, self.is_muniment, problems, notes) {
                 records.push(record);
             }
         }
@@ -418,6 +418,7 @@ fn parse_record(
     text: &str,
     is_muniment: bool,
     problems: &mut Vec<Problem>,
+    notes: &mut Vec<Problem>,
 ) -> Option<Record> {
     let mut problem = |line: usize, message: String| {
         problems.push(Problem {
@@ -447,6 +448,7 @@ fn parse_record(
     let mut date = None;
     let mut area = None;
     let mut scope = None;
+    let mut long = None;
     for (offset, line) in front.lines().enumerate() {
         let number = offset + 2;
         let Some((key, value)) = line.split_once(':') else {
@@ -462,6 +464,7 @@ fn parse_record(
             "date" => &mut date,
             "area" => &mut area,
             "scope" => &mut scope,
+            "long" => &mut long,
             // The audited record names its areas' default sources (AUDITED-2), and the day its
             // releases owe evidence from (AUDITED-10).
             "sources" | "adopted" if path == crate::audited::AUDITED => continue,
@@ -469,7 +472,7 @@ fn parse_record(
                 problem(
                     number,
                     format!(
-                        "frontmatter has no key {key:?}; the keys are status, area, and scope."
+                        "frontmatter has no key {key:?}; the keys are status, area, scope, and long."
                     ),
                 );
                 continue;
@@ -666,13 +669,31 @@ fn parse_record(
             ),
         );
     }
+    // A reason in `long` raises the limit, and is printed for review; an empty one fails
+    // as every empty key does (TEND-7, TEND-16).
+    let limit = match &long {
+        Some((line, reason)) if !reason.is_empty() => {
+            notes.push(Problem {
+                path: path.to_string(),
+                line: *line,
+                message: format!("long: {reason}"),
+            });
+            LONG_WORD_LIMIT
+        }
+        _ => WORD_LIMIT,
+    };
     let words = count_words(&body[..history_start]);
-    if words > WORD_LIMIT {
+    if words > limit {
         problem(
             body_line,
             format!(
                 "the record has {words} words without frontmatter and History; the limit is \
-                 {WORD_LIMIT}."
+                 {limit}{}.",
+                if limit == WORD_LIMIT {
+                    ", or 400 with a reason in the frontmatter's `long`"
+                } else {
+                    ""
+                }
             ),
         );
     }
@@ -822,7 +843,7 @@ pub fn count_words(text: &str) -> usize {
 
 /// The release from which a rule made stricter in this one fails; until then it warns
 /// (TEND-15).
-pub(crate) const STRICT_FROM: &str = "v0.6.0";
+pub(crate) const STRICT_FROM: &str = "v0.7.0";
 
 /// A stricter rule's message, as the warning it is until [`STRICT_FROM`].
 pub(crate) fn staged(message: String) -> String {
@@ -1049,8 +1070,8 @@ fn index_problems(index: &Index, records: &[Record], is_muniment: bool) -> Vec<P
     problems
 }
 
-/// The links in the Markdown file `path` that point into `docs/decisions/` or
-/// `docs/requirements/` at nothing.
+/// The links in the Markdown file `path` that point into `docs/decisions/` or `docs/specs/`,
+/// or `docs/requirements/` until v0.7.0, at nothing.
 fn link_problems(root: &Path, path: &str, text: &str) -> Vec<Problem> {
     let mut problems = Vec::new();
     for (event, range) in parser(text).into_offset_iter() {
@@ -1062,8 +1083,8 @@ fn link_problems(root: &Path, path: &str, text: &str) -> Vec<Problem> {
         let Some(target) = local_target(path, &dest_url) else {
             continue;
         };
-        let inside = [DECISIONS, REQUIREMENTS]
-            .iter()
+        let inside = std::iter::once(DECISIONS)
+            .chain(SPEC_DIRS)
             .any(|dir| target == Path::new(dir) || target.starts_with(dir));
         if inside && !root.join(&target).exists() {
             problems.push(Problem {
@@ -1428,6 +1449,60 @@ The estate-wide records are [Muniment's](https://github.com/vixygrey/muniment/tr
             Vec::<String>::new()
         );
         assert_eq!(count_words("a — `b` 📜 [c](d.md) 12"), 4);
+    }
+
+    #[test]
+    fn a_long_record_names_its_reason() {
+        let decision = "- Sow after the last frost.";
+        let used = count_words(
+            &RECORD[RECORD.find("# Planting").unwrap()..RECORD.find("## History").unwrap()],
+        );
+        let filler = |n: usize| vec!["word"; n].join(" ");
+        let long = |reason: &str, words: usize| {
+            RECORD
+                .replace("scope: repo\n", &format!("scope: repo\nlong: {reason}\n"))
+                .replace(decision, &format!("{decision} {}", filler(words - used)))
+        };
+        let found = |name: &str, record: &str| {
+            let dir = repository(
+                name,
+                &[
+                    ("docs/decisions/planting.md", record),
+                    ("docs/decisions/README.md", INDEX_TEXT),
+                ],
+            );
+            write_index(&dir).unwrap();
+            let outcome = check(&dir, &Inputs::default()).unwrap();
+            let strings = |found: &[Problem]| -> Vec<String> {
+                found.iter().map(ToString::to_string).collect()
+            };
+            (strings(&outcome.problems), strings(&outcome.notes))
+        };
+        let (problems, notes) = found("long", &long("compares five formats", LONG_WORD_LIMIT));
+        assert_eq!(problems, Vec::<String>::new());
+        assert_eq!(
+            notes,
+            ["docs/decisions/planting.md:5: long: compares five formats"]
+        );
+        let (problems, _) = found(
+            "too-long",
+            &long("compares five formats", LONG_WORD_LIMIT + 1),
+        );
+        assert_one(
+            &problems,
+            "has 401 words without frontmatter and History; the limit is 400.",
+        );
+        // An empty reason fails, and leaves the limit at 250.
+        let (problems, notes) = found("empty-long", &long("  ", WORD_LIMIT + 1));
+        assert_eq!(problems.len(), 2, "{problems:#?}");
+        assert!(problems[0].ends_with("frontmatter's long is empty."));
+        assert!(problems[1].contains("the limit is 250, or 400 with a reason"));
+        assert_eq!(notes, Vec::<String>::new());
+        // The reason is printed whatever the record's length.
+        let short = RECORD.replace("scope: repo\n", "scope: repo\nlong: a short one\n");
+        let (problems, notes) = found("short-long", &short);
+        assert_eq!(problems, Vec::<String>::new());
+        assert_eq!(notes, ["docs/decisions/planting.md:5: long: a short one"]);
     }
 
     #[test]
