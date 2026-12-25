@@ -63,6 +63,14 @@ Requirements for `tend --history`, which gathers the Spec changes section of rel
 - **HISTORY-15:** When `--history` has printed its output, `tend` MUST exit 0.
   Test: `tend_history_prints_only_the_spec_changes`
   Why: [spec-history](../decisions/spec-history.md)
+- **HISTORY-16:** When a file at `HEAD` has no file at its path at the base and HISTORY-7 pairs it with none, `tend` MUST compare it with the file of the same kind, record or spec, that the base has and `HEAD` doesn't, that HISTORY-7 pairs with no file, and whose first History item matches its own, when each is the other's only such match.
+  Example: `docs/requirements/requirement-areas.md` at the base and `docs/specs/specs.md` at `HEAD`, both opening with `2026-12-18: first recorded (#61).`
+  Test: `history::tests::a_rename_git_misses_pairs_by_its_first_item`
+  Why: [spec-history](../decisions/spec-history.md)
+- **HISTORY-17:** `tend` MUST compare items, in HISTORY-9 and HISTORY-16, with each inline link `[text](target)` read as `[text]`, and MUST print each item as `HEAD` writes it.
+  Example: `rules in [walk.md](../requirements/walk.md)` at the base matches `rules in [walk.md](../specs/walk.md)` at `HEAD`
+  Test: `history::tests::an_item_whose_link_target_alone_changed_is_not_gained`
+  Why: [spec-history](../decisions/spec-history.md)
 
 ## Non-goals
 
@@ -78,3 +86,4 @@ Requirements for `tend --history`, which gathers the Spec changes section of rel
 
 - 2026-12-21: first recorded (#95).
 - 2026-12-22: requirements link the record that explains them, because Muniment's requirement-metadata asks for it (#130); [the old text](https://github.com/vixygrey/hedgewitch/blob/bd214d360c9efea9b46a8c978c3caff158b8320a/docs/requirements/history.md).
+- 2026-12-25: HISTORY-16 pairs a rename git misses by its first History item, and HISTORY-17 compares items without their link targets, because v0.6.0's notes listed 14 old items that moving `docs/requirements/` had renamed or relinked (#148); [the old text](https://github.com/vixygrey/hedgewitch/blob/cfd9d19c498daa83b7d25fabc1c1629a7dfdb755/docs/specs/history.md).

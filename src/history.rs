@@ -29,22 +29,31 @@ pub fn history(root: &Path, since: Option<&str>) -> Result<String, Error> {
     let listed = git(root, &["ls-tree", "-r", "-z", "--name-only", "HEAD"])?;
     let mut paths: Vec<(u8, &str)> = listed
         .split('\0')
-        .filter_map(|path| {
-            if is_record_path(path) {
-                Some((0, path))
-            } else if is_area_path(path) {
-                Some((1, path))
-            } else if path == THREAT_MODEL {
-                Some((2, path))
-            } else {
-                None
-            }
-        })
+        .filter_map(|path| kind(path).map(|kind| (kind, path)))
         .collect();
     paths.sort_by(|a, b| (a.0, a.1.as_bytes()).cmp(&(b.0, b.1.as_bytes())));
+    let mut now_items = HashMap::new();
+    for &(_, path) in &paths {
+        now_items.insert(path, items(&git(root, &["show", &format!("HEAD:{path}")])?));
+    }
+    let renames = match &base {
+        Some(base) => {
+            let mut renames = renames;
+            let unpaired: Vec<(u8, &str)> = paths
+                .iter()
+                .copied()
+                .filter(|(_, path)| !renames.contains_key(*path))
+                .collect();
+            for (new, old) in by_first_item(root, base, &unpaired, &renames, &now_items)? {
+                renames.insert(new, old);
+            }
+            renames
+        }
+        None => renames,
+    };
     let mut lines = Vec::new();
     for (_, path) in paths {
-        let now = items(&git(root, &["show", &format!("HEAD:{path}")])?);
+        let now = &now_items[path];
         let then = match &base {
             Some(base) => {
                 let old = renames.get(path).map_or(path, String::as_str);
@@ -55,7 +64,7 @@ pub fn history(root: &Path, since: Option<&str>) -> Result<String, Error> {
             }
             None => Vec::new(),
         };
-        for item in gained(&now, &then) {
+        for item in gained(now, &then) {
             lines.push(format!("- {path}: {item}\n"));
         }
     }
@@ -63,6 +72,110 @@ pub fn history(root: &Path, since: Option<&str>) -> Result<String, Error> {
         return Ok("Spec changes: none.\n".to_string());
     }
     Ok(format!("Spec changes:\n\n{}", lines.concat()))
+}
+
+/// The kind of file `--history` reads at `path`, in the order it prints them: records, then
+/// specs, then the threat model (HISTORY-6, HISTORY-11).
+fn kind(path: &str) -> Option<u8> {
+    if is_record_path(path) {
+        Some(0)
+    } else if is_area_path(path) {
+        Some(1)
+    } else if path == THREAT_MODEL {
+        Some(2)
+    } else {
+        None
+    }
+}
+
+/// Pairs each file in `unpaired` that has no file at its path at the base with the one file of
+/// its kind that the base has and `HEAD` doesn't, that no rename claims, and whose first History
+/// item matches its own, when each is the other's only match (HISTORY-16).
+fn by_first_item(
+    root: &Path,
+    base: &str,
+    unpaired: &[(u8, &str)],
+    renames: &HashMap<String, String>,
+    now_items: &HashMap<&str, Vec<String>>,
+) -> Result<Vec<(String, String)>, Error> {
+    let at_head: std::collections::HashSet<&str> = now_items.keys().copied().collect();
+    let claimed: std::collections::HashSet<&str> = renames.values().map(String::as_str).collect();
+    let listed = git(root, &["ls-tree", "-r", "-z", "--name-only", base])?;
+    let mut gone = Vec::new();
+    for path in listed.split('\0') {
+        let Some(kind) = kind(path) else { continue };
+        if at_head.contains(path) || claimed.contains(path) {
+            continue;
+        }
+        let Some(text) = file_at(root, base, path)? else {
+            continue;
+        };
+        if let Some(first) = items(&text).first() {
+            gone.push((kind, path.to_string(), compared(first)));
+        }
+    }
+    let mut fresh = Vec::new();
+    for &(kind, path) in unpaired {
+        if file_at(root, base, path)?.is_some() {
+            continue;
+        }
+        if let Some(first) = now_items[path].first() {
+            fresh.push((kind, path, compared(first)));
+        }
+    }
+    let mut pairs = Vec::new();
+    for (kind, path, first) in &fresh {
+        let matches: Vec<&(u8, String, String)> = gone
+            .iter()
+            .filter(|(old_kind, _, old_first)| old_kind == kind && old_first == first)
+            .collect();
+        let [(_, old, _)] = matches.as_slice() else {
+            continue;
+        };
+        let rivals = fresh
+            .iter()
+            .filter(|(new_kind, _, new_first)| new_kind == kind && new_first == first)
+            .count();
+        if rivals == 1 {
+            pairs.push((path.to_string(), old.clone()));
+        }
+    }
+    Ok(pairs)
+}
+
+/// `item` as items are compared: each inline link's target set aside, so `[text](target)` reads
+/// as `[text]` (HISTORY-17).
+fn compared(item: &str) -> String {
+    let mut out = String::with_capacity(item.len());
+    let mut rest = item;
+    while let Some(at) = rest.find("](") {
+        out.push_str(&rest[..=at]);
+        let after = &rest[at + 2..];
+        let mut depth = 1;
+        let mut end = None;
+        for (i, c) in after.char_indices() {
+            match c {
+                '(' => depth += 1,
+                ')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        end = Some(i);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        match end {
+            Some(i) => rest = &after[i + 1..],
+            None => {
+                out.push('(');
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 /// The commit `rev` names, or an error when it names none (HISTORY-4).
@@ -182,25 +295,26 @@ pub(crate) fn located_items(text: &str) -> Vec<(usize, String)> {
     }
 }
 
-/// The items `now` holds more times than `then` does, each once per extra time, at the places
-/// of its last appearances (HISTORY-9).
+/// The items `now` holds more times than `then` does, compared as [`compared`] reads them, each
+/// once per extra time, at the places of its last appearances, as `now` writes them (HISTORY-9,
+/// HISTORY-17).
 fn gained<'a>(now: &'a [String], then: &[String]) -> Vec<&'a str> {
-    let mut before: HashMap<&str, usize> = HashMap::new();
+    let mut before: HashMap<String, usize> = HashMap::new();
     for item in then {
-        *before.entry(item.as_str()).or_default() += 1;
+        *before.entry(compared(item)).or_default() += 1;
     }
+    let keys: Vec<String> = now.iter().map(|item| compared(item)).collect();
     let mut total: HashMap<&str, usize> = HashMap::new();
-    for item in now {
-        *total.entry(item.as_str()).or_default() += 1;
+    for key in &keys {
+        *total.entry(key.as_str()).or_default() += 1;
     }
     let mut seen: HashMap<&str, usize> = HashMap::new();
     let mut found = Vec::new();
-    for item in now {
-        let count = seen.entry(item.as_str()).or_default();
+    for (item, key) in now.iter().zip(&keys) {
+        let count = seen.entry(key.as_str()).or_default();
         *count += 1;
-        let extra =
-            total[item.as_str()].saturating_sub(before.get(item.as_str()).copied().unwrap_or(0));
-        if *count > total[item.as_str()] - extra {
+        let extra = total[key.as_str()].saturating_sub(before.get(key).copied().unwrap_or(0));
+        if *count > total[key.as_str()] - extra {
             found.push(item.as_str());
         }
     }
@@ -499,5 +613,89 @@ mod tests {
         );
         commit_files(&dir, &[("src/lib.rs", "")], None);
         assert_eq!(history(&dir, None).unwrap(), "Spec changes: none.\n");
+    }
+
+    #[test]
+    fn a_rename_git_misses_pairs_by_its_first_item() {
+        let dir = repository();
+        let old = record(&["2026-01-01: first (#1).", "2026-02-01: second (#2)."]);
+        commit_files(
+            &dir,
+            &[
+                ("docs/requirements/areas.md", &old),
+                ("docs/decisions/areas.md", &old),
+                (
+                    "docs/decisions/twin-one.md",
+                    &record(&["2026-01-01: twin (#1)."]),
+                ),
+                (
+                    "docs/decisions/twin-two.md",
+                    &record(&["2026-01-01: twin (#1)."]),
+                ),
+            ],
+            Some("v0.1.0"),
+        );
+        git_in(&dir, &["rm", "-q", "-r", "docs"]);
+        let new = format!(
+            "{}\n{}",
+            "Entirely new text, so that git pairs no rename.\n".repeat(40),
+            record(&[
+                "2026-01-01: first (#1).",
+                "2026-02-01: second (#2).",
+                "2026-03-01: renamed (#3)."
+            ])
+        );
+        commit_files(
+            &dir,
+            &[
+                ("docs/specs/specs.md", &new),
+                (
+                    "docs/decisions/twin.md",
+                    &format!(
+                        "{}\n{}",
+                        "Other text, so that git pairs no rename either.\n".repeat(40),
+                        record(&["2026-01-01: twin (#1)."])
+                    ),
+                ),
+            ],
+            None,
+        );
+        assert_eq!(
+            history(&dir, None).unwrap(),
+            "Spec changes:\n\n- docs/decisions/twin.md: 2026-01-01: twin (#1).\n\
+             - docs/specs/specs.md: 2026-03-01: renamed (#3).\n",
+            "a spec pairs with the spec, not the record, and two matches pair neither"
+        );
+    }
+
+    #[test]
+    fn an_item_whose_link_target_alone_changed_is_not_gained() {
+        let dir = repository();
+        commit_files(
+            &dir,
+            &[(
+                STORE,
+                &record(&["2026-01-01: rules in [walk.md](../requirements/walk.md) (#1)."]),
+            )],
+            Some("v0.1.0"),
+        );
+        commit_files(
+            &dir,
+            &[(
+                STORE,
+                &record(&[
+                    "2026-01-01: rules in [walk.md](../specs/walk.md) (#1).",
+                    "2026-02-01: see [walk](../specs/walk.md) (#2).",
+                    "2026-02-02: see [the walk](../specs/walk.md) (#3).",
+                ]),
+            )],
+            None,
+        );
+        assert_eq!(
+            history(&dir, None).unwrap(),
+            "Spec changes:\n\n- docs/decisions/store.md: 2026-02-01: see [walk](../specs/walk.md) (#2).\n\
+             - docs/decisions/store.md: 2026-02-02: see [the walk](../specs/walk.md) (#3).\n"
+        );
+        assert_eq!(compared("a [b](c(d)) e [f](g"), "a [b] e [f](g");
     }
 }
