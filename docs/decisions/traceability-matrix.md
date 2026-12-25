@@ -14,7 +14,7 @@ The cost is an output format to keep stable.
 
 - `--matrix` runs every check, prints the matrix on standard output whatever they find, and exits as `tend` would.
 - `--format md`, the default, prints a Markdown table, with `|` in a cell escaped as `\|`; `--format csv` prints RFC 4180 CSV, with CRLF line endings, quoting only fields that need it.
-- The header labels are `ID`, `Area`, `Type`, `Source`, `Rationale`, `Method`, and `Tests or check`.
+- The header labels are `ID`, `Spec`, `Type`, `Source`, `Rationale`, `Method`, and `Tests or check`.
 - Type and source fall back to the spec's; rationale is each linked record's repository-relative path, or URL elsewhere; method is `test` given a `Test:` line, else the `Check:` line's first run of letters, lowercased; then the test names, without backticks, or the check's text.
 - Lists join with `, `, and a missing value is empty.
 - Rows sort by spec name, byte by byte, then by ID number.
@@ -33,3 +33,4 @@ The cost is an output format to keep stable.
 ## History
 
 - 2026-12-21: first recorded (#98).
+- 2026-12-25: the second header label is `Spec`, not `Area`, because Muniment's specs record renames requirement areas to specs (#144); [the old text](https://github.com/vixygrey/hedgewitch/blob/9c056c4bf60acb7928d8d8bc3f3b5911aebdeb9c/docs/decisions/traceability-matrix.md).

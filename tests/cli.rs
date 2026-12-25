@@ -389,7 +389,7 @@ fn tend_prints_a_matrix_in_markdown_or_csv() {
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        "| ID | Area | Type | Source | Rationale | Method | Tests or check |\n\
+        "| ID | Spec | Type | Source | Rationale | Method | Tests or check |\n\
          | --- | --- | --- | --- | --- | --- | --- |\n\
          | VAULT-1 | vault | security | GDPR, ISO 27001 | https://example.com/v/docs/decisions/keys.md | test | vault::tests::short_keys_are_refused, vault::tests::long_keys_pass |\n\
          | VAULT-2 | vault | privacy | GDPR, ISO 27001 |  | inspection | inspection of the unlock log. |\n"
@@ -404,7 +404,7 @@ fn tend_prints_a_matrix_in_markdown_or_csv() {
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        "ID,Area,Type,Source,Rationale,Method,Tests or check\r\n\
+        "ID,Spec,Type,Source,Rationale,Method,Tests or check\r\n\
          VAULT-1,vault,security,\"GDPR, ISO 27001\",https://example.com/v/docs/decisions/keys.md,\
          test,\"vault::tests::short_keys_are_refused, vault::tests::long_keys_pass\"\r\n\
          VAULT-2,vault,privacy,\"GDPR, ISO 27001\",,inspection,inspection of the unlock log.\r\n"
