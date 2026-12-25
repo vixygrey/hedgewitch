@@ -35,11 +35,11 @@ AUDITED-4 to AUDITED-7 fail from v0.4.0, and AUDITED-10 from v0.4.1, since a rep
 - **AUDITED-6:** `tend` MUST take as the pull request template the first of `.github/pull_request_template.md`, `pull_request_template.md`, and `docs/pull_request_template.md`, in that order, that git lists, matching names ignoring case.
   Test: `audited::tests::the_template_is_found_where_github_looks`
   Why: [audited-profile-checks](../decisions/audited-profile-checks.md)
-- **AUDITED-7:** While the repository is audited, `tend` MUST fail on each finding of a [requirement-metadata](requirement-metadata.md) or [threat-models](threat-models.md) requirement, from v0.4.0.
-  Test: `audited::tests::profile_findings_fail_only_when_audited`
+- **AUDITED-7:** While the repository is audited, `tend` MUST fail on each finding of a [requirement-metadata](requirement-metadata.md) requirement, from v0.4.0.
+  Test: `audited::tests::metadata_findings_fail_only_when_audited`
   Why: [audited-profile-checks](../decisions/audited-profile-checks.md)
-- **AUDITED-8:** While the repository isn't audited, `tend` MUST warn on each such finding, in every release.
-  Test: `audited::tests::profile_findings_fail_only_when_audited`
+- **AUDITED-8:** While the repository isn't audited, `tend` MUST warn on each finding of a [requirement-metadata](requirement-metadata.md) requirement, in every release.
+  Test: `audited::tests::metadata_findings_fail_only_when_audited`
   Why: [audited-profile-checks](../decisions/audited-profile-checks.md)
 - **AUDITED-9:** If any `docs/requirements/*.md` other than `README.md` and `_template.md`, `docs/threat-model.md`, `docs/data-inventory.md`, or `AI-DECLARATION.md` holds `(to be written` outside code, frontmatter included, `tend` MUST fail, as [TEND-11](tend.md) fails a record.
   Test: `audited::tests::placeholders_fail_in_every_drafted_document`
@@ -63,3 +63,4 @@ AUDITED-4 to AUDITED-7 fail from v0.4.0, and AUDITED-10 from v0.4.1, since a rep
 - 2026-12-21: first recorded (#99).
 - 2026-12-22: AUDITED-10 reads `adopted`, because Muniment's audited-profile names the day evidence starts there now that records carry no `date` (#121); [the old text](https://github.com/vixygrey/hedgewitch/blob/fa718ec9d7c0e9e137de595510e9f1e2dc5f02a3/docs/requirements/audited.md).
 - 2026-12-22: requirements link the record that explains them, because Muniment's requirement-metadata asks for it (#128); [the old text](https://github.com/vixygrey/hedgewitch/blob/bd214d360c9efea9b46a8c978c3caff158b8320a/docs/requirements/audited.md).
+- 2026-12-25: AUDITED-7 and AUDITED-8 cover requirement-metadata findings only, because Muniment's audited-profile now has threat-model checks fail with or without the profile, as [threat-models](threat-models.md) sets out (#142); [the old text](https://github.com/vixygrey/hedgewitch/blob/5705966be19afe39f4d010b7019aa8952e240ace/docs/requirements/audited.md).

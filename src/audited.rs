@@ -514,39 +514,54 @@ The vault keeps secrets.
     }
 
     #[test]
-    fn profile_findings_fail_only_when_audited() {
+    fn metadata_findings_fail_only_when_audited() {
+        let found = |dir: &Path| {
+            let outcome = crate::tend::check(dir, &Inputs::default()).unwrap();
+            let metadata = |problems: &[Problem]| -> Vec<String> {
+                messages(problems)
+                    .into_iter()
+                    .filter(|found| found.contains("has no `type`"))
+                    .collect()
+            };
+            (metadata(&outcome.problems), metadata(&outcome.warnings))
+        };
+        let (problems, warnings) = found(&audited(&[("docs/requirements/vault.md", AREA)]));
+        assert!(warnings.is_empty(), "{warnings:#?}");
+        assert!(!problems.is_empty(), "{problems:#?}");
+        let (problems, warnings) = found(&repository(&[("docs/requirements/vault.md", AREA)]));
+        assert!(problems.is_empty(), "{problems:#?}");
+        assert!(!warnings.is_empty(), "{warnings:#?}");
+        assert!(
+            warnings
+                .iter()
+                .all(|warning| !warning.contains("warns until")),
+            "{warnings:#?}"
+        );
+    }
+
+    #[test]
+    fn threat_model_findings_fail_when_audited_and_warn_until_v0_6_0_elsewhere() {
         let model = "---\nreviewed: 2026-12-01\n---\n\n# Threat model\n";
         let found = |dir: &Path| {
             let outcome = crate::tend::check(dir, &Inputs::default()).unwrap();
-            let profile = |problems: &[Problem]| -> Vec<String> {
+            let threats = |problems: &[Problem]| -> Vec<String> {
                 messages(problems)
                     .into_iter()
-                    .filter(|found| {
-                        found.contains("has no `type`") || found.starts_with("docs/threat-model.md")
-                    })
+                    .filter(|found| found.starts_with("docs/threat-model.md"))
                     .collect()
             };
-            (profile(&outcome.problems), profile(&outcome.warnings))
+            (threats(&outcome.problems), threats(&outcome.warnings))
         };
         let (problems, warnings) = found(&audited(&[
             ("docs/requirements/vault.md", AREA),
             ("docs/threat-model.md", model),
         ]));
         assert!(warnings.is_empty(), "{warnings:#?}");
+        assert!(!problems.is_empty(), "{problems:#?}");
         assert!(
             problems
                 .iter()
-                .any(|problem| problem.contains("has no `type`")),
-            "{problems:#?}"
-        );
-        assert!(
-            problems
-                .iter()
-                .any(|problem| problem.starts_with("docs/threat-model.md")),
-            "{problems:#?}"
-        );
-        assert!(
-            problems.iter().all(|problem| !problem.contains("v0.5.0")),
+                .all(|problem| !problem.contains("warns until")),
             "{problems:#?}"
         );
         let (problems, warnings) = found(&repository(&[
@@ -554,20 +569,11 @@ The vault keeps secrets.
             ("docs/threat-model.md", model),
         ]));
         assert!(problems.is_empty(), "{problems:#?}");
+        assert!(!warnings.is_empty(), "{warnings:#?}");
         assert!(
             warnings
                 .iter()
-                .any(|warning| warning.contains("has no `type`")),
-            "{warnings:#?}"
-        );
-        assert!(
-            warnings
-                .iter()
-                .any(|warning| warning.starts_with("docs/threat-model.md")),
-            "{warnings:#?}"
-        );
-        assert!(
-            warnings.iter().all(|warning| !warning.contains("v0.5.0")),
+                .all(|warning| warning.ends_with("This warns until v0.6.0, then fails.")),
             "{warnings:#?}"
         );
     }

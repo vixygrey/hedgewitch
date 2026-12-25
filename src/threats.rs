@@ -38,8 +38,8 @@ pub struct KnownArea {
 }
 
 /// Checks the threat model, when `files` lists one, against the areas `known`. Each
-/// finding fails in an audited repository and warns elsewhere, in every release (AUDITED-7,
-/// AUDITED-8).
+/// finding fails in an audited repository, and elsewhere warns until
+/// [`STRICT_FROM`](crate::tend::STRICT_FROM), then fails (threat-models' Purpose).
 pub(crate) fn check(
     root: &Path,
     files: &[String],
@@ -62,7 +62,10 @@ pub(crate) fn check(
     if profile.audited {
         failures.extend(found);
     } else {
-        warnings.extend(found);
+        warnings.extend(found.map(|problem| Problem {
+            message: crate::tend::staged(problem.message),
+            ..problem
+        }));
     }
     Ok(())
 }
@@ -654,7 +657,7 @@ The vault keeps secrets.
             ours,
             [
                 "docs/threat-model.md:21: THREAT-1 cites VAULT-9, which is no requirement in this \
-              repository's areas."
+              repository's areas. This warns until v0.6.0, then fails."
             ]
         );
         assert_eq!(outcome.problems, []);

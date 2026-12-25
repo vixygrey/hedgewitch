@@ -13,12 +13,12 @@ Requirements for how `tend` checks a threat model, as Muniment's [threat-model](
 ## Purpose
 
 `tend` fails a threat model whose threats can't be read, or cite requirements that don't exist.
-Each failure here warns until v0.5.0, then fails, as [TEND-15](tend.md) sets out.
+Each failure here fails while the repository is [audited](audited.md); elsewhere it warns until v0.6.0, then fails, as [TEND-15](tend.md) sets out.
 
 ## Requirements
 
 - **THREATS-1:** When `docs/threat-model.md` exists, `tend` MUST check it as THREATS-2 to THREATS-14 set out.
-  Test: `threats::tests::a_threat_model_in_the_format_passes`, `threats::tests::a_repository_without_a_threat_model_passes`
+  Test: `threats::tests::a_threat_model_in_the_format_passes`, `threats::tests::a_repository_without_a_threat_model_passes`, `audited::tests::threat_model_findings_fail_when_audited_and_warn_until_v0_6_0_elsewhere`
   Why: [threat-model-checks](../decisions/threat-model-checks.md)
 - **THREATS-2:** If the file has no frontmatter, holds a key other than `reviewed`, lacks `reviewed`, or `reviewed` isn't a calendar date written `YYYY-MM-DD`, `tend` MUST fail.
   Test: `threats::tests::the_frontmatter_holds_a_review_date`
@@ -78,3 +78,4 @@ Each failure here warns until v0.5.0, then fails, as [TEND-15](tend.md) sets out
 
 - 2026-12-21: first recorded (#90).
 - 2026-12-22: requirements link the record that explains them, and THREATS-2 names a missing `reviewed`, because Muniment's requirement-metadata asks for it and a cold read found it unclear (#131); [the old text](https://github.com/vixygrey/hedgewitch/blob/bd214d360c9efea9b46a8c978c3caff158b8320a/docs/requirements/threat-models.md).
+- 2026-12-25: the Purpose says each failure fails while audited, and elsewhere warns until v0.6.0, because v0.5.0 followed AUDITED-8 and only warned, and Muniment's audited-profile now has threat-model checks fail with or without the profile (#142); [the old text](https://github.com/vixygrey/hedgewitch/blob/5705966be19afe39f4d010b7019aa8952e240ace/docs/requirements/threat-models.md).
