@@ -1,11 +1,11 @@
-//! Requirement areas, as `tend` checks them (decisions/tend.md,
-//! decisions/requirement-area-checks.md).
+//! Specs, as `tend` checks them (decisions/tend.md, decisions/spec-checks.md).
 //!
-//! The format is the one Muniment's `requirement-areas.md` sets: an optional file per area in
-//! `docs/requirements/`, with frontmatter naming the area, the code paths it governs, and
-//! whether it is anchored; four sections and an optional History, whose lines retire IDs;
-//! and at most 800 words outside the History. An anchored area is also
-//! checked against the repository's test list and, given a base commit, against git's diff.
+//! The format is the one Muniment's `specs.md` sets: an optional file per spec in
+//! `docs/specs/`, with frontmatter naming the spec, the code paths it governs, and whether
+//! it is anchored; four sections and an optional History, whose lines retire IDs; and at
+//! most 800 words outside the History. An anchored spec is also checked against the
+//! repository's test list and, given a base commit, against git's diff. Until v0.7.0,
+//! `docs/requirements/` and `area` are read with a warning.
 
 use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
@@ -19,8 +19,12 @@ use crate::tend::{
     list_item_text, only_list, read, run_git, split_frontmatter,
 };
 
-/// Where requirement areas live, from the repository's root.
-pub const REQUIREMENTS: &str = "docs/requirements";
+/// Where specs live, from the repository's root.
+pub const SPECS: &str = "docs/specs";
+/// Where specs lived before v0.6.0, read with a warning until v0.7.0 (AREAS-17).
+pub const LEGACY_SPECS: &str = "docs/requirements";
+/// Both places a spec may be, the current one first.
+pub const SPEC_DIRS: [&str; 2] = [SPECS, LEGACY_SPECS];
 /// The template a new area is copied from, which isn't an area.
 const TEMPLATE: &str = "_template.md";
 /// The most words an area may have, without frontmatter.
@@ -62,8 +66,8 @@ pub const TYPES: [&str; 6] = [
 /// The methods a `Check:` may start with; a `Test:` is the test method.
 pub const CHECK_METHODS: [&str; 3] = ["inspection", "analysis", "demonstration"];
 
-/// A repository's own vague words, one word or phrase a line, beside its areas.
-pub const OWN_VAGUE_WORDS: &str = "docs/requirements/vague-words.txt";
+/// A repository's own vague words, one word or phrase a line, beside its specs.
+const OWN_VAGUE_WORDS: &str = "vague-words.txt";
 /// How many words an area has before tend says to split it, short of the limit.
 pub const WORD_WARNING: usize = 700;
 
@@ -95,13 +99,50 @@ fn plain_words(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// The built-in vague words, then the repository's own, when it has a file of them.
-fn vague_words(root: &Path) -> Result<Vec<Vague>, Error> {
+/// The built-in vague words, then the repository's own, when it has a file of them beside
+/// its specs in `dir` (AREAS-13, AREAS-16).
+fn vague_words(root: &Path, dir: &str) -> Result<Vec<Vague>, Error> {
     let mut found: Vec<Vague> = VAGUE.iter().filter_map(|word| Vague::new(word)).collect();
-    if root.join(OWN_VAGUE_WORDS).exists() {
-        found.extend(read(root, OWN_VAGUE_WORDS)?.lines().filter_map(Vague::new));
+    let own = format!("{dir}/{OWN_VAGUE_WORDS}");
+    if root.join(&own).exists() {
+        found.extend(read(root, &own)?.lines().filter_map(Vague::new));
     }
     Ok(found)
+}
+
+/// Where the specs in `paths` are read from: `docs/requirements/` only when `docs/specs/`
+/// holds none of them (AREAS-17).
+pub fn specs_dir(paths: &[String]) -> &'static str {
+    let in_dir = |dir: &str| paths.iter().any(|path| in_spec_dir(path, dir));
+    if !in_dir(SPECS) && in_dir(LEGACY_SPECS) {
+        LEGACY_SPECS
+    } else {
+        SPECS
+    }
+}
+
+/// The problem or warning with where the specs in `paths` are: both directories fail
+/// (AREAS-18), and the old one alone warns until v0.7.0 (AREAS-17).
+fn directory_problems(paths: &[String], problems: &mut Vec<Problem>, warnings: &mut Vec<Problem>) {
+    let first = |dir: &str| paths.iter().find(|path| in_spec_dir(path, dir));
+    match (first(SPECS), first(LEGACY_SPECS)) {
+        (Some(_), Some(old)) => problems.push(Problem {
+            path: old.clone(),
+            line: 1,
+            message: format!(
+                "specs are in both {SPECS}/ and {LEGACY_SPECS}/; move every spec into {SPECS}/."
+            ),
+        }),
+        (None, Some(old)) => warnings.push(Problem {
+            path: old.clone(),
+            line: 1,
+            message: crate::tend::staged(format!(
+                "specs live in {SPECS}/ now; move {LEGACY_SPECS}/ there, as \
+                 `git mv {LEGACY_SPECS} {SPECS}` does."
+            )),
+        }),
+        _ => {}
+    }
 }
 
 /// The names the repository's test-listing command printed.
@@ -136,16 +177,22 @@ impl TestList {
 /// What the anchored checks are given.
 #[derive(Debug, Clone, Default)]
 pub struct Inputs {
-    /// The repository's test list, which every `Test:` in an anchored area must be in.
+    /// The repository's test list, which every `Test:` in an anchored spec must be in.
     pub tests: Option<TestList>,
     /// The commit a change starts from; the change is `<base>...HEAD`.
     pub base: Option<String>,
 }
 
-/// Whether `path` is a requirement area: a Markdown file directly in `docs/requirements/`,
-/// other than a README and the template.
+/// Whether `path` is a spec: a Markdown file directly in `docs/specs/`, or in
+/// `docs/requirements/` until v0.7.0, other than a README and the template (AREAS-1,
+/// AREAS-17).
 pub fn is_area_path(path: &str) -> bool {
-    path.strip_prefix(REQUIREMENTS)
+    SPEC_DIRS.iter().any(|dir| in_spec_dir(path, dir))
+}
+
+/// Whether `path` is a spec directly in `dir`.
+fn in_spec_dir(path: &str, dir: &str) -> bool {
+    path.strip_prefix(dir)
         .and_then(|rest| rest.strip_prefix('/'))
         .is_some_and(|name| {
             !name.contains('/') && name.ends_with(".md") && name != "README.md" && name != TEMPLATE
@@ -185,7 +232,8 @@ pub(crate) fn check(
     notes: &mut Vec<Problem>,
     profile: &crate::audited::Profile,
 ) -> Result<Vec<crate::threats::KnownArea>, Error> {
-    let vague = vague_words(root)?;
+    directory_problems(paths, problems, warnings);
+    let vague = vague_words(root, specs_dir(paths))?;
     let mut areas = Vec::new();
     for path in paths {
         let text = read(root, path)?;
@@ -246,7 +294,7 @@ fn removed_since(root: &Path, area: &Area, base: &str) -> Result<Vec<Problem>, E
             path: area.path.clone(),
             line: area.requirements_line,
             message: format!(
-                "{id} was in the area at {base}, and is now neither a requirement nor retired. \
+                "{id} was in the spec at {base}, and is now neither a requirement nor retired. \
                  Retire it with a History line, `YYYY-MM-DD: retired {id}, <why> (#N)`."
             ),
         })
@@ -280,14 +328,14 @@ fn requirement_ids(text: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// What is wrong with an anchored area's tests.
+/// What is wrong with an anchored spec's tests.
 fn anchored_problems(area: &Area, tests: Option<&TestList>, problems: &mut Vec<Problem>) {
     let Some(tests) = tests else {
         if let Some((line, _)) = area.tests.first() {
             problems.push(Problem {
                 path: area.path.clone(),
                 line: *line,
-                message: "the area is anchored and names tests, but tend was given no test list. \
+                message: "the spec is anchored and names tests, but tend was given no test list. \
                           Pipe the repository's test-listing command to `hedgewitch tend --tests -`."
                     .to_string(),
             });
@@ -308,7 +356,7 @@ fn anchored_problems(area: &Area, tests: Option<&TestList>, problems: &mut Vec<P
     }
 }
 
-/// The problem with a change that touches an anchored area's paths but not the area.
+/// The problem with a change that touches an anchored spec's paths but not the spec.
 fn change_problem(root: &Path, area: &Area, base: &str) -> Result<Option<Problem>, Error> {
     let range = format!("{base}...HEAD");
     let diff = |pathspecs: &[String]| {
@@ -344,7 +392,7 @@ fn change_problem(root: &Path, area: &Area, base: &str) -> Result<Option<Problem
         path: area.path.clone(),
         line: 1,
         message: format!(
-            "the change since {base} touches the anchored area's paths ({}) but not the area. \
+            "the change since {base} touches the anchored spec's paths ({}) but not the spec. \
              Update its requirements to match the change, in the same pull request.",
             named.join(", ")
         ),
@@ -384,13 +432,13 @@ fn parse_area(
     if !is_topic_name(stem) {
         problem(
             1,
-            format!("{name} isn't an area name: use lowercase words joined by hyphens."),
+            format!("{name} isn't a spec name: use lowercase words joined by hyphens."),
         );
     }
     let Some((front, body, body_line)) = split_frontmatter(text) else {
         problem(
             1,
-            "the area has no frontmatter. Start it with `area`, `paths`, and `anchored` \
+            "the spec has no frontmatter. Start it with `spec`, `paths`, and `anchored` \
              between two `---` lines, as _template.md does."
                 .to_string(),
         );
@@ -398,6 +446,7 @@ fn parse_area(
     };
 
     let mut area = None;
+    let mut old_area = None;
     let mut paths = None;
     let mut anchored = None;
     let mut kind = None;
@@ -413,7 +462,8 @@ fn parse_area(
         };
         let value = value.trim();
         let slot = match key {
-            "area" => &mut area,
+            "spec" => &mut area,
+            "area" => &mut old_area,
             "paths" => &mut paths,
             "anchored" => &mut anchored,
             "type" => &mut kind,
@@ -422,7 +472,7 @@ fn parse_area(
                 problem(
                     number,
                     format!(
-                        "frontmatter has no key {key:?}; the keys are area, paths, anchored, \
+                        "frontmatter has no key {key:?}; the keys are spec, paths, anchored, \
                          type, and sources."
                     ),
                 );
@@ -435,7 +485,22 @@ fn parse_area(
         }
         *slot = Some((number, value.to_string()));
     }
-    for (key, slot) in [("area", &area), ("paths", &paths), ("anchored", &anchored)] {
+    // `area` is read as `spec` until v0.7.0, and the two together fail (AREAS-18, AREAS-19).
+    match (&area, old_area) {
+        (Some(_), Some((line, _))) => problem(
+            line,
+            "frontmatter holds both spec and area; keep spec, which area became.".to_string(),
+        ),
+        (None, Some((line, value))) => {
+            warning(
+                line,
+                crate::tend::staged("frontmatter's area becomes spec; rename the key.".to_string()),
+            );
+            area = Some((line, value));
+        }
+        _ => {}
+    }
+    for (key, slot) in [("spec", &area), ("paths", &paths), ("anchored", &anchored)] {
         if slot.is_none() {
             problem(1, format!("frontmatter has no {key}."));
         }
@@ -445,7 +510,7 @@ fn parse_area(
     {
         problem(
             *line,
-            format!("area is {value:?}, but the file is {name}; they match."),
+            format!("spec is {value:?}, but the file is {name}; they match."),
         );
     }
     let paths = paths.and_then(|(line, value)| match parse_paths(&value) {
@@ -454,7 +519,7 @@ fn parse_area(
             problem(
                 line,
                 format!(
-                    "paths is {value:?}; it is a list of the code paths the area governs, such \
+                    "paths is {value:?}; it is a list of the code paths the spec governs, such \
                      as [src/vault/**, tests/vault.rs]."
                 ),
             );
@@ -474,7 +539,7 @@ fn parse_area(
             metadata.push((
                 1,
                 format!(
-                    "the area has no `type`; name one of {} (Muniment's requirement-metadata).",
+                    "the spec has no `type`; name one of {} (Muniment's requirement-metadata).",
                     TYPES.join(", ")
                 ),
             ));
@@ -505,7 +570,7 @@ fn parse_area(
     if area_sources.is_empty() {
         metadata.push((
             sources.as_ref().map_or(1, |(line, _)| *line),
-            "the area has no `sources`; list the regulations, standards, or customers it \
+            "the spec has no `sources`; list the regulations, standards, or customers it \
              answers to (Muniment's requirement-metadata)."
                 .to_string(),
         ));
@@ -523,14 +588,14 @@ fn parse_area(
     ) {
         problem(
             body_line,
-            "the area doesn't start with its title, a `# ` heading.".to_string(),
+            "the spec doesn't start with its title, a `# ` heading.".to_string(),
         );
     }
     for block in blocks.iter().skip(1) {
         if let Kind::Heading(HeadingLevel::H1, _) = block.kind {
             problem(
                 line_of(block.start),
-                "an area has one `# ` heading, its title.".to_string(),
+                "a spec has one `# ` heading, its title.".to_string(),
             );
         }
     }
@@ -564,7 +629,7 @@ fn parse_area(
                     warning(
                         line_of(heading.start),
                         format!(
-                            "the area has {} requirements; about {REQUIREMENT_GUIDE} keeps it \
+                            "the spec has {} requirements; about {REQUIREMENT_GUIDE} keeps it \
                              reviewable. Split it by subject rather than trimming it.",
                             items.len()
                         ),
@@ -587,7 +652,7 @@ fn parse_area(
                         Some(wanted) if *wanted != found.prefix => problem(
                             line,
                             format!(
-                                "{} doesn't use the area's prefix, {wanted}; an area has one.",
+                                "{} doesn't use the spec's prefix, {wanted}; a spec has one.",
                                 found.id
                             ),
                         ),
@@ -712,7 +777,7 @@ fn parse_area(
             format!(
                 "the sections are `## Purpose`, `## Requirements`, `## Non-goals`, and \
                  `## Related decisions`, in that order, then an optional `## History`, and no \
-                 others; this area has {}.",
+                 others; this spec has {}.",
                 if names.is_empty() {
                     "none".to_string()
                 } else {
@@ -767,7 +832,7 @@ fn parse_area(
                 problem(
                     *line,
                     format!(
-                        "the History retires {id}, but the area's prefix is {prefix}; an area \
+                        "the History retires {id}, but the spec's prefix is {prefix}; a spec \
                          retires only its own IDs."
                     ),
                 );
@@ -809,7 +874,7 @@ fn parse_area(
         warning(
             body_line,
             format!(
-                "the area has {words} words, near the limit of {WORD_LIMIT}. Split it by subject \
+                "the spec has {words} words, near the limit of {WORD_LIMIT}. Split it by subject \
                  rather than trimming it."
             ),
         );
@@ -818,7 +883,7 @@ fn parse_area(
         problem(
             body_line,
             format!(
-                "the area has {words} words without frontmatter or its History section; the \
+                "the spec has {words} words without frontmatter or its History section; the \
                  limit is {WORD_LIMIT}."
             ),
         );
@@ -1223,7 +1288,7 @@ mod tests {
     use crate::tend;
 
     const AREA: &str = "---
-area: vault
+spec: vault
 paths: [src/vault/**, tests/vault.rs]
 anchored: false
 type: security
@@ -1318,9 +1383,9 @@ The vault keeps secrets.
             .collect()
     }
 
-    /// The problems with `area` as docs/requirements/vault.md.
+    /// The problems with `area` as docs/specs/vault.md.
     fn problems(name: &str, area: &str) -> Vec<String> {
-        let dir = repository(name, &[("docs/requirements/vault.md", area)]);
+        let dir = repository(name, &[("docs/specs/vault.md", area)]);
         strings(&outcome(&dir, &Inputs::default()).problems)
     }
 
@@ -1336,9 +1401,9 @@ The vault keeps secrets.
         let dir = repository(
             "format",
             &[
-                ("docs/requirements/vault.md", AREA),
-                ("docs/requirements/_template.md", "Not an area.\n"),
-                ("docs/requirements/notes/old.md", "Not an area either.\n"),
+                ("docs/specs/vault.md", AREA),
+                ("docs/specs/_template.md", "Not a spec.\n"),
+                ("docs/specs/notes/old.md", "Not a spec either.\n"),
             ],
         );
         let outcome = outcome(&dir, &Inputs::default());
@@ -1351,27 +1416,24 @@ The vault keeps secrets.
     fn frontmatter_names_the_area_its_paths_and_whether_it_is_anchored() {
         let found = problems("no-front", "# The vault\n");
         assert!(
-            found[0].starts_with("docs/requirements/vault.md:1: the area has no frontmatter"),
+            found[0].starts_with("docs/specs/vault.md:1: the spec has no frontmatter"),
             "{found:#?}"
         );
         let found = problems(
             "front",
             &AREA
-                .replace("area: vault", "area: safe\nowner: me")
+                .replace("spec: vault", "spec: safe\nowner: me")
                 .replace("[src/vault/**, tests/vault.rs]", "[src/vault/**, ]")
                 .replace("anchored: false", "anchored: yes"),
         );
         assert_eq!(found.len(), 4, "{found:#?}");
-        assert!(found[0].starts_with(
-            "docs/requirements/vault.md:2: area is \"safe\", but the file is vault.md"
-        ));
         assert!(
-            found[1].starts_with("docs/requirements/vault.md:3: frontmatter has no key \"owner\"")
+            found[0]
+                .starts_with("docs/specs/vault.md:2: spec is \"safe\", but the file is vault.md")
         );
-        assert!(
-            found[2].starts_with("docs/requirements/vault.md:4: paths is \"[src/vault/**, ]\"")
-        );
-        assert!(found[3].starts_with("docs/requirements/vault.md:5: anchored is \"yes\""));
+        assert!(found[1].starts_with("docs/specs/vault.md:3: frontmatter has no key \"owner\""));
+        assert!(found[2].starts_with("docs/specs/vault.md:4: paths is \"[src/vault/**, ]\""));
+        assert!(found[3].starts_with("docs/specs/vault.md:5: anchored is \"yes\""));
         assert_one(
             &problems(
                 "no-paths",
@@ -1382,13 +1444,13 @@ The vault keeps secrets.
         let dir = repository(
             "Bad_Name",
             &[(
-                "docs/requirements/Bad_Name.md",
-                &AREA.replace("area: vault", "area: Bad_Name"),
+                "docs/specs/Bad_Name.md",
+                &AREA.replace("spec: vault", "spec: Bad_Name"),
             )],
         );
         assert_one(
             &strings(&outcome(&dir, &Inputs::default()).problems),
-            "Bad_Name.md isn't an area name",
+            "Bad_Name.md isn't a spec name",
         );
     }
 
@@ -1396,9 +1458,9 @@ The vault keeps secrets.
     fn an_areas_sections_come_in_order() {
         assert_one(
             &problems("sections", &AREA.replace("## Non-goals", "## Out of scope")),
-            "docs/requirements/vault.md:25: the sections are `## Purpose`, `## Requirements`, \
+            "docs/specs/vault.md:25: the sections are `## Purpose`, `## Requirements`, \
              `## Non-goals`, and `## Related decisions`, in that order, then an optional \
-             `## History`, and no others; this area has `## Purpose`, `## Requirements`, \
+             `## History`, and no others; this spec has `## Purpose`, `## Requirements`, \
              `## Out of scope`, `## Related decisions`, `## History`.",
         );
         assert_one(
@@ -1435,7 +1497,7 @@ The vault keeps secrets.
             "vault.md:17: VAULT-3 is neither a requirement nor retired",
             "vault.md:22: a requirement opens with its ID in bold",
             "vault.md:24: \"VAULT-01\" isn't a requirement ID",
-            "vault.md:26: SAFE-3 doesn't use the area's prefix, VAULT",
+            "vault.md:26: SAFE-3 doesn't use the spec's prefix, VAULT",
             "vault.md:28: VAULT-1 is used twice",
             "vault.md:30: VAULT-4: it says MUST, SHOULD, or MAY.",
             "vault.md:30: VAULT-4: it names a `Test:` or a `Check:`",
@@ -1446,7 +1508,7 @@ The vault keeps secrets.
         assert_eq!(found.len(), wanted.len(), "{found:#?}");
         for (found, wanted) in found.iter().zip(wanted) {
             assert!(
-                found.starts_with(&format!("docs/requirements/{wanted}")),
+                found.starts_with(&format!("docs/specs/{wanted}")),
                 "{found} doesn't start with {wanted}"
             );
         }
@@ -1464,7 +1526,7 @@ The vault keeps secrets.
         let long = format!("The vault keeps secrets.{}", " And more.".repeat(400));
         assert_one(
             &problems("words", &AREA.replace("The vault keeps secrets.", &long)),
-            "vault.md:8: the area has 866 words without frontmatter or its History section; the \
+            "vault.md:8: the spec has 866 words without frontmatter or its History section; the \
              limit is 800.",
         );
     }
@@ -1484,7 +1546,7 @@ The vault keeps secrets.
         let dir = repository(
             "warnings",
             &[(
-                "docs/requirements/vault.md",
+                "docs/specs/vault.md",
                 &AREA.replace("\n## Non-goals", &format!("{many}\n## Non-goals")),
             )],
         );
@@ -1493,9 +1555,9 @@ The vault keeps secrets.
         assert_eq!(
             without_metadata(&outcome.warnings),
             [
-                "docs/requirements/vault.md:17: the area has 18 requirements; about 15 keeps it \
+                "docs/specs/vault.md:17: the spec has 18 requirements; about 15 keeps it \
                  reviewable. Split it by subject rather than trimming it.",
-                "docs/requirements/vault.md:52: VAULT-17 says \"fast\" and \"secure\" with no \
+                "docs/specs/vault.md:52: VAULT-17 says \"fast\" and \"secure\" with no \
                  number in the same sentence; say how much, so a test can show it.",
             ]
         );
@@ -1517,11 +1579,11 @@ The vault keeps secrets.
     #[test]
     fn an_anchored_areas_tests_must_be_in_the_test_list() {
         let anchored = AREA.replace("anchored: false", "anchored: true");
-        let dir = repository("anchored", &[("docs/requirements/vault.md", &anchored)]);
+        let dir = repository("anchored", &[("docs/specs/vault.md", &anchored)]);
         assert_eq!(
             strings(&outcome(&dir, &Inputs::default()).problems),
             [
-                "docs/requirements/vault.md:20: the area is anchored and names tests, but tend was \
+                "docs/specs/vault.md:20: the spec is anchored and names tests, but tend was \
               given no test list. Pipe the repository's test-listing command to \
               `hedgewitch tend --tests -`."
             ]
@@ -1539,14 +1601,12 @@ The vault keeps secrets.
         };
         assert_eq!(
             strings(&outcome(&dir, &other).problems),
-            [
-                "docs/requirements/vault.md:20: the test list has no test named \
+            ["docs/specs/vault.md:20: the test list has no test named \
               `vault::tests::short_keys_are_refused`. Name a test as the repository's \
-              test-listing command prints it."
-            ]
+              test-listing command prints it."]
         );
         // An area that isn't anchored is never checked against the list.
-        let loose = repository("loose", &[("docs/requirements/vault.md", AREA)]);
+        let loose = repository("loose", &[("docs/specs/vault.md", AREA)]);
         assert_eq!(outcome(&loose, &other).problems, []);
     }
 
@@ -1556,7 +1616,7 @@ The vault keeps secrets.
         let dir = repository(
             "change",
             &[
-                ("docs/requirements/vault.md", &anchored),
+                ("docs/specs/vault.md", &anchored),
                 ("src/vault/keys.rs", "// keys\n"),
                 ("src/other.rs", "// other\n"),
             ],
@@ -1576,14 +1636,14 @@ The vault keeps secrets.
         assert_eq!(
             strings(&outcome(&dir, &inputs).problems),
             [
-                "docs/requirements/vault.md:1: the change since main touches the anchored area's \
-              paths (src/vault/keys.rs) but not the area. Update its requirements to match the \
+                "docs/specs/vault.md:1: the change since main touches the anchored spec's \
+              paths (src/vault/keys.rs) but not the spec. Update its requirements to match the \
               change, in the same pull request."
             ]
         );
         write(
             &dir,
-            "docs/requirements/vault.md",
+            "docs/specs/vault.md",
             &anchored.replace("5 minutes", "4 minutes"),
         );
         git(&dir, &["commit", "-q", "-am", "requirements"]);
@@ -1598,9 +1658,104 @@ The vault keeps secrets.
         ));
     }
 
-    /// The warnings for `area` as docs/requirements/vault.md, which must have no problems.
+    #[test]
+    fn specs_in_docs_requirements_warn_until_v0_7_0() {
+        let idle = AREA.replace("after 5 minutes idle", "when idle");
+        let dir = repository(
+            "legacy",
+            &[
+                ("docs/requirements/vault.md", &idle),
+                ("docs/requirements/vague-words.txt", "idle\n"),
+            ],
+        );
+        let outcome = outcome(&dir, &Inputs::default());
+        assert_eq!(outcome.problems, []);
+        assert_eq!(outcome.areas, 1);
+        let warnings = without_metadata(&outcome.warnings);
+        assert_eq!(warnings.len(), 2, "{warnings:#?}");
+        assert_eq!(
+            warnings[0],
+            "docs/requirements/vault.md:1: specs live in docs/specs/ now; move docs/requirements/ \
+             there, as `git mv docs/requirements docs/specs` does. This warns until v0.7.0, then \
+             fails."
+        );
+        assert!(
+            warnings[1].contains("VAULT-2 says \"idle\""),
+            "{warnings:#?}"
+        );
+        // A vague-words file in docs/specs/ is not read while the specs are elsewhere.
+        write(&dir, "docs/specs/vague-words.txt", "refuse\n");
+        assert_eq!(
+            without_metadata(&tend::check(&dir, &Inputs::default()).unwrap().warnings).len(),
+            2
+        );
+    }
+
+    #[test]
+    fn specs_in_both_directories_fail() {
+        let safe = AREA
+            .replace("spec: vault", "spec: safe")
+            .replace("VAULT-", "SAFE-");
+        let dir = repository(
+            "both-directories",
+            &[
+                ("docs/specs/vault.md", AREA),
+                ("docs/requirements/safe.md", &safe),
+            ],
+        );
+        assert_one(
+            &strings(&outcome(&dir, &Inputs::default()).problems),
+            "docs/requirements/safe.md:1: specs are in both docs/specs/ and docs/requirements/; \
+             move every spec into docs/specs/.",
+        );
+        // A README or the template alone doesn't make a directory hold specs.
+        let dir = repository(
+            "readme-only",
+            &[
+                ("docs/specs/vault.md", AREA),
+                ("docs/requirements/README.md", "# Old\n"),
+            ],
+        );
+        assert_eq!(outcome(&dir, &Inputs::default()).problems, []);
+    }
+
+    #[test]
+    fn an_area_key_warns_until_v0_7_0() {
+        assert_eq!(
+            warnings_only("area-key", &AREA.replace("spec: vault", "area: vault")),
+            [
+                "docs/specs/vault.md:2: frontmatter's area becomes spec; rename the key. This \
+                 warns until v0.7.0, then fails."
+            ]
+        );
+    }
+
+    #[test]
+    fn an_area_and_a_spec_key_fail() {
+        assert_one(
+            &problems(
+                "both-keys",
+                &AREA.replace("spec: vault", "spec: vault\narea: vault"),
+            ),
+            "docs/specs/vault.md:3: frontmatter holds both spec and area; keep spec, which area \
+             became.",
+        );
+    }
+
+    #[test]
+    fn an_unreadable_vague_words_file_stops_tend() {
+        let dir = repository("unreadable-vague-words", &[("docs/specs/vault.md", AREA)]);
+        // A directory exists but can't be read as a file.
+        std::fs::create_dir_all(dir.join("docs/specs/vague-words.txt")).unwrap();
+        assert!(matches!(
+            tend::check(&dir, &Inputs::default()),
+            Err(Error::Read { .. })
+        ));
+    }
+
+    /// The warnings for `area` as docs/specs/vault.md, which must have no problems.
     fn warnings_only(name: &str, area: &str) -> Vec<String> {
-        let dir = repository(name, &[("docs/requirements/vault.md", area)]);
+        let dir = repository(name, &[("docs/specs/vault.md", area)]);
         let outcome = outcome(&dir, &Inputs::default());
         assert_eq!(outcome.problems, [], "{name}");
         without_metadata(&outcome.warnings)
@@ -1608,7 +1763,7 @@ The vault keeps secrets.
 
     /// Every warning, those about decision links and `Check:` methods included.
     fn all_warnings(name: &str, area: &str) -> Vec<String> {
-        let dir = repository(name, &[("docs/requirements/vault.md", area)]);
+        let dir = repository(name, &[("docs/specs/vault.md", area)]);
         let outcome = outcome(&dir, &Inputs::default());
         assert_eq!(outcome.problems, [], "{name}");
         strings(&outcome.warnings)
@@ -1701,7 +1856,7 @@ The vault keeps secrets.
         );
         assert_eq!(found.len(), 1, "{found:#?}");
         assert!(
-            found[0].contains("the History retires SAFE-3, but the area's prefix is VAULT"),
+            found[0].contains("the History retires SAFE-3, but the spec's prefix is VAULT"),
             "{found:#?}"
         );
     }
@@ -1715,9 +1870,9 @@ The vault keeps secrets.
         assert_eq!(
             problems("gap", &area),
             [
-                "docs/requirements/vault.md:17: VAULT-3 is neither a requirement nor retired. \
+                "docs/specs/vault.md:17: VAULT-3 is neither a requirement nor retired. \
                  Retire it with a History line, `YYYY-MM-DD: retired VAULT-3, <why> (#N)`.",
-                "docs/requirements/vault.md:17: VAULT-4 is neither a requirement nor retired. \
+                "docs/specs/vault.md:17: VAULT-4 is neither a requirement nor retired. \
                  Retire it with a History line, `YYYY-MM-DD: retired VAULT-4, <why> (#N)`.",
             ]
         );
@@ -1745,7 +1900,7 @@ The vault keeps secrets.
         assert_eq!(found.len(), 1, "{found:#?}");
         assert!(
             found[0].starts_with(
-                "docs/requirements/vault.md:22: VAULT-2 is retired in the History, and a retired \
+                "docs/specs/vault.md:22: VAULT-2 is retired in the History, and a retired \
                  ID is never used again."
             ),
             "{found:#?}"
@@ -1778,14 +1933,14 @@ The vault keeps secrets.
 
     #[test]
     fn an_id_removed_since_the_base_needs_a_retirement_line() {
-        let dir = based("removed", &[("docs/requirements/vault.md", AREA)]);
+        let dir = based("removed", &[("docs/specs/vault.md", AREA)]);
         let without = AREA.replace(
             "- **VAULT-2:** The vault SHOULD lock after 5 minutes idle ([locking](https://example.com/vault/docs/decisions/locking.md)).\n  Check: demonstration, the manual lock \
              test in the release checklist.\n",
             "",
         );
         assert_ne!(without, AREA);
-        write(&dir, "docs/requirements/vault.md", &without);
+        write(&dir, "docs/specs/vault.md", &without);
         git(&dir, &["commit", "-q", "-am", "drop VAULT-2"]);
         let inputs = Inputs {
             base: Some("main".to_string()),
@@ -1794,14 +1949,14 @@ The vault keeps secrets.
         assert_eq!(
             strings(&outcome(&dir, &inputs).problems),
             [
-                "docs/requirements/vault.md:17: VAULT-2 was in the area at main, and is now \
+                "docs/specs/vault.md:17: VAULT-2 was in the spec at main, and is now \
                  neither a requirement nor retired. Retire it with a History line, \
                  `YYYY-MM-DD: retired VAULT-2, <why> (#N)`."
             ]
         );
         write(
             &dir,
-            "docs/requirements/vault.md",
+            "docs/specs/vault.md",
             &with_history(
                 &without,
                 "- 2026-12-18: first recorded (#1).\n- 2026-12-21: retired VAULT-2, now manual (#9).\n",
@@ -1822,9 +1977,9 @@ The vault keeps secrets.
     #[test]
     fn a_new_area_has_no_base_to_compare() {
         let dir = based("new-area", &[]);
-        write(&dir, "docs/requirements/vault.md", AREA);
+        write(&dir, "docs/specs/vault.md", AREA);
         git(&dir, &["add", "-A"]);
-        git(&dir, &["commit", "-q", "-m", "add the area"]);
+        git(&dir, &["commit", "-q", "-m", "add the spec"]);
         assert_eq!(base_warnings(&dir), Vec::<String>::new());
     }
 
@@ -1852,7 +2007,7 @@ The vault keeps secrets.
         assert_eq!(
             problems("examples", &two),
             [
-                "docs/requirements/vault.md:22: VAULT-2: it has 2 `Example:` lines; a requirement has at most one."
+                "docs/specs/vault.md:22: VAULT-2: it has 2 `Example:` lines; a requirement has at most one."
             ]
         );
     }
@@ -1863,7 +2018,7 @@ The vault keeps secrets.
         assert_eq!(
             warnings_only("near", &AREA.replace("The vault keeps secrets.", &long)),
             [
-                "docs/requirements/vault.md:8: the area has 706 words, near the limit of 800. \
+                "docs/specs/vault.md:8: the spec has 706 words, near the limit of 800. \
                  Split it by subject rather than trimming it."
             ]
         );
@@ -1887,11 +2042,8 @@ The vault keeps secrets.
         let dir = repository(
             "own-words",
             &[
-                ("docs/requirements/vault.md", &area),
-                (
-                    "docs/requirements/vague-words.txt",
-                    "  snappy \n\nAs needed\n",
-                ),
+                ("docs/specs/vault.md", &area),
+                ("docs/specs/vague-words.txt", "  snappy \n\nAs needed\n"),
             ],
         );
         let outcome = outcome(&dir, &Inputs::default());
@@ -1899,14 +2051,14 @@ The vault keeps secrets.
         assert_eq!(
             without_metadata(&outcome.warnings),
             [
-                "docs/requirements/vault.md:24: VAULT-3 says \"snappy\" with no number in the same \
+                "docs/specs/vault.md:24: VAULT-3 says \"snappy\" with no number in the same \
                  sentence; say how much, so a test can show it.",
-                "docs/requirements/vault.md:26: VAULT-4 says \"As needed\" with no number in the \
+                "docs/specs/vault.md:26: VAULT-4 says \"As needed\" with no number in the \
                  same sentence; say how much, so a test can show it.",
             ]
         );
-        std::fs::remove_file(dir.join("docs/requirements/vague-words.txt")).unwrap();
-        std::fs::create_dir(dir.join("docs/requirements/vague-words.txt")).unwrap();
+        std::fs::remove_file(dir.join("docs/specs/vague-words.txt")).unwrap();
+        std::fs::create_dir(dir.join("docs/specs/vague-words.txt")).unwrap();
         assert!(matches!(
             tend::check(&dir, &Inputs::default()),
             Err(Error::Read { .. })
@@ -1921,7 +2073,7 @@ The vault keeps secrets.
                 "The vault MUST be fast. It MUST keep version 1."
             ),
             [
-                "docs/requirements/vault.md:24: VAULT-3 says \"fast\" with no number in the same \
+                "docs/specs/vault.md:24: VAULT-3 says \"fast\" with no number in the same \
                  sentence; say how much, so a test can show it."
             ]
         );
@@ -1983,7 +2135,7 @@ The vault keeps secrets.
         assert_eq!(
             vague_warnings("case", "The fast-moving vault MUST lock."),
             [
-                "docs/requirements/vault.md:24: VAULT-3 says \"fast\" with no number in the same \
+                "docs/specs/vault.md:24: VAULT-3 says \"fast\" with no number in the same \
                  sentence; say how much, so a test can show it."
             ]
         );
@@ -1991,7 +2143,7 @@ The vault keeps secrets.
 
     #[test]
     fn an_area_names_its_type_and_sources() {
-        let dir = repository("metadata", &[("docs/requirements/vault.md", AREA)]);
+        let dir = repository("metadata", &[("docs/specs/vault.md", AREA)]);
         let outcome = outcome(&dir, &Inputs::default());
         assert_eq!(outcome.warnings, []);
         assert_eq!(outcome.rows.len(), 2);
@@ -2010,7 +2162,7 @@ The vault keeps secrets.
             "  Test: `vault::tests::short_keys_are_refused`",
             "  Type: privacy\n  Source: ISO 27001, SOC 2\n  Test: `vault::tests::short_keys_are_refused`",
         );
-        let dir = repository("override", &[("docs/requirements/vault.md", &area)]);
+        let dir = repository("override", &[("docs/specs/vault.md", &area)]);
         let outcome = outcome(&dir, &Inputs::default());
         assert_eq!(outcome.problems, []);
         assert_eq!(outcome.warnings, []);
@@ -2028,8 +2180,7 @@ The vault keeps secrets.
         );
         assert_eq!(found.len(), 1, "{found:#?}");
         assert!(
-            found[0]
-                .starts_with("docs/requirements/vault.md:5: type is \"Security\"; it is one of"),
+            found[0].starts_with("docs/specs/vault.md:5: type is \"Security\"; it is one of"),
             "{found:#?}"
         );
         let twice = AREA.replace(
@@ -2059,12 +2210,12 @@ The vault keeps secrets.
         let bare = AREA.replace("type: security\nsources: [GDPR]\n", "");
         let found = warnings_only("bare-metadata", &bare);
         assert_eq!(found.len(), 2, "{found:#?}");
-        assert!(found[0].contains("the area has no `type`"), "{found:#?}");
-        assert!(found[1].contains("the area has no `sources`"), "{found:#?}");
+        assert!(found[0].contains("the spec has no `type`"), "{found:#?}");
+        assert!(found[1].contains("the spec has no `sources`"), "{found:#?}");
         let empty = AREA.replace("sources: [GDPR]", "sources: []");
         let found = warnings_only("empty-sources", &empty);
         assert_eq!(found.len(), 1, "{found:#?}");
-        assert!(found[0].starts_with("docs/requirements/vault.md:6: the area has no `sources`"));
+        assert!(found[0].starts_with("docs/specs/vault.md:6: the spec has no `sources`"));
         let overridden = bare.replace(
             "  Test: `vault::tests::short_keys_are_refused`",
             "  Type: privacy\n  Source: GDPR\n  Test: `vault::tests::short_keys_are_refused`",
@@ -2082,7 +2233,7 @@ The vault keeps secrets.
         assert_eq!(
             all_warnings("unlinked", &unlinked),
             [
-                "docs/requirements/vault.md:19: VAULT-1 links no decision record; link the one that \
+                "docs/specs/vault.md:19: VAULT-1 links no decision record; link the one that \
                  explains it, in its sentences or on a `Why:` line."
             ]
         );
@@ -2104,7 +2255,7 @@ The vault keeps secrets.
         assert_eq!(
             all_warnings("review", &review),
             [
-                "docs/requirements/vault.md:22: VAULT-2: its `Check:` starts with its method: \
+                "docs/specs/vault.md:22: VAULT-2: its `Check:` starts with its method: \
                  inspection, analysis, demonstration."
             ]
         );
@@ -2124,14 +2275,14 @@ The vault keeps secrets.
         let near = AREA.replace("The vault keeps secrets.", &long);
         let found = warnings_only("near-limit", &near);
         assert_eq!(found.len(), 1, "{found:#?}");
-        assert!(found[0].contains("the area has 750 words"), "{found:#?}");
+        assert!(found[0].contains("the spec has 750 words"), "{found:#?}");
         let why = near.replace(
             "short_keys_are_refused`\n",
             "short_keys_are_refused`\n  Type: privacy\n  Source: one two three\n  Why: [keys](https://example.com/vault/docs/decisions/keys.md) four five six seven\n",
         );
         let found = warnings_only("near-limit-metadata", &why);
         assert_eq!(found.len(), 1, "{found:#?}");
-        assert!(found[0].contains("the area has 750 words"), "{found:#?}");
+        assert!(found[0].contains("the spec has 750 words"), "{found:#?}");
     }
 
     #[test]
@@ -2139,16 +2290,16 @@ The vault keeps secrets.
         let dir = repository(
             "links",
             &[
-                ("docs/requirements/vault.md", AREA),
+                ("docs/specs/vault.md", AREA),
                 (
                     "README.md",
-                    "[vault](docs/requirements/vault.md) [gone](docs/requirements/gone.md)\n\n> **Status: working.**\n",
+                    "[vault](docs/specs/vault.md) [gone](docs/specs/gone.md)\n\n> **Status: working.**\n",
                 ),
             ],
         );
         assert_one(
             &strings(&outcome(&dir, &Inputs::default()).problems),
-            "README.md:1: the link to docs/requirements/gone.md leads nowhere",
+            "README.md:1: the link to docs/specs/gone.md leads nowhere",
         );
     }
     #[test]

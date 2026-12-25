@@ -30,4 +30,4 @@ Prune and press change a repository as a person on the estate would: a Writ, a p
 
 - 2026-12-14: first recorded, from [ADR-0004](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0004-writing-changes.md) (#8, #9, #10).
 - 2026-12-16: decided as ADR-0017; [its last text](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0017-git-alone.md).
-- 2026-12-18: moved to this topic file, with its detailed rules in [prune.md](../requirements/prune.md) (#65).
+- 2026-12-18: moved to this topic file, with its detailed rules in [prune.md](../specs/prune.md) (#65).

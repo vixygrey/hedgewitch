@@ -1,5 +1,5 @@
 ---
-area: touched-tests
+spec: touched-tests
 type: functional
 sources: [Muniment]
 paths: [src/touched.rs]
@@ -28,11 +28,11 @@ Requirements for how `tend --base` notes the requirements whose tests a change t
 - **TOUCH-4:** When a test's short name, its `Test:` name after the last `::` or the whole name when it has none, is in a changed or enclosing line with no Unicode letter, digit, or `_` just before or after it, `tend` MUST treat the test as touched.
   Test: `touched::tests::a_test_is_touched_by_its_short_name`
   Why: [touched-tests](../decisions/touched-tests.md)
-- **TOUCH-5:** When a requirement in any area, anchored or not, names a touched test on its `Test:` line, `tend` MUST print one note at the line holding its ID, naming the ID and the full names of its touched tests in the order that line gives them.
-  Example: `docs/requirements/slices.md:14: note: SLICE-3 cites tests this change touches: slices::tests::a, slices::tests::b`
+- **TOUCH-5:** When a requirement in any spec, anchored or not, names a touched test on its `Test:` line, `tend` MUST print one note at the line holding its ID, naming the ID and the full names of its touched tests in the order that line gives them.
+  Example: `docs/specs/slices.md:14: note: SLICE-3 cites tests this change touches: slices::tests::a, slices::tests::b`
   Test: `touched::tests::each_requirement_is_noted_once`
   Why: [touched-tests](../decisions/touched-tests.md)
-- **TOUCH-6:** `tend` MUST print notes on the stream it prints problems on, after the problems and warnings, sorted by area path and then by line.
+- **TOUCH-6:** `tend` MUST print notes on the stream it prints problems on, after the problems and warnings, sorted by spec path and then by line.
   Test: `touched::tests::each_requirement_is_noted_once`
   Why: [touched-tests](../decisions/touched-tests.md)
 - **TOUCH-7:** `tend` MUST exit with the same status whether or not it prints notes.
@@ -53,7 +53,7 @@ Requirements for how `tend --base` notes the requirements whose tests a change t
 ## Related decisions
 
 - [Touched tests](../decisions/touched-tests.md)
-- [Requirement area checks](../decisions/requirement-area-checks.md)
+- [Spec checks](../decisions/spec-checks.md)
 
 ## History
 

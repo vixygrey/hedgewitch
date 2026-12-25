@@ -1,5 +1,5 @@
 ---
-area: glossaries
+spec: glossaries
 type: functional
 sources: [Muniment]
 paths: [src/glossary.rs]
@@ -12,7 +12,7 @@ Requirements for how `tend` checks a glossary, as Muniment's [glossary](https://
 
 ## Purpose
 
-`tend` fails a badly formed glossary, and warns where records and areas use a name the glossary says to avoid.
+`tend` fails a badly formed glossary, and warns where records and specs use a name the glossary says to avoid.
 Each failure here warns until v0.5.0, then fails, as [TEND-15](tend.md) sets out; GLOSS-9 only ever warns.
 
 ## Requirements
@@ -39,7 +39,7 @@ Each failure here warns until v0.5.0, then fails, as [TEND-15](tend.md) sets out
 - **GLOSS-7:** If a relative link in the glossary, resolved as [TEND-8](tend.md) resolves links, leads to nothing on disk in the repository, `tend` MUST fail, unless TEND-8 already reports it.
   Test: `glossary::tests::links_in_the_glossary_must_resolve`
   Why: [glossary-checks](../decisions/glossary-checks.md)
-- **GLOSS-8:** `tend` MUST look for `Not:` phrases in the files it checks as records ([TEND-1](tend.md)) and areas ([AREAS-1](requirement-areas.md)), outside frontmatter, History as [IDS-1](requirement-ids.md) places it, code, and link targets.
+- **GLOSS-8:** `tend` MUST look for `Not:` phrases in the files it checks as records ([TEND-1](tend.md)) and specs ([AREAS-1](specs.md)), outside frontmatter, History as [IDS-1](requirement-ids.md) places it, code, and link targets.
   Test: `glossary::tests::avoided_phrases_are_sought_in_records_and_areas`
   Why: [glossary-checks](../decisions/glossary-checks.md)
 - **GLOSS-9:** When such a file uses a phrase from any entry's `Not:` line, `tend` MUST warn once for each phrase on each line, naming the term of the first entry that lists it.

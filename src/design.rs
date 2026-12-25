@@ -28,7 +28,9 @@ const MARKER: &str = "> **Target design, not built:**";
 /// The statuses a design file may have (DESIGN-6).
 const STATUSES: [&str; 3] = ["built", "partly-built", "planned"];
 /// The frontmatter's keys (DESIGN-5).
-const KEYS: [&str; 3] = ["status", "decisions", "areas"];
+const KEYS: [&str; 3] = ["status", "decisions", "specs"];
+/// The key `specs` was before v0.6.0, read in its place until v0.7.0 (DESIGN-13).
+const OLD_SPECS: &str = "areas";
 
 /// What the index needs from one design file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,6 +46,7 @@ pub(crate) fn check(
     root: &Path,
     files: &[String],
     problems: &mut Vec<Problem>,
+    warnings: &mut Vec<Problem>,
 ) -> Result<(), Error> {
     let mut found: Vec<(String, usize, String)> = Vec::new();
     let paths = design_paths(files);
@@ -61,6 +64,15 @@ pub(crate) fn check(
     for path in &paths {
         let text = read(root, path)?;
         let (design, problems) = parse(root, path, &text);
+        if let Some(line) = old_specs_line(&text) {
+            warnings.push(Problem {
+                path: path.clone(),
+                line,
+                message: crate::tend::staged(format!(
+                    "`{OLD_SPECS}` becomes `specs`; rename the key."
+                )),
+            });
+        }
         found.extend(
             problems
                 .into_iter()
@@ -187,6 +199,21 @@ fn table(designs: &[Design]) -> String {
     table
 }
 
+/// The line of a design file's `areas`, when its frontmatter holds that and no `specs`
+/// (DESIGN-13).
+fn old_specs_line(text: &str) -> Option<usize> {
+    let (frontmatter, ..) = split_frontmatter(text)?;
+    let line_of = |wanted: &str| {
+        frontmatter
+            .lines()
+            .position(|line| line.split_once(':').is_some_and(|(key, _)| key == wanted))
+    };
+    match (line_of("specs"), line_of(OLD_SPECS)) {
+        (None, Some(at)) => Some(at + 2),
+        _ => None,
+    }
+}
+
 /// What the index needs from one design file, and its problems by line.
 fn parse(root: &Path, path: &str, text: &str) -> (Design, Vec<(usize, String)>) {
     let file = path.rsplit('/').next().unwrap_or(path).to_string();
@@ -201,7 +228,7 @@ fn parse(root: &Path, path: &str, text: &str) -> (Design, Vec<(usize, String)>) 
             problems.push((
                 1,
                 "a design file starts with frontmatter holding exactly `status`, `decisions`, \
-                 and `areas`."
+                 and `specs`."
                     .to_string(),
             ));
             (text, 1)
@@ -310,6 +337,10 @@ fn frontmatter_problems(
 ) -> String {
     let mut keys = Vec::new();
     let mut status = String::new();
+    // `areas` stands in for `specs` when there is no `specs` (DESIGN-5, DESIGN-13).
+    let has_specs = frontmatter
+        .lines()
+        .any(|line| line.split_once(':').is_some_and(|(key, _)| key == "specs"));
     for (at, line) in frontmatter.lines().enumerate() {
         let number = at + 2;
         let Some((key, value)) = line.split_once(':') else {
@@ -318,6 +349,11 @@ fn frontmatter_problems(
         };
         let value = value.trim();
         keys.push(key.to_string());
+        let key = if key == OLD_SPECS && !has_specs {
+            "specs"
+        } else {
+            key
+        };
         match key {
             "status" => {
                 status = value.to_string();
@@ -328,12 +364,13 @@ fn frontmatter_problems(
                     ));
                 }
             }
-            "decisions" | "areas" => {
-                let dir = if key == "decisions" {
-                    "docs/decisions"
+            "decisions" | "specs" => {
+                let dirs: &[&str] = if key == "decisions" {
+                    &["docs/decisions"]
                 } else {
-                    "docs/requirements"
+                    &crate::requirements::SPEC_DIRS
                 };
+                let dir = dirs[0];
                 let names = parse_list(value).filter(|names| {
                     names.iter().all(|name| {
                         !name.contains(|c: char| c.is_whitespace() || c == '"' || c == '\'')
@@ -355,7 +392,10 @@ fn frontmatter_problems(
                                  its path or .md."
                             ),
                         ));
-                    } else if !root.join(format!("{dir}/{name}.md")).is_file() {
+                    } else if !dirs
+                        .iter()
+                        .any(|dir| root.join(format!("{dir}/{name}.md")).is_file())
+                    {
                         problems.push((
                             number,
                             format!("`{key}` names {name:?}, but there is no {dir}/{name}.md."),
@@ -366,7 +406,16 @@ fn frontmatter_problems(
             _ => {}
         }
     }
-    let mut sorted = keys.clone();
+    let mut sorted: Vec<String> = keys
+        .iter()
+        .map(|key| {
+            if key == OLD_SPECS && !has_specs {
+                "specs".to_string()
+            } else {
+                key.clone()
+            }
+        })
+        .collect();
     sorted.sort();
     let mut wanted = KEYS.map(str::to_string).to_vec();
     wanted.sort();
@@ -375,7 +424,7 @@ fn frontmatter_problems(
             1,
             format!(
                 "the frontmatter's keys are {}; they are exactly `status`, `decisions`, and \
-                 `areas`, each once.",
+                 `specs`, each once.",
                 if keys.is_empty() {
                     "none".to_string()
                 } else {
@@ -437,7 +486,7 @@ mod tests {
     const DESIGN: &str = "---
 status: partly-built
 decisions: [store]
-areas: []
+specs: []
 ---
 
 # Sync
@@ -475,7 +524,7 @@ How the vault syncs.
         assert!(status.success());
         let fixed = [
             ("docs/decisions/store.md", "# Store\n"),
-            ("docs/requirements/vault.md", "# Vault\n"),
+            ("docs/specs/vault.md", "# Vault\n"),
         ];
         for (path, text) in fixed.iter().chain(files) {
             let path = dir.join(path);
@@ -487,9 +536,16 @@ How the vault syncs.
 
     fn findings(dir: &Path) -> Vec<String> {
         let files = crate::tend::files(dir).unwrap();
-        let mut warnings = Vec::new();
-        check(dir, &files, &mut warnings).unwrap();
-        warnings.iter().map(|w| w.to_string()).collect()
+        let (mut problems, mut warnings) = (Vec::new(), Vec::new());
+        check(dir, &files, &mut problems, &mut warnings).unwrap();
+        let warnings = warnings
+            .iter()
+            .map(|w| format!("{}:{}: warning: {}", w.path, w.line, w.message));
+        problems
+            .iter()
+            .map(|p| p.to_string())
+            .chain(warnings)
+            .collect()
     }
 
     /// The findings for one design file in ¦docs/design/¦, with its index current.
@@ -578,30 +634,64 @@ How the vault syncs.
     }
 
     #[test]
+    fn an_areas_key_warns_until_v0_7_0() {
+        // `areas` stands in for `specs`, its names checked the same way, with a warning.
+        assert_eq!(
+            one(&DESIGN.replace("specs: []", "areas: [vault]")),
+            [
+                "docs/design/sync.md:4: warning: `areas` becomes `specs`; rename the key. This \
+              warns until v0.7.0, then fails."
+            ]
+        );
+        let missing = one(&DESIGN.replace("specs: []", "areas: [nowhere]"));
+        assert!(
+            missing
+                .iter()
+                .any(|found| found.contains("there is no docs/specs/nowhere.md")),
+            "{missing:#?}"
+        );
+        // A spec still in docs/requirements/ is found there.
+        let dir = repository(&[
+            (
+                "docs/design/sync.md",
+                &DESIGN.replace("specs: []", "specs: [old]"),
+            ),
+            ("docs/requirements/old.md", "# Old\n"),
+        ]);
+        write_index(&dir).unwrap();
+        assert_eq!(findings(&dir), Vec::<String>::new());
+        // Both keys fail, as two of one key would.
+        assert_one(
+            &one(&DESIGN.replace("specs: []", "specs: []\nareas: []")),
+            "the frontmatter's keys are status, decisions, specs, areas",
+        );
+    }
+
+    #[test]
     fn the_frontmatter_holds_status_decisions_and_areas() {
         assert_one(
             &one(&DESIGN.replace(
-                "---\nstatus: partly-built\ndecisions: [store]\nareas: []\n---\n",
+                "---\nstatus: partly-built\ndecisions: [store]\nspecs: []\n---\n",
                 "",
             )),
             "starts with frontmatter holding exactly",
         );
         for (bad, wanted) in [
             (
-                "areas: []\n",
+                "specs: []\n",
                 "the frontmatter's keys are status, decisions; they are exactly",
             ),
             (
-                "areas: []\nowner: me\n",
-                "the frontmatter's keys are status, decisions, areas, owner",
+                "specs: []\nowner: me\n",
+                "the frontmatter's keys are status, decisions, specs, owner",
             ),
             (
-                "areas: []\nareas: []\n",
-                "the frontmatter's keys are status, decisions, areas, areas",
+                "specs: []\nspecs: []\n",
+                "the frontmatter's keys are status, decisions, specs, specs",
             ),
         ] {
             assert_one(
-                &one(&DESIGN.replace("areas: []\n", if bad == "areas: []\n" { "" } else { bad })),
+                &one(&DESIGN.replace("specs: []\n", if bad == "specs: []\n" { "" } else { bad })),
                 wanted,
             );
         }
@@ -628,8 +718,8 @@ How the vault syncs.
             );
         }
         let reordered = DESIGN.replace(
-            "status: partly-built\ndecisions: [store]\nareas: []",
-            "areas: [vault]\ndecisions: []\nstatus: partly-built",
+            "status: partly-built\ndecisions: [store]\nspecs: []",
+            "specs: [vault]\ndecisions: []\nstatus: partly-built",
         );
         assert_eq!(one(&reordered), Vec::<String>::new());
     }
@@ -641,12 +731,12 @@ How the vault syncs.
             "docs/design/sync.md:3: ¦decisions¦ names \"gone\", but there is no docs/decisions/gone.md.",
         );
         assert_one(
-            &one(&DESIGN.replace("areas: []", "areas: [store]")),
-            "¦areas¦ names \"store\", but there is no docs/requirements/store.md.",
+            &one(&DESIGN.replace("specs: []", "specs: [store]")),
+            "¦specs¦ names \"store\", but there is no docs/specs/store.md.",
         );
         assert_one(
-            &one(&DESIGN.replace("areas: []", "areas: [docs/requirements/vault]")),
-            "give the file name in docs/requirements/",
+            &one(&DESIGN.replace("specs: []", "specs: [docs/specs/vault]")),
+            "give the file name in docs/specs/",
         );
     }
 

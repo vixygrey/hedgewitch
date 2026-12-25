@@ -185,8 +185,8 @@ fn link_problems(root: &Path, text: &str) -> Vec<(usize, String)> {
         let Some(target) = local_target(GLOSSARY, &dest_url) else {
             continue;
         };
-        let reported = ["docs/decisions", "docs/requirements"]
-            .iter()
+        let reported = std::iter::once("docs/decisions")
+            .chain(crate::requirements::SPEC_DIRS)
             .any(|dir| target.starts_with(dir));
         if !reported && !root.join(&target).exists() {
             problems.push((
@@ -318,7 +318,7 @@ Each entry gives the term and its meaning.
 ";
 
     const AREA: &str = "---
-area: vault
+spec: vault
 paths: [src/vault.rs]
 anchored: false
 ---
@@ -405,7 +405,7 @@ The vault keeps the state DB.
 
     #[test]
     fn a_repository_without_a_glossary_passes() {
-        let dir = repository("none", &[("docs/requirements/vault.md", AREA)]);
+        let dir = repository("none", &[("docs/specs/vault.md", AREA)]);
         assert_eq!(glossary_warnings(&dir), Vec::<String>::new());
     }
 
@@ -513,7 +513,7 @@ The vault keeps the state DB.
                     "docs/decisions/store.md",
                     "---\nstatus: accepted\n---\n\n# Store\n\nThe database file.\n",
                 ),
-                ("docs/requirements/vault.md", AREA),
+                ("docs/specs/vault.md", AREA),
                 ("docs/design.md", "# Design\n\nThe database file.\n"),
                 ("README.md", "The database file.\n"),
             ],
@@ -527,7 +527,7 @@ The vault keeps the state DB.
             "{paths:?}"
         );
         assert!(
-            paths.contains(&"docs/requirements/vault.md".to_string()),
+            paths.contains(&"docs/specs/vault.md".to_string()),
             "{paths:?}"
         );
         assert!(

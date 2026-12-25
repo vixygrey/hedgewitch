@@ -1,5 +1,5 @@
 ---
-area: press
+spec: press
 type: functional
 sources: [the maintainer]
 paths: [src/press.rs]
@@ -8,7 +8,7 @@ anchored: false
 
 # Press
 
-Requirements for `press`, which retires a repository, in the format Muniment's [requirement-areas](https://github.com/vixygrey/muniment/blob/main/docs/decisions/requirement-areas.md) sets out.
+Requirements for `press`, which retires a repository, in the format Muniment's [specs](https://github.com/vixygrey/muniment/blob/main/docs/decisions/specs.md) sets out.
 
 ## Purpose
 

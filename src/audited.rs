@@ -252,7 +252,7 @@ This repository follows Muniment's audited profile.
 ";
 
     const AREA: &str = "---
-area: vault
+spec: vault
 paths: [src/vault.rs]
 anchored: false
 ---
@@ -379,11 +379,8 @@ The vault keeps secrets.
     fn areas_default_to_the_audited_records_sources() {
         let own = AREA
             .replace("anchored: false\n", "anchored: false\nsources: [PCI DSS]\n")
-            .replace("area: vault", "area: keys");
-        let dir = audited(&[
-            ("docs/requirements/vault.md", AREA),
-            ("docs/requirements/keys.md", &own),
-        ]);
+            .replace("spec: vault", "spec: keys");
+        let dir = audited(&[("docs/specs/vault.md", AREA), ("docs/specs/keys.md", &own)]);
         let outcome = crate::tend::check(&dir, &Inputs::default()).unwrap();
         let all = [messages(&outcome.problems), messages(&outcome.warnings)].concat();
         assert!(
@@ -525,10 +522,10 @@ The vault keeps secrets.
             };
             (metadata(&outcome.problems), metadata(&outcome.warnings))
         };
-        let (problems, warnings) = found(&audited(&[("docs/requirements/vault.md", AREA)]));
+        let (problems, warnings) = found(&audited(&[("docs/specs/vault.md", AREA)]));
         assert!(warnings.is_empty(), "{warnings:#?}");
         assert!(!problems.is_empty(), "{problems:#?}");
-        let (problems, warnings) = found(&repository(&[("docs/requirements/vault.md", AREA)]));
+        let (problems, warnings) = found(&repository(&[("docs/specs/vault.md", AREA)]));
         assert!(problems.is_empty(), "{problems:#?}");
         assert!(!warnings.is_empty(), "{warnings:#?}");
         assert!(
@@ -553,7 +550,7 @@ The vault keeps secrets.
             (threats(&outcome.problems), threats(&outcome.warnings))
         };
         let (problems, warnings) = found(&audited(&[
-            ("docs/requirements/vault.md", AREA),
+            ("docs/specs/vault.md", AREA),
             ("docs/threat-model.md", model),
         ]));
         assert!(warnings.is_empty(), "{warnings:#?}");
@@ -565,7 +562,7 @@ The vault keeps secrets.
             "{problems:#?}"
         );
         let (problems, warnings) = found(&repository(&[
-            ("docs/requirements/vault.md", AREA),
+            ("docs/specs/vault.md", AREA),
             ("docs/threat-model.md", model),
         ]));
         assert!(warnings.is_empty(), "{warnings:#?}");
@@ -585,11 +582,11 @@ The vault keeps secrets.
         let drafted = "# Draft\n\n(to be written: all of it)\n";
         let dir = repository(&[
             (
-                "docs/requirements/vault.md",
+                "docs/specs/vault.md",
                 &AREA.replace("The vault keeps secrets.", "(to be written: its purpose)"),
             ),
-            ("docs/requirements/README.md", drafted),
-            ("docs/requirements/_template.md", drafted),
+            ("docs/specs/README.md", drafted),
+            ("docs/specs/_template.md", drafted),
             ("docs/threat-model.md", drafted),
             ("docs/data-inventory.md", drafted),
             ("AI-DECLARATION.md", drafted),
@@ -606,7 +603,7 @@ The vault keeps secrets.
             [
                 "AI-DECLARATION.md:3",
                 "docs/data-inventory.md:3",
-                "docs/requirements/vault.md:13",
+                "docs/specs/vault.md:13",
                 "docs/threat-model.md:3",
             ]
         );

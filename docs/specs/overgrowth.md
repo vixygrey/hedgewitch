@@ -1,5 +1,5 @@
 ---
-area: overgrowth
+spec: overgrowth
 type: functional
 sources: [the maintainer]
 paths: [src/overgrowth.rs, src/npm.rs, src/flake_inputs.rs]
@@ -8,7 +8,7 @@ anchored: false
 
 # Overgrowth
 
-Requirements for the overgrowth `walk` reports, in the format Muniment's [requirement-areas](https://github.com/vixygrey/muniment/blob/main/docs/decisions/requirement-areas.md) sets out.
+Requirements for the overgrowth `walk` reports, in the format Muniment's [specs](https://github.com/vixygrey/muniment/blob/main/docs/decisions/specs.md) sets out.
 
 ## Purpose
 

@@ -26,7 +26,7 @@ const TYPES: [&str; 3] = ["security", "privacy", "safety"];
 /// The prefix every threat ID has.
 const PREFIX: &str = "THREAT";
 
-/// What the threat model needs to know about one requirement area.
+/// What the threat model needs to know about one spec.
 #[derive(Debug, Clone, Default)]
 pub struct KnownArea {
     /// The area's path, from the repository's root.
@@ -37,7 +37,7 @@ pub struct KnownArea {
     pub retired: BTreeSet<String>,
 }
 
-/// Checks the threat model, when `files` lists one, against the areas `known`. Each
+/// Checks the threat model, when `files` lists one, against the specs `known`. Each
 /// finding fails, audited or not (THREATS-1).
 pub(crate) fn check(
     root: &Path,
@@ -438,7 +438,7 @@ fn countered_by(
         let message = match known.iter().find(|area| area.retired.contains(item)) {
             Some(area) => format!("{id} cites {item}, which {} retired.", area.path),
             None => {
-                format!("{id} cites {item}, which is no requirement in this repository's areas.")
+                format!("{id} cites {item}, which is no requirement in this repository's specs.")
             }
         };
         found.push((line, message));
@@ -528,7 +528,7 @@ What the vault protects.
 
     fn known() -> Vec<KnownArea> {
         vec![KnownArea {
-            path: "docs/requirements/vault.md".to_string(),
+            path: "docs/specs/vault.md".to_string(),
             ids: ["VAULT-1", "VAULT-2"].map(str::to_string).into(),
             retired: ["VAULT-3"].map(str::to_string).into(),
         }]
@@ -578,7 +578,7 @@ What the vault protects.
     }
 
     const AREA: &str = "---
-area: vault
+spec: vault
 paths: [src/vault.rs]
 anchored: false
 ---
@@ -616,7 +616,7 @@ The vault keeps secrets.
             "in-format",
             &[
                 ("docs/threat-model.md", MODEL),
-                ("docs/requirements/vault.md", AREA),
+                ("docs/specs/vault.md", AREA),
             ],
         );
         let outcome = crate::tend::check(&dir, &Inputs::default()).unwrap();
@@ -633,7 +633,7 @@ The vault keeps secrets.
             "broken-citation",
             &[
                 ("docs/threat-model.md", &broken),
-                ("docs/requirements/vault.md", AREA),
+                ("docs/specs/vault.md", AREA),
             ],
         );
         let outcome = crate::tend::check(&dir, &Inputs::default()).unwrap();
@@ -647,7 +647,7 @@ The vault keeps secrets.
             ours,
             [
                 "docs/threat-model.md:21: THREAT-1 cites VAULT-9, which is no requirement in this \
-              repository's areas."
+              repository's specs."
             ]
         );
         assert!(
@@ -659,7 +659,7 @@ The vault keeps secrets.
 
     #[test]
     fn a_repository_without_a_threat_model_passes() {
-        let dir = repository("none", &[("docs/requirements/vault.md", AREA)]);
+        let dir = repository("none", &[("docs/specs/vault.md", AREA)]);
         let outcome = crate::tend::check(&dir, &Inputs::default()).unwrap();
         assert!(!outcome.warnings.iter().any(|w| w.path == THREAT_MODEL));
     }
@@ -854,11 +854,11 @@ The vault keeps secrets.
     fn a_citation_of_a_missing_or_retired_requirement_fails() {
         assert_one(
             &found(&MODEL.replace("VAULT-1, ¦VAULT-2¦", "VAULT-3")),
-            "THREAT-1 cites VAULT-3, which docs/requirements/vault.md retired.",
+            "THREAT-1 cites VAULT-3, which docs/specs/vault.md retired.",
         );
         assert_one(
             &found(&MODEL.replace("VAULT-1, ¦VAULT-2¦", "THREAT-2")),
-            "THREAT-1 cites THREAT-2, which is no requirement in this repository's areas.",
+            "THREAT-1 cites THREAT-2, which is no requirement in this repository's specs.",
         );
     }
 }

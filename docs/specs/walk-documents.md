@@ -1,5 +1,5 @@
 ---
-area: walk-documents
+spec: walk-documents
 type: functional
 sources: [Muniment]
 paths: [src/evidence.rs, src/reviews.rs, src/markers.rs]

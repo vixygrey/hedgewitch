@@ -10,7 +10,7 @@ tend warns when a document Muniment's project-documents record lists sits under 
 
 ## Decision
 
-- A near name is the listed name with case, `_`, spaces, an extension, or a final `s` aside; [placement](../requirements/placement.md) has the rules.
+- A near name is the listed name with case, `_`, spaces, an extension, or a final `s` aside; [placement](../specs/placement.md) has the rules.
 - Format pages named `docs/<name>-format.md` also warn.
 - A `tasks.md` anywhere warns, as Muniment's [project-documents](https://github.com/vixygrey/muniment/blob/main/docs/decisions/project-documents.md) retires it.
 - These are warnings, now and from v0.5.0.

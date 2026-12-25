@@ -347,7 +347,7 @@ fn hedgewitch_with_stdin(args: &[&str], stdin: &str) -> Output {
 }
 
 const MATRIX_AREA: &str = "---
-area: vault
+spec: vault
 paths: [src/vault/**]
 anchored: false
 type: security
@@ -383,7 +383,7 @@ The vault keeps secrets.
 
 #[test]
 fn tend_prints_a_matrix_in_markdown_or_csv() {
-    let dir = checkout("matrix", &[("docs/requirements/vault.md", MATRIX_AREA)]);
+    let dir = checkout("matrix", &[("docs/specs/vault.md", MATRIX_AREA)]);
     let path = dir.to_str().unwrap();
     let output = hedgewitch(&["tend", "--matrix", path]);
     assert_eq!(output.status.code(), Some(0));
@@ -396,9 +396,9 @@ fn tend_prints_a_matrix_in_markdown_or_csv() {
     );
     assert_eq!(
         String::from_utf8_lossy(&output.stderr),
-        "docs/requirements/vault.md:19: warning: VAULT-2 links no decision record; link the one \
+        "docs/specs/vault.md:19: warning: VAULT-2 links no decision record; link the one \
          that explains it, in its sentences or on a `Why:` line.\n\
-         0 decision records and 1 requirement area, all in order, with 1 warning.\n"
+         0 decision records and 1 spec, all in order, with 1 warning.\n"
     );
     let output = hedgewitch(&["tend", "--matrix", "--format", "csv", path]);
     assert_eq!(output.status.code(), Some(0));
@@ -410,7 +410,7 @@ fn tend_prints_a_matrix_in_markdown_or_csv() {
          VAULT-2,vault,privacy,\"GDPR, ISO 27001\",,inspection,inspection of the unlock log.\r\n"
     );
     let broken = MATRIX_AREA.replace("anchored: false", "anchored: maybe");
-    let dir = checkout("matrix-broken", &[("docs/requirements/vault.md", &broken)]);
+    let dir = checkout("matrix-broken", &[("docs/specs/vault.md", &broken)]);
     let output = hedgewitch(&["tend", "--matrix", dir.to_str().unwrap()]);
     assert_eq!(output.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&output.stderr).contains("anchored is \"maybe\""));
@@ -432,7 +432,7 @@ fn tend_refuses_a_format_without_a_matrix_or_off_the_list() {
 #[test]
 fn tend_checks_anchored_areas_against_a_test_list_from_stdin_or_a_file() {
     let area = "---
-area: vault
+spec: vault
 paths: [src/vault/**]
 anchored: true
 type: security
@@ -462,13 +462,15 @@ The vault keeps secrets.
 
 - 2026-12-18: first recorded (#1).
 ";
-    let dir = checkout("anchored", &[("docs/requirements/vault.md", area)]);
+    let dir = checkout("anchored", &[("docs/specs/vault.md", area)]);
     let path = dir.to_str().unwrap();
     let output = hedgewitch(&["tend", path]);
     assert_eq!(output.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&output.stdout).ends_with(
-        "1 problem in 0 decision records, 1 requirement area, and their links, with 1 warning.\n"
-    ));
+    assert!(
+        String::from_utf8_lossy(&output.stdout).ends_with(
+            "1 problem in 0 decision records, 1 spec, and their links, with 1 warning.\n"
+        )
+    );
     let output = hedgewitch_with_stdin(
         &["tend", "--tests", "-", path],
         "vault::tests::short_keys_are_refused: test\n\n1 test, 0 benchmarks\n",
@@ -476,9 +478,9 @@ The vault keeps secrets.
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        "docs/requirements/vault.md:17: warning: VAULT-1 says \"fast\" with no number in the \
+        "docs/specs/vault.md:17: warning: VAULT-1 says \"fast\" with no number in the \
          same sentence; say how much, so a test can show it.\n\
-         0 decision records and 1 requirement area, all in order, with 1 warning.\n"
+         0 decision records and 1 spec, all in order, with 1 warning.\n"
     );
     let list = dir.join("tests.txt");
     std::fs::write(&list, "vault::tests::short_keys_are_refused: test\n").unwrap();
@@ -569,11 +571,11 @@ fn tend_history_refuses_other_modes() {
 
 #[test]
 fn tend_notes_requirements_whose_tests_a_change_touches() {
-    let area = "---\narea: vault\npaths: [src/**]\nanchored: false\n---\n\n# Vault\n\n## Purpose\n\nThe vault.\n\n## Requirements\n\n- **VAULT-1:** ¦vault¦ MUST lock 1 time.\n  Test: ¦vault::tests::locks¦\n\n## Non-goals\n\n- None.\n\n## Related decisions\n\n- None yet.\n";
+    let area = "---\nspec: vault\npaths: [src/**]\nanchored: false\n---\n\n# Vault\n\n## Purpose\n\nThe vault.\n\n## Requirements\n\n- **VAULT-1:** ¦vault¦ MUST lock 1 time.\n  Test: ¦vault::tests::locks¦\n\n## Non-goals\n\n- None.\n\n## Related decisions\n\n- None yet.\n";
     let dir = checkout(
         "touched",
         &[
-            ("docs/requirements/vault.md", &area.replace('¦', "`")),
+            ("docs/specs/vault.md", &area.replace('¦', "`")),
             (
                 "src/lib.rs",
                 "mod tests {\n    fn locks() {\n        let a = 1;\n    }\n}\n",
@@ -594,7 +596,7 @@ fn tend_notes_requirements_whose_tests_a_change_touches() {
     let output = hedgewitch(&["tend", "--base", "main~1", path]);
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(
-        stdout.contains("docs/requirements/vault.md:15: note: VAULT-1 cites tests this change touches: vault::tests::locks\n"),
+        stdout.contains("docs/specs/vault.md:15: note: VAULT-1 cites tests this change touches: vault::tests::locks\n"),
         "{stdout}"
     );
     assert_eq!(output.status.code(), quiet.status.code());

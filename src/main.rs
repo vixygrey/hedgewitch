@@ -84,9 +84,9 @@ enum Rite {
         #[arg(long, value_name = "PATH")]
         grounds: Option<PathBuf>,
     },
-    /// Check a repository's decision records, their index, and its requirement areas, from
-    /// inside its checkout, changing nothing. Exits 0 when all is in order, 1 when a rule fails, 2 for wrong usage,
-    /// and 3 when tend itself fails.
+    /// Check a repository's decision records, their index, and its specs, from inside its
+    /// checkout, changing nothing. Exits 0 when all is in order, 1 when a rule fails, 2 for
+    /// wrong usage, and 3 when tend itself fails.
     Tend {
         /// The repository's root. Defaults to the current directory.
         #[arg(value_name = "DIR")]
@@ -100,12 +100,12 @@ enum Rite {
         #[arg(long, conflicts_with = "index")]
         migrate: bool,
         /// The output of the repository's test-listing command, such as `cargo test -- --list`,
-        /// or - to read it from stdin. Every `Test:` in an anchored requirement area must name
-        /// a test it lists.
+        /// or - to read it from stdin. Every `Test:` in an anchored spec must name a test it
+        /// lists.
         #[arg(long, value_name = "FILE")]
         tests: Option<PathBuf>,
-        /// The commit a change starts from, such as origin/main. An anchored requirement area
-        /// fails when the change touches its paths but not the area.
+        /// The commit a change starts from, such as origin/main. An anchored spec fails when
+        /// the change touches its paths but not the spec.
         #[arg(long, value_name = "REV")]
         base: Option<String>,
         /// Print a traceability matrix of every requirement on stdout, after every check runs,
@@ -347,8 +347,8 @@ fn run_tend(
             };
             let areas = match outcome.areas {
                 0 => None,
-                1 => Some("1 requirement area".to_string()),
-                n => Some(format!("{n} requirement areas")),
+                1 => Some("1 spec".to_string()),
+                n => Some(format!("{n} specs")),
             };
             let warned = match outcome.warnings.len() {
                 0 => String::new(),

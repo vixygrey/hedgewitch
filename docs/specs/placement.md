@@ -1,5 +1,5 @@
 ---
-area: placement
+spec: placement
 type: functional
 sources: [Muniment]
 paths: [src/placement.rs]

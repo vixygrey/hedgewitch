@@ -297,7 +297,7 @@ mod tests {
     }
 
     fn noted(dir: &Path, cites: &[Cited]) -> Vec<String> {
-        notes(dir, "main", &[("docs/requirements/vault.md", cites)])
+        notes(dir, "main", &[("docs/specs/vault.md", cites)])
             .unwrap()
             .iter()
             .map(ToString::to_string)
@@ -339,7 +339,7 @@ mod tests {
                 &[cited(5, "VAULT-1", &["vault::tests::locks_once"])]
             ),
             [
-                "docs/requirements/vault.md:5: VAULT-1 cites tests this change touches: vault::tests::locks_once"
+                "docs/specs/vault.md:5: VAULT-1 cites tests this change touches: vault::tests::locks_once"
             ]
         );
     }
@@ -389,7 +389,7 @@ mod tests {
                 ]
             ),
             [
-                "docs/requirements/vault.md:9: VAULT-2 cites tests this change touches: vault::tests::locks_once"
+                "docs/specs/vault.md:9: VAULT-2 cites tests this change touches: vault::tests::locks_once"
             ]
         );
     }
@@ -410,11 +410,11 @@ mod tests {
             "main",
             &[
                 (
-                    "docs/requirements/z.md",
+                    "docs/specs/z.md",
                     &[cited(3, "Z-1", &["vault::tests::unlocks"])],
                 ),
                 (
-                    "docs/requirements/a.md",
+                    "docs/specs/a.md",
                     &[
                         cited(9, "A-2", both),
                         cited(4, "A-1", &["vault::tests::locks_once"]),
@@ -426,9 +426,9 @@ mod tests {
         assert_eq!(
             found.iter().map(ToString::to_string).collect::<Vec<_>>(),
             [
-                "docs/requirements/a.md:4: A-1 cites tests this change touches: vault::tests::locks_once",
-                "docs/requirements/a.md:9: A-2 cites tests this change touches: vault::tests::unlocks, vault::tests::locks_once",
-                "docs/requirements/z.md:3: Z-1 cites tests this change touches: vault::tests::unlocks",
+                "docs/specs/a.md:4: A-1 cites tests this change touches: vault::tests::locks_once",
+                "docs/specs/a.md:9: A-2 cites tests this change touches: vault::tests::unlocks, vault::tests::locks_once",
+                "docs/specs/z.md:3: Z-1 cites tests this change touches: vault::tests::unlocks",
             ]
         );
     }
@@ -436,7 +436,7 @@ mod tests {
     #[test]
     fn no_base_no_notes() {
         let dir = change(&LIB.replace("let vault = 1;", "let vault = 2;"));
-        std::fs::create_dir_all(dir.join("docs/requirements")).unwrap();
+        std::fs::create_dir_all(dir.join("docs/specs")).unwrap();
         for (path, text) in crate::status::tests::FIXTURES {
             std::fs::write(dir.join(path), text).unwrap();
         }

@@ -1,5 +1,5 @@
 ---
-area: threat-models
+spec: threat-models
 type: functional
 sources: [Muniment]
 paths: [src/threats.rs]
@@ -59,7 +59,7 @@ Each failure here fails in every repository.
 - **THREATS-13:** If an Accepted threat's reason or `<who>` is empty, or its review-by isn't a calendar date written `YYYY-MM-DD`, `tend` MUST fail.
   Test: `threats::tests::an_accepted_threat_names_its_reason_who_and_date`
   Why: [threat-model-checks](../decisions/threat-model-checks.md)
-- **THREATS-14:** If a cited ID is a requirement in no `docs/requirements/*.md` area of this repository, `tend` MUST fail, naming the area whose History retired it, if any.
+- **THREATS-14:** If a cited ID is a requirement in no `docs/specs/*.md` spec of this repository, `tend` MUST fail, naming the spec whose History retired it, if any.
   Test: `threats::tests::a_citation_of_a_missing_or_retired_requirement_fails`
   Why: [threat-model-checks](../decisions/threat-model-checks.md)
 

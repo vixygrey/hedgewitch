@@ -2,7 +2,7 @@
 
 Each file records Hedgewitch's current decision on one topic, in the format Muniment's [decision-records](https://github.com/vixygrey/muniment/blob/main/docs/decisions/decision-records.md) sets out.
 The rules every repository on the estate follows are estate-wide and live in [Muniment's decision records](https://github.com/vixygrey/muniment/tree/main/docs/decisions); Hedgewitch keeps no copy.
-Detailed rules live in requirement areas in [docs/requirements/](../requirements/).
+Detailed rules live in specs in [docs/specs/](../specs/).
 To add one, copy [_template.md](_template.md) to `<topic>.md`, then run `hedgewitch tend --index` to write its row in the table below, which Hedgewitch generates.
 
 <!-- tend:topics -->
@@ -24,9 +24,9 @@ To add one, copy [_template.md](_template.md) to `<topic>.md`, then run `hedgewi
 | [Prune](prune.md) | prune | repo | Accepted |
 | [Reading repositories](reading-repositories.md) | reading | repo | Accepted |
 | [Releases](releases.md) | build | repo | Accepted |
-| [Requirement area checks](requirement-area-checks.md) | tend | repo | Accepted |
 | [Shared files](shared-files.md) | walk | repo | Accepted |
 | [Slow roots](slow-roots.md) | walk | repo | Accepted |
+| [Spec checks](spec-checks.md) | tend | repo | Accepted |
 | [Spec history](spec-history.md) | tend | repo | Accepted |
 | [Stale flake inputs](stale-flake-inputs.md) | overgrowth | repo | Accepted |
 | [Status checks](status-checks.md) | tend | repo | Accepted |

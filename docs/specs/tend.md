@@ -1,5 +1,5 @@
 ---
-area: tend
+spec: tend
 type: functional
 sources: [Muniment]
 paths: [src/tend.rs, src/migrate.rs]
@@ -8,7 +8,7 @@ anchored: false
 
 # tend
 
-Requirements for `hedgewitch tend` and `tend --migrate`, in the format Muniment's [requirement-areas](https://github.com/vixygrey/muniment/blob/main/docs/decisions/requirement-areas.md) sets out.
+Requirements for `hedgewitch tend` and `tend --migrate`, in the format Muniment's [specs](https://github.com/vixygrey/muniment/blob/main/docs/decisions/specs.md) sets out.
 
 ## Purpose
 
@@ -37,7 +37,7 @@ Requirements for `hedgewitch tend` and `tend --migrate`, in the format Muniment'
 - **TEND-7:** `tend` MUST fail a record of more than 250 words: whitespace-separated tokens with a letter or digit, frontmatter and History aside, headings included.
   Test: `tend::tests::words_are_counted_without_frontmatter_and_history`
   Why: [tend](../decisions/tend.md)
-- **TEND-8:** `tend` MUST fail each relative link into `docs/decisions/` or `docs/requirements/`, from the Markdown files git tracks or would track, that doesn't resolve.
+- **TEND-8:** `tend` MUST fail each relative link into `docs/decisions/` or `docs/specs/`, from the Markdown files git tracks or would track, that doesn't resolve.
   Test: `tend::tests::links_into_the_decisions_must_resolve`, `requirements::tests::links_into_the_requirements_must_resolve`
   Why: [tend](../decisions/tend.md)
 - **TEND-9:** The index MUST hold, between `<!-- tend:topics -->` and `<!-- /tend:topics -->`, the table `--index` writes: each title linked, with area, scope, and status, or "No decision records yet."; outside Muniment it MUST link Muniment's records.

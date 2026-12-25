@@ -1,4 +1,4 @@
-//! `tend`: checks a repository's decision records and requirement areas from inside its own
+//! `tend`: checks a repository's decision records and specs from inside its own
 //! checkout, and writes the records' index (decisions/tend.md).
 //!
 //! The format is the one Muniment's `decision-records.md` sets: one file per topic in
@@ -14,7 +14,7 @@ use std::process::Command;
 
 use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
-use crate::requirements::{self, Inputs, REQUIREMENTS};
+use crate::requirements::{self, Inputs, SPEC_DIRS};
 
 /// Where decision records live, from the repository's root.
 pub const DECISIONS: &str = "docs/decisions";
@@ -62,7 +62,7 @@ impl fmt::Display for Problem {
 pub struct Outcome {
     /// How many decision records the repository has.
     pub records: usize,
-    /// How many requirement areas the repository has.
+    /// How many specs the repository has.
     pub areas: usize,
     /// Every problem, by file and then line.
     pub problems: Vec<Problem>,
@@ -128,8 +128,8 @@ impl std::error::Error for Error {
     }
 }
 
-/// Checks the repository at `root`: its decision records, their index, its requirement areas,
-/// and every link into `docs/decisions/` or `docs/requirements/` from its Markdown. `inputs`
+/// Checks the repository at `root`: its decision records, their index, its specs,
+/// and every link into `docs/decisions/` or `docs/specs/` from its Markdown. `inputs`
 /// give the anchored areas' checks what they need. Changes nothing.
 pub fn check(root: &Path, inputs: &Inputs) -> Result<Outcome, Error> {
     let repository = Repository::read(root)?;
@@ -183,7 +183,7 @@ pub fn check(root: &Path, inputs: &Inputs) -> Result<Outcome, Error> {
     )?;
     crate::status::check(root, &repository.files, &mut problems)?;
     crate::placement::check(root, &mut warnings)?;
-    crate::design::check(root, &repository.files, &mut problems)?;
+    crate::design::check(root, &repository.files, &mut problems, &mut warnings)?;
     for path in repository.markdown() {
         let text = read(root, path)?;
         problems.extend(link_problems(root, path, &text));
@@ -260,7 +260,7 @@ struct Repository {
     files: Vec<String>,
     /// The decision records' paths, sorted.
     record_paths: Vec<String>,
-    /// The requirement areas' paths, sorted.
+    /// The specs' paths, sorted.
     area_paths: Vec<String>,
     index: Option<Index>,
     /// Whether this is Muniment, the one repository with estate-wide records.
@@ -813,6 +813,15 @@ pub fn count_words(text: &str) -> usize {
         .count()
 }
 
+/// The release from which a rule made stricter in this one fails; until then it warns
+/// (TEND-15).
+pub(crate) const STRICT_FROM: &str = "v0.7.0";
+
+/// A stricter rule's message, as the warning it is until [`STRICT_FROM`].
+pub(crate) fn staged(message: String) -> String {
+    format!("{message} This warns until {STRICT_FROM}, then fails.")
+}
+
 /// Whether `text` is a real date, written `YYYY-MM-DD`.
 pub(crate) fn is_date(text: &str) -> bool {
     let bytes = text.as_bytes();
@@ -1033,8 +1042,8 @@ fn index_problems(index: &Index, records: &[Record], is_muniment: bool) -> Vec<P
     problems
 }
 
-/// The links in the Markdown file `path` that point into `docs/decisions/` or
-/// `docs/requirements/` at nothing.
+/// The links in the Markdown file `path` that point into `docs/decisions/` or `docs/specs/`,
+/// or `docs/requirements/` until v0.7.0, at nothing.
 fn link_problems(root: &Path, path: &str, text: &str) -> Vec<Problem> {
     let mut problems = Vec::new();
     for (event, range) in parser(text).into_offset_iter() {
@@ -1046,8 +1055,8 @@ fn link_problems(root: &Path, path: &str, text: &str) -> Vec<Problem> {
         let Some(target) = local_target(path, &dest_url) else {
             continue;
         };
-        let inside = [DECISIONS, REQUIREMENTS]
-            .iter()
+        let inside = std::iter::once(DECISIONS)
+            .chain(SPEC_DIRS)
             .any(|dir| target == Path::new(dir) || target.starts_with(dir));
         if inside && !root.join(&target).exists() {
             problems.push(Problem {

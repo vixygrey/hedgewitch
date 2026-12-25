@@ -1,5 +1,5 @@
 ---
-area: prune
+spec: prune
 type: functional
 sources: [the maintainer]
 paths: [src/prune.rs, src/vcs.rs, src/change.rs]
@@ -8,7 +8,7 @@ anchored: false
 
 # Prune
 
-Requirements for `prune`, and the way every rite that changes a repository commits and pushes, in the format Muniment's [requirement-areas](https://github.com/vixygrey/muniment/blob/main/docs/decisions/requirement-areas.md) sets out.
+Requirements for `prune`, and the way every rite that changes a repository commits and pushes, in the format Muniment's [specs](https://github.com/vixygrey/muniment/blob/main/docs/decisions/specs.md) sets out.
 
 ## Purpose
 

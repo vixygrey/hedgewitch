@@ -385,7 +385,7 @@ mod tests {
             &dir,
             &[
                 ("docs/threat-model.md", &record(item)),
-                ("docs/requirements/vault.md", &record(item)),
+                ("docs/specs/vault.md", &record(item)),
                 ("docs/decisions/store.md", &record(item)),
                 ("docs/decisions/README.md", &record(item)),
                 ("docs/decisions/_template.md", &record(item)),
@@ -402,7 +402,7 @@ mod tests {
         assert_eq!(
             history(&dir, None).unwrap(),
             "Spec changes:\n\n- docs/decisions/store.md: 2026-01-01: added (#1).\n\
-             - docs/requirements/vault.md: 2026-01-01: added (#1).\n\
+             - docs/specs/vault.md: 2026-01-01: added (#1).\n\
              - docs/threat-model.md: 2026-01-01: added (#1).\n"
         );
     }
@@ -474,8 +474,8 @@ mod tests {
             &dir,
             &[
                 ("docs/threat-model.md", &record(&["t (#4)."])),
-                ("docs/requirements/b.md", &record(&["b2 (#3).", "b1 (#3)."])),
-                ("docs/requirements/a.md", &record(&["a (#3)."])),
+                ("docs/specs/b.md", &record(&["b2 (#3).", "b1 (#3)."])),
+                ("docs/specs/a.md", &record(&["a (#3)."])),
                 ("docs/decisions/z.md", &record(&["z (#2)."])),
                 ("docs/decisions/Y.md", &record(&["y (#1)."])),
             ],
@@ -484,8 +484,8 @@ mod tests {
         assert_eq!(
             history(&dir, None).unwrap(),
             "Spec changes:\n\n- docs/decisions/Y.md: y (#1).\n- docs/decisions/z.md: z (#2).\n\
-             - docs/requirements/a.md: a (#3).\n- docs/requirements/b.md: b2 (#3).\n\
-             - docs/requirements/b.md: b1 (#3).\n- docs/threat-model.md: t (#4).\n"
+             - docs/specs/a.md: a (#3).\n- docs/specs/b.md: b2 (#3).\n\
+             - docs/specs/b.md: b1 (#3).\n- docs/threat-model.md: t (#4).\n"
         );
     }
 

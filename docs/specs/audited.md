@@ -1,5 +1,5 @@
 ---
-area: audited
+spec: audited
 type: functional
 sources: [Muniment]
 paths: [src/audited.rs]
@@ -23,7 +23,7 @@ AUDITED-4 to AUDITED-7 fail from v0.4.0, and AUDITED-10 from v0.4.1, since a rep
 - **AUDITED-2:** `tend` MUST accept `sources` in `audited.md`'s frontmatter when it is a non-empty `[a, b]` list of names, and fail it otherwise.
   Test: `audited::tests::the_audited_record_may_name_sources`
   Why: [audited-profile-checks](../decisions/audited-profile-checks.md)
-- **AUDITED-3:** While the repository is audited, `tend` MUST give each area without `sources` the audited record's, and not warn that the area lacks them.
+- **AUDITED-3:** While the repository is audited, `tend` MUST give each spec without `sources` the audited record's, and not warn that the spec lacks them.
   Test: `audited::tests::areas_default_to_the_audited_records_sources`
   Why: [audited-profile-checks](../decisions/audited-profile-checks.md)
 - **AUDITED-4:** While the repository is audited, if `docs/threat-model.md`, `docs/data-inventory.md`, or `AI-DECLARATION.md` at the root is missing, `tend` MUST fail, naming it.
@@ -41,7 +41,7 @@ AUDITED-4 to AUDITED-7 fail from v0.4.0, and AUDITED-10 from v0.4.1, since a rep
 - **AUDITED-8:** While the repository isn't audited, `tend` MUST warn on each finding of a [requirement-metadata](requirement-metadata.md) requirement, in every release.
   Test: `audited::tests::metadata_findings_fail_only_when_audited`
   Why: [audited-profile-checks](../decisions/audited-profile-checks.md)
-- **AUDITED-9:** If any `docs/requirements/*.md` other than `README.md` and `_template.md`, `docs/threat-model.md`, `docs/data-inventory.md`, or `AI-DECLARATION.md` holds `(to be written` outside code, frontmatter included, `tend` MUST fail, as [TEND-11](tend.md) fails a record.
+- **AUDITED-9:** If any `docs/specs/*.md` other than `README.md` and `_template.md`, `docs/threat-model.md`, `docs/data-inventory.md`, or `AI-DECLARATION.md` holds `(to be written` outside code, frontmatter included, `tend` MUST fail, as [TEND-11](tend.md) fails a record.
   Test: `audited::tests::placeholders_fail_in_every_drafted_document`
   Why: [audited-profile-checks](../decisions/audited-profile-checks.md)
 - **AUDITED-10:** While the repository is audited, if `audited.md`'s `adopted` is missing or isn't a real calendar date written `YYYY-MM-DD`, `tend` MUST fail.

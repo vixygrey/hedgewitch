@@ -12,12 +12,12 @@ The cost is two shapes of repository in every check.
 
 ## Decision
 
-- Audited means `docs/decisions/audited.md` has `status: accepted` and `scope: repo`, as Muniment's [audited-profile](https://github.com/vixygrey/muniment/blob/main/docs/decisions/audited-profile.md) sets out; its `sources` are the default for areas, and its `adopted` is required.
+- Audited means `docs/decisions/audited.md` has `status: accepted` and `scope: repo`, as Muniment's [audited-profile](https://github.com/vixygrey/muniment/blob/main/docs/decisions/audited-profile.md) sets out; its `sources` are the default for specs, and its `adopted` is required.
 - Audited repositories need a threat model, a data inventory, `AI-DECLARATION.md`, and `## AI assistance` directly after `## Verification` in the pull request template.
 - There, requirement-metadata findings fail at once; elsewhere they warn in every release.
 - Threat-model findings fail there too, and elsewhere from v0.6.0 (Muniment's [threat-model](https://github.com/vixygrey/muniment/blob/main/docs/decisions/threat-model.md)).
 - `--adopt audited` drafts the missing documents with `--migrate`'s placeholders, which fail until a person finishes them, and lists the steps it can't take; its `audited.md` is proposed, so the profile starts when a person accepts it.
-- It commits nothing and overwrites nothing; [audited](../requirements/audited.md) and [adopt](../requirements/adopt.md) have the rules.
+- It commits nothing and overwrites nothing; [audited](../specs/audited.md) and [adopt](../specs/adopt.md) have the rules.
 
 ## Options considered
 

@@ -30,4 +30,4 @@ A slow root is a CI job whose median over the last ten successful runs is at lea
 ## History
 
 - 2026-12-15: first recorded, from [ADR-0010](https://github.com/vixygrey/hedgewitch/blob/032ce3c1e27df505a7783d92e65225719fd613bb/docs/decisions/0010-slow-roots.md) (#22).
-- 2026-12-18: moved to this topic file, with its detailed rules in [walk.md](../requirements/walk.md) (#65).
+- 2026-12-18: moved to this topic file, with its detailed rules in [walk.md](../specs/walk.md) (#65).
