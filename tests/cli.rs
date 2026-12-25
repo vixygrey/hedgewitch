@@ -609,6 +609,32 @@ fn tend_notes_requirements_whose_tests_a_change_touches() {
             .unwrap(),
         summary
     );
+    // A trailer's note names its commit in place of a path and line.
+    git_test(
+        &dir,
+        &[
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "tidy\n\nSpec-unchanged: vault, renames nothing",
+        ],
+    );
+    let hash = Command::new("git")
+        .arg("-C")
+        .arg(&dir)
+        .args(["rev-parse", "--short", "HEAD"])
+        .output()
+        .unwrap();
+    let hash = String::from_utf8_lossy(&hash.stdout).trim().to_string();
+    let output = hedgewitch(&["tend", "--base", "main~1", path]);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains(&format!(
+            "\n{hash}: note: Spec-unchanged: vault, renames nothing\n"
+        )),
+        "{stdout}"
+    );
 }
 
 #[test]

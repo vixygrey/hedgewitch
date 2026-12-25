@@ -4,8 +4,9 @@
 //! `docs/specs/`, with frontmatter naming the spec, the code paths it governs, and whether
 //! it is anchored; four sections and an optional History, whose lines retire IDs; and at
 //! most 800 words outside the History. An anchored spec is also checked against the
-//! repository's test list and, given a base commit, against git's diff. Until v0.7.0,
-//! `docs/requirements/` and `area` are read with a warning.
+//! repository's test list and, given a base commit, against git's diff and the change's
+//! `Spec-unchanged:` trailers. Until v0.7.0, `docs/requirements/` and `area` are read
+//! with a warning.
 
 use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
@@ -241,9 +242,25 @@ pub(crate) fn check(
             areas.push(area);
         }
     }
+    let trailers = match &inputs.base {
+        Some(base) => unchanged_trailers(root, base)?,
+        None => Vec::new(),
+    };
+    let names: BTreeSet<&str> = paths.iter().map(|path| spec_name(path)).collect();
+    let (accepted, refused): (Vec<&Trailer>, Vec<&Trailer>) = trailers
+        .iter()
+        .partition(|trailer| trailer.problem(&names).is_none());
+    for trailer in refused {
+        problems.extend(trailer.problem(&names));
+    }
     for area in areas.iter().filter(|area| area.anchored) {
         anchored_problems(area, inputs.tests.as_ref(), problems);
-        if let Some(base) = &inputs.base {
+        let excused = accepted
+            .iter()
+            .any(|trailer| trailer.spec == spec_name(&area.path));
+        if let Some(base) = &inputs.base
+            && !excused
+        {
             problems.extend(change_problem(root, area, base)?);
         }
     }
@@ -265,6 +282,11 @@ pub(crate) fn check(
             .map(|area| (area.path.as_str(), area.cited.as_slice()))
             .collect();
         notes.extend(crate::touched::notes(root, base, &cited)?);
+        notes.extend(accepted.iter().map(|trailer| Problem {
+            path: trailer.commit.clone(),
+            line: 0,
+            message: format!("Spec-unchanged: {}, {}", trailer.spec, trailer.reason),
+        }));
     }
     Ok(areas
         .into_iter()
@@ -354,6 +376,96 @@ fn anchored_problems(area: &Area, tests: Option<&TestList>, problems: &mut Vec<P
             });
         }
     }
+}
+
+/// A spec's name: its file name without `.md`.
+fn spec_name(path: &str) -> &str {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    name.strip_suffix(".md").unwrap_or(name)
+}
+
+/// The key of the trailer that counts a spec as touched (ANCHORED-5).
+const UNCHANGED: &str = "Spec-unchanged";
+
+/// One `Spec-unchanged: <spec>, <reason>` trailer, from a commit in the change.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Trailer {
+    /// The commit, as `git rev-parse --short` names it.
+    commit: String,
+    /// The trailer's value, as written.
+    value: String,
+    /// The text before the first comma, trimmed.
+    spec: String,
+    /// The text after it, trimmed; empty when there is no comma.
+    reason: String,
+}
+
+impl Trailer {
+    fn new(commit: &str, value: &str) -> Self {
+        let value = value.trim();
+        let (spec, reason) = value.split_once(',').unwrap_or((value, ""));
+        Self {
+            commit: commit.to_string(),
+            value: value.to_string(),
+            spec: spec.trim().to_string(),
+            reason: reason.trim().to_string(),
+        }
+    }
+
+    /// What is wrong with the trailer, given every spec's name (ANCHORED-6).
+    fn problem(&self, names: &BTreeSet<&str>) -> Option<Problem> {
+        let wrong = if !names.contains(self.spec.as_str()) {
+            format!("no spec is named {}.", self.spec)
+        } else if self.reason.is_empty() {
+            format!(
+                "give the reason after a comma, as in `{UNCHANGED}: {}, moves parsing into its \
+                 own module`.",
+                self.spec
+            )
+        } else {
+            return None;
+        };
+        Some(Problem {
+            path: self.commit.clone(),
+            line: 0,
+            message: format!("{UNCHANGED}: {}: {wrong}", self.value),
+        })
+    }
+}
+
+/// Every `Spec-unchanged:` trailer of the commits `git rev-list <base>..HEAD` lists, merges
+/// included, oldest first, read as `git interpret-trailers --parse` reads them, with `:` the
+/// only separator and the key in any case (ANCHORED-5).
+fn unchanged_trailers(root: &Path, base: &str) -> Result<Vec<Trailer>, Error> {
+    let format =
+        format!("--format=%h%x1f%(trailers:key={UNCHANGED},valueonly,unfold,separator=%x1f)%x1e");
+    let range = format!("{base}..HEAD");
+    let log = git(
+        root,
+        &[
+            "-c",
+            "trailer.separators=:",
+            "log",
+            "--reverse",
+            "--no-color",
+            &format,
+            &range,
+            "--",
+        ],
+    )?;
+    let mut trailers = Vec::new();
+    for commit in log.split('\x1e') {
+        let mut fields = commit.trim_start_matches('\n').split('\x1f');
+        let Some(hash) = fields.next().filter(|hash| !hash.is_empty()) else {
+            continue;
+        };
+        trailers.extend(
+            fields
+                .filter(|value| !value.trim().is_empty())
+                .map(|value| Trailer::new(hash, value)),
+        );
+    }
+    Ok(trailers)
 }
 
 /// The problem with a change that touches an anchored spec's paths but not the spec.
@@ -1751,6 +1863,150 @@ The vault keeps secrets.
             tend::check(&dir, &Inputs::default()),
             Err(Error::Read { .. })
         ));
+    }
+
+    /// An anchored vault spec committed on main, and the branch `change`, checked out, with
+    /// its paths changed but not committed.
+    fn trailer_repository(name: &str) -> (PathBuf, Inputs) {
+        let anchored = AREA.replace("anchored: false", "anchored: true");
+        let dir = repository(
+            name,
+            &[
+                ("docs/specs/vault.md", &anchored),
+                ("src/vault/keys.rs", "// keys\n"),
+            ],
+        );
+        git(&dir, &["add", "-A"]);
+        git(&dir, &["commit", "-q", "-m", "base"]);
+        git(&dir, &["switch", "-q", "-c", "change"]);
+        write(&dir, "src/vault/keys.rs", "// keys, changed\n");
+        let inputs = Inputs {
+            tests: Some(TestList::parse("vault::tests::short_keys_are_refused\n")),
+            base: Some("main".to_string()),
+        };
+        (dir, inputs)
+    }
+
+    fn commit(dir: &Path, message: &str) {
+        git(dir, &["commit", "-q", "-a", "--allow-empty", "-m", message]);
+    }
+
+    /// The commit `rev` names, as `git rev-parse --short` prints it.
+    fn short(dir: &Path, rev: &str) -> String {
+        let output = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(["rev-parse", "--short", rev])
+            .output()
+            .unwrap();
+        String::from_utf8(output.stdout).unwrap().trim().to_string()
+    }
+
+    #[test]
+    fn a_spec_unchanged_trailer_counts_as_touching_the_spec() {
+        let (dir, inputs) = trailer_repository("trailer");
+        commit(
+            &dir,
+            "keys\n\nSpec-unchanged: vault, in the body, so not a trailer\n\nMore text.",
+        );
+        assert_eq!(outcome(&dir, &inputs).problems.len(), 1);
+        commit(
+            &dir,
+            "refactor\n\nspec-UNCHANGED: vault , moves parsing\n  into its own module",
+        );
+        let outcome_now = outcome(&dir, &inputs);
+        assert_eq!(outcome_now.problems, []);
+        assert_eq!(
+            strings(&outcome_now.notes),
+            [format!(
+                "{}: Spec-unchanged: vault, moves parsing into its own module",
+                short(&dir, "HEAD")
+            )]
+        );
+
+        // A trailer on a commit merged into the change counts too.
+        let (dir, inputs) = trailer_repository("merged-trailer");
+        commit(&dir, "keys");
+        git(&dir, &["switch", "-q", "-c", "side", "main"]);
+        commit(
+            &dir,
+            "note\n\nSpec-unchanged: vault, the keys change keeps behaviour",
+        );
+        git(&dir, &["switch", "-q", "change"]);
+        git(&dir, &["merge", "-q", "--no-ff", "--no-edit", "side"]);
+        assert_eq!(outcome(&dir, &inputs).problems, []);
+    }
+
+    #[test]
+    fn a_spec_unchanged_trailer_needs_a_spec_and_a_reason() {
+        let (dir, inputs) = trailer_repository("bad-trailers");
+        commit(
+            &dir,
+            "keys\n\nSpec-unchanged: valt, a typo\nSpec-unchanged: vault\nSpec-unchanged: vault,  ",
+        );
+        let hash = short(&dir, "HEAD");
+        let found: Vec<String> = strings(&outcome(&dir, &inputs).problems)
+            .into_iter()
+            .filter(|problem| problem.starts_with(&hash))
+            .collect();
+        let reason = "give the reason after a comma, as in `Spec-unchanged: vault, moves parsing \
+                      into its own module`.";
+        assert_eq!(
+            found,
+            [
+                format!("{hash}: Spec-unchanged: valt, a typo: no spec is named valt."),
+                format!("{hash}: Spec-unchanged: vault: {reason}"),
+                format!("{hash}: Spec-unchanged: vault,: {reason}"),
+            ]
+        );
+        // A trailer that names no spec fails even when no anchored paths changed.
+        let (dir, inputs) = trailer_repository("bad-trailer-elsewhere");
+        git(&dir, &["checkout", "-q", "--", "src/vault/keys.rs"]);
+        commit(&dir, "docs\n\nSpec-unchanged: valt, a typo");
+        assert_eq!(outcome(&dir, &inputs).problems.len(), 1);
+        // Without a base, no trailer is read.
+        let no_base = Inputs {
+            base: None,
+            ..inputs
+        };
+        assert_eq!(outcome(&dir, &no_base).problems, []);
+    }
+
+    #[test]
+    fn accepted_spec_unchanged_trailers_are_printed_as_notes() {
+        let (dir, inputs) = trailer_repository("trailer-notes");
+        let safe = AREA
+            .replace("spec: vault", "spec: safe")
+            .replace("VAULT-", "SAFE-");
+        write(&dir, "docs/specs/safe.md", &safe);
+        git(&dir, &["add", "-A"]);
+        commit(
+            &dir,
+            "first\n\nSpec-unchanged: vault, moves parsing into its own module",
+        );
+        let first = short(&dir, "HEAD");
+        commit(
+            &dir,
+            "second\n\nSpec-unchanged: safe, named though not anchored",
+        );
+        let second = short(&dir, "HEAD");
+        let found = outcome(&dir, &inputs);
+        assert_eq!(found.problems, []);
+        // They follow the touched-test notes, oldest commit first.
+        let notes = strings(&found.notes);
+        assert!(notes[0].starts_with("docs/specs/"), "{notes:#?}");
+        assert_eq!(
+            notes[notes.len() - 2..],
+            [
+                format!("{first}: Spec-unchanged: vault, moves parsing into its own module"),
+                format!("{second}: Spec-unchanged: safe, named though not anchored"),
+            ]
+        );
+        let no_base = Inputs {
+            base: None,
+            ..inputs
+        };
+        assert_eq!(outcome(&dir, &no_base).notes, []);
     }
 
     /// The warnings for `area` as docs/specs/vault.md, which must have no problems.

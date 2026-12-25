@@ -105,7 +105,8 @@ enum Rite {
         #[arg(long, value_name = "FILE")]
         tests: Option<PathBuf>,
         /// The commit a change starts from, such as origin/main. An anchored spec fails when
-        /// the change touches its paths but not the spec.
+        /// the change touches its paths but not the spec, unless a commit carries
+        /// `Spec-unchanged: <spec>, <reason>`.
         #[arg(long, value_name = "REV")]
         base: Option<String>,
         /// Print a traceability matrix of every requirement on stdout, after every check runs,
@@ -336,10 +337,15 @@ fn run_tend(
                 ));
             }
             for note in &outcome.notes {
-                report(&format!(
-                    "{}:{}: note: {}",
-                    note.path, note.line, note.message
-                ));
+                // A note on a commit has no line (ANCHORED-7).
+                if note.line == 0 {
+                    report(&format!("{}: note: {}", note.path, note.message));
+                } else {
+                    report(&format!(
+                        "{}:{}: note: {}",
+                        note.path, note.line, note.message
+                    ));
+                }
             }
             let records = match outcome.records {
                 1 => "1 decision record".to_string(),
