@@ -38,15 +38,12 @@ pub struct KnownArea {
 }
 
 /// Checks the threat model, when `files` lists one, against the areas `known`. Each
-/// finding fails in an audited repository, and elsewhere warns until
-/// [`STRICT_FROM`](crate::tend::STRICT_FROM), then fails (threat-models' Purpose).
+/// finding fails, audited or not (THREATS-1).
 pub(crate) fn check(
     root: &Path,
     files: &[String],
     known: &[KnownArea],
-    profile: &crate::audited::Profile,
     failures: &mut Vec<Problem>,
-    warnings: &mut Vec<Problem>,
 ) -> Result<(), Error> {
     if !files.iter().any(|path| path == THREAT_MODEL) {
         return Ok(());
@@ -59,14 +56,7 @@ pub(crate) fn check(
             line,
             message,
         });
-    if profile.audited {
-        failures.extend(found);
-    } else {
-        warnings.extend(found.map(|problem| Problem {
-            message: crate::tend::staged(problem.message),
-            ..problem
-        }));
-    }
+    failures.extend(found);
     Ok(())
 }
 
@@ -648,19 +638,23 @@ The vault keeps secrets.
         );
         let outcome = crate::tend::check(&dir, &Inputs::default()).unwrap();
         let ours: Vec<String> = outcome
-            .warnings
+            .problems
             .iter()
-            .filter(|warning| warning.path == THREAT_MODEL)
+            .filter(|problem| problem.path == THREAT_MODEL)
             .map(ToString::to_string)
             .collect();
         assert_eq!(
             ours,
             [
                 "docs/threat-model.md:21: THREAT-1 cites VAULT-9, which is no requirement in this \
-              repository's areas. This warns until v0.6.0, then fails."
+              repository's areas."
             ]
         );
-        assert_eq!(outcome.problems, []);
+        assert!(
+            !outcome.warnings.iter().any(|w| w.path == THREAT_MODEL),
+            "{:#?}",
+            outcome.warnings
+        );
     }
 
     #[test]

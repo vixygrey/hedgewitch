@@ -540,7 +540,7 @@ The vault keeps secrets.
     }
 
     #[test]
-    fn threat_model_findings_fail_when_audited_and_warn_until_v0_6_0_elsewhere() {
+    fn threat_model_findings_fail_whether_audited_or_not() {
         let model = "---\nreviewed: 2026-12-01\n---\n\n# Threat model\n";
         let found = |dir: &Path| {
             let outcome = crate::tend::check(dir, &Inputs::default()).unwrap();
@@ -568,13 +568,13 @@ The vault keeps secrets.
             ("docs/requirements/vault.md", AREA),
             ("docs/threat-model.md", model),
         ]));
-        assert!(problems.is_empty(), "{problems:#?}");
-        assert!(!warnings.is_empty(), "{warnings:#?}");
+        assert!(warnings.is_empty(), "{warnings:#?}");
+        assert!(!problems.is_empty(), "{problems:#?}");
         assert!(
-            warnings
+            problems
                 .iter()
-                .all(|warning| warning.ends_with("This warns until v0.6.0, then fails.")),
-            "{warnings:#?}"
+                .all(|problem| !problem.contains("warns until")),
+            "{problems:#?}"
         );
     }
 

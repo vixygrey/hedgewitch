@@ -161,14 +161,7 @@ pub fn check(root: &Path, inputs: &Inputs) -> Result<Outcome, Error> {
         &mut notes,
         &profile,
     )?;
-    crate::threats::check(
-        root,
-        &repository.files,
-        &known,
-        &profile,
-        &mut problems,
-        &mut warnings,
-    )?;
+    crate::threats::check(root, &repository.files, &known, &mut problems)?;
     crate::audited::check(root, &repository.files, &profile, &mut problems)?;
     let searched: Vec<String> = (repository.record_paths.iter())
         .chain(&repository.area_paths)
@@ -818,15 +811,6 @@ pub fn count_words(text: &str) -> usize {
     text.split_whitespace()
         .filter(|token| token.chars().any(char::is_alphanumeric))
         .count()
-}
-
-/// The release from which a rule made stricter in this one fails; until then it warns
-/// (TEND-15).
-pub(crate) const STRICT_FROM: &str = "v0.6.0";
-
-/// A stricter rule's message, as the warning it is until [`STRICT_FROM`].
-pub(crate) fn staged(message: String) -> String {
-    format!("{message} This warns until {STRICT_FROM}, then fails.")
 }
 
 /// Whether `text` is a real date, written `YYYY-MM-DD`.
