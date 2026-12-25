@@ -118,7 +118,7 @@ hedgewitch tend --history   # the Spec changes section for the next release's no
 hedgewitch tend --adopt audited  # draft the audited profile's documents, then check
 ```
 
-- Each record in `docs/decisions/` has its frontmatter, a decision paragraph of at most 3 sentences and 60 words, its four sections, one to three options with one chosen, dated History lines, and at most 250 words without History.
+- Each record in `docs/decisions/` has its frontmatter, a decision paragraph of at most 3 sentences and 60 words, its four sections, one to three options with one chosen, dated History lines, and at most 250 words without History, or 400 with a reason in `long`, which `tend` prints.
 - Each spec in `docs/specs/` has its frontmatter (`spec`, `paths`, `anchored`; `docs/requirements/` and `area` warn until v0.7.0), its four sections and a History, at most 800 words outside the History, and requirements with one ID prefix, MUST, SHOULD, or MAY, at most 2 sentences, and one `Test:` or `Check:` each.
 - A requirement opens in an EARS form: a `When`, `While`, or `If` clause ending in a comma and then its subject, or its subject alone, the subject being one code span or words starting "The". Any other opening fails ([specs](docs/specs/specs.md)).
 - History follows Muniment's record-format: it opens `YYYY-MM-DD: first recorded (#N).`, runs oldest first, and each item from 2026-12-22 on ends with its refs and `[the old text](<link>)`, a link to the file at a commit this repository holds; a record no longer carries `date` ([history-line-checks](docs/decisions/history-line-checks.md)). These warn until v0.5.0, then fail.
