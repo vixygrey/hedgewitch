@@ -8,6 +8,7 @@ pub mod cache;
 pub mod change;
 pub mod dates;
 pub mod design;
+pub mod draft;
 pub mod drift;
 pub mod evidence;
 pub mod flake_inputs;

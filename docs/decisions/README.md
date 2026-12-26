@@ -14,6 +14,7 @@ To add one, copy [_template.md](_template.md) to `<topic>.md`, then run `hedgewi
 | [Dependencies](dependencies.md) | build | repo | Accepted |
 | [Design document checks](design-document-checks.md) | tend | repo | Accepted |
 | [Document placement](document-placement.md) | tend | repo | Accepted |
+| [Draft checks](draft-checks.md) | tend | repo | Accepted |
 | [The GitHub Action](github-action.md) | build | repo | Accepted |
 | [Glossary checks](glossary-checks.md) | tend | repo | Accepted |
 | [The grounds file](grounds-file.md) | configuration | repo | Accepted |
