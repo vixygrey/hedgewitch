@@ -255,6 +255,8 @@ pub(crate) fn files(root: &Path) -> Result<Vec<String>, Error> {
             }
         }
     }
+    // A draft stands in for its path, whether or not the file is there (DRAFT-1).
+    files.extend(crate::draft::path());
     files.sort();
     files.dedup();
     Ok(files)
@@ -407,6 +409,9 @@ pub(crate) fn git(root: &Path, args: &[&str]) -> Result<String, Error> {
 }
 
 pub(crate) fn read(root: &Path, path: &str) -> Result<String, Error> {
+    if let Some(text) = crate::draft::text(path) {
+        return Ok(text);
+    }
     let path = root.join(path);
     std::fs::read_to_string(&path).map_err(|source| Error::Read { path, source })
 }

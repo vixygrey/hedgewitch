@@ -326,6 +326,63 @@ fn tend_migrates_only_on_its_own_and_fails_itself_with_nothing_to_migrate() {
     );
 }
 
+#[test]
+fn tend_refuses_a_draft_with_options_that_need_the_repository() {
+    let path = "docs/decisions/planting.md";
+    for args in [
+        vec!["tend", "--draft", "-"],
+        vec!["tend", "--as", path],
+        vec!["tend", "--draft", "-", "--as", path, "--index"],
+        vec!["tend", "--draft", "-", "--as", path, "--migrate"],
+        vec!["tend", "--draft", "-", "--as", path, "--adopt", "audited"],
+        vec!["tend", "--draft", "-", "--as", path, "--base", "main"],
+        vec!["tend", "--draft", "-", "--as", path, "--matrix"],
+        vec!["tend", "--draft", "-", "--as", path, "--history"],
+        vec!["tend", "--draft", "-", "--as", "docs/decisions/README.md"],
+        vec!["tend", "--draft", "-", "--as", path, "--tests", "-"],
+    ] {
+        assert_eq!(hedgewitch(&args).status.code(), Some(2), "{args:?}");
+    }
+}
+
+#[test]
+fn tend_reads_a_draft_from_standard_input() {
+    let dir = checkout(
+        "draft",
+        &[(
+            "docs/decisions/README.md",
+            "<!-- tend:topics -->\nNo decision records yet.\n<!-- /tend:topics -->\n\n[Muniment's](https://github.com/vixygrey/muniment/tree/main/docs/decisions)\n",
+        )],
+    );
+    let record = "---\nstatus: accepted\narea: process\nscope: repo\n---\n\n# Planting\n\nThe garden is sown in spring, rather than autumn, so the seedlings live. The cost is a later harvest.\n\n## Decision\n\n- Sow after the last frost.\n\n## Options considered\n\n- **Spring:** the seedlings live.\n- **Autumn:** frost takes them.\n\n## Consequences\n\n- A later harvest.\n\n## History\n\n- 2026-12-18: first recorded (#1).\n";
+    let args = [
+        "tend",
+        "--draft",
+        "-",
+        "--as",
+        "docs/decisions/planting.md",
+        dir.to_str().unwrap(),
+    ];
+    let output = hedgewitch_with_stdin(&args, record);
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "docs/decisions/planting.md:0: note: checked as a draft; problems in other files are \
+         not shown\ndocs/decisions/planting.md:15: exactly one option is marked (chosen); 0 \
+         are.\n1 problem in the draft of docs/decisions/planting.md.\n"
+    );
+    let output = hedgewitch_with_stdin(
+        &args,
+        &record.replace("**Spring:**", "**Spring (chosen):**"),
+    );
+    assert_eq!(output.status.code(), Some(0));
+    assert!(
+        String::from_utf8_lossy(&output.stdout)
+            .ends_with("The draft of docs/decisions/planting.md is in order.\n")
+    );
+    assert!(!dir.join("docs/decisions/planting.md").exists());
+}
+
 /// Runs hedgewitch with `stdin` piped in.
 fn hedgewitch_with_stdin(args: &[&str], stdin: &str) -> Output {
     use std::io::Write;

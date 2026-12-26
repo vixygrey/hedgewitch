@@ -128,6 +128,19 @@ enum Rite {
         /// anything, list the steps it can't take, then check (decisions/audited-profile-checks.md).
         #[arg(long, value_enum, conflicts_with = "migrate", value_name = "PROFILE")]
         adopt: Option<AdoptProfile>,
+        /// Check a draft record or spec, or - to read it from stdin, as if it were at --as's
+        /// path, printing only its problems; writes nothing (decisions/draft-checks.md).
+        #[arg(
+            long,
+            value_name = "FILE",
+            requires = "as_path",
+            conflicts_with_all = ["index", "migrate", "adopt", "base", "matrix", "history"]
+        )]
+        draft: Option<PathBuf>,
+        /// Where the draft would be, from the repository's root, such as
+        /// docs/decisions/<topic>.md or docs/specs/<spec>.md.
+        #[arg(long = "as", value_name = "PATH", requires = "draft")]
+        as_path: Option<String>,
     },
 }
 
@@ -194,6 +207,19 @@ fn main() -> ExitCode {
         ),
         Rite::Tend {
             dir,
+            tests,
+            history,
+            draft: Some(draft),
+            as_path: Some(path),
+            ..
+        } if !history => run_draft(
+            &dir.unwrap_or_else(|| PathBuf::from(".")),
+            &draft,
+            &path,
+            tests,
+        ),
+        Rite::Tend {
+            dir,
             index,
             migrate,
             tests,
@@ -203,6 +229,7 @@ fn main() -> ExitCode {
             history,
             since: _,
             adopt,
+            ..
         } if !history => run_tend(
             &dir.unwrap_or_else(|| PathBuf::from(".")),
             index,
@@ -381,6 +408,95 @@ fn run_tend(
                             "{n} {problems} in {records} and their links{warned}."
                         )),
                     }
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        Err(error) => {
+            eprintln!("hedgewitch tend: {error}");
+            ExitCode::from(FAILED)
+        }
+    }
+}
+
+/// Runs `tend --draft`: checks `draft`, or stdin when it is `-`, as if it were at `path`,
+/// and prints only its problems, after a note saying so (decisions/draft-checks.md).
+fn run_draft(
+    root: &std::path::Path,
+    draft: &std::path::Path,
+    path: &str,
+    tests: Option<PathBuf>,
+) -> ExitCode {
+    const USAGE: u8 = 2;
+    const FAILED: u8 = 3;
+    let stdin = std::path::Path::new("-");
+    if let Some(problem) = hedgewitch::draft::path_problem(path) {
+        eprintln!("hedgewitch tend: {problem}");
+        return ExitCode::from(USAGE);
+    }
+    if draft == stdin && tests.as_deref() == Some(stdin) {
+        eprintln!(
+            "hedgewitch tend: --draft and --tests can't both read stdin; give one of them a file."
+        );
+        return ExitCode::from(USAGE);
+    }
+    let text = if draft == stdin {
+        std::io::read_to_string(std::io::stdin())
+            .map_err(|error| format!("couldn't read the draft from stdin: {error}."))
+    } else {
+        std::fs::read_to_string(draft).map_err(|error| {
+            format!(
+                "couldn't read the draft {}: {error}. Check that it exists and is readable.",
+                draft.display()
+            )
+        })
+    };
+    let text = match text {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!("hedgewitch tend: {error}");
+            return ExitCode::from(FAILED);
+        }
+    };
+    let tests = match tests.as_deref().map(read_test_list).transpose() {
+        Ok(tests) => tests,
+        Err(error) => {
+            eprintln!("hedgewitch tend: {error}");
+            return ExitCode::from(FAILED);
+        }
+    };
+    let inputs = hedgewitch::requirements::Inputs { tests, base: None };
+    match hedgewitch::draft::check(root, path, &text, &inputs) {
+        Ok(outcome) => {
+            println!("{}", hedgewitch::draft::note(path));
+            for problem in &outcome.problems {
+                println!("{problem}");
+            }
+            for warning in &outcome.warnings {
+                println!(
+                    "{}:{}: warning: {}",
+                    warning.path, warning.line, warning.message
+                );
+            }
+            for note in &outcome.notes {
+                println!("{}:{}: note: {}", note.path, note.line, note.message);
+            }
+            let warned = match outcome.warnings.len() {
+                0 => String::new(),
+                1 => ", with 1 warning".to_string(),
+                n => format!(", with {n} warnings"),
+            };
+            match outcome.problems.len() {
+                0 => {
+                    println!("The draft of {path} is in order{warned}.");
+                    ExitCode::SUCCESS
+                }
+                1 => {
+                    println!("1 problem in the draft of {path}{warned}.");
+                    ExitCode::FAILURE
+                }
+                n => {
+                    println!("{n} problems in the draft of {path}{warned}.");
                     ExitCode::FAILURE
                 }
             }

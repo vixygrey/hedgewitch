@@ -116,6 +116,8 @@ cargo test --workspace --locked -- --list | hedgewitch tend --tests - --base ori
 hedgewitch tend --matrix --format csv > matrix.csv
 hedgewitch tend --history   # the Spec changes section for the next release's notes
 hedgewitch tend --adopt audited  # draft the audited profile's documents, then check
+# check a draft record or spec before it is in the repository
+hedgewitch tend --draft draft.md --as docs/specs/vault.md
 ```
 
 - Each record in `docs/decisions/` has its frontmatter, a decision paragraph of at most 3 sentences and 60 words, its four sections, one to three options with one chosen, dated History lines, and at most 250 words without History, or 400 with a reason in `long`, which `tend` prints.
@@ -145,6 +147,8 @@ Each spec also names its `type` and `sources` in its frontmatter, and a requirem
 `--history` prints the History items that decision records, specs, and the threat model gained since the last `v*` tag, or since `--since <REF>`, as the Spec changes section Muniment's releases record asks of release notes, and checks nothing else ([spec-history](docs/decisions/spec-history.md)).
 
 `--adopt audited` writes a draft of each of `docs/decisions/audited.md` (proposed), `docs/data-inventory.md`, `docs/threat-model.md`, and `AI-DECLARATION.md` that is missing, adds `type: (to be written)` to each spec without a `type`, prints what it did and the steps it can't take, then checks. It overwrites and commits nothing ([audited-profile-checks](docs/decisions/audited-profile-checks.md)).
+`--draft <FILE> --as <PATH>` checks a draft record or spec, read from `FILE` or from stdin when it is `-`, as if it were at `PATH`, and prints only its own problems; it writes nothing, and takes `--tests` but none of the options that write or need a change ([draft-checks](docs/decisions/draft-checks.md)). Lint the draft's Markdown with the repository's own linter.
+
 A requirement may give one `Example:` line beside its `Test:` or `Check:`.
 `tend` exits 0 when all is in order, 1 when a rule fails, 2 for wrong usage, and 3 when it fails itself, such as outside a git checkout; anything but 0 fails a CI check.
 A repository still on numbered ADRs fails until it moves to topic files.
