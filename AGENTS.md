@@ -7,10 +7,7 @@ People should start with the [README](README.md), [CONTRIBUTING.md](CONTRIBUTING
 
 Hedgewitch is a Rust command-line tool that checks every repository you own for stale dependencies, leftover files, and descriptions that have drifted from the house style, and turns what it finds into pull requests for you to review. It can also retire a project on purpose: a final release, a note saying why, and an archive.
 
-**Current status: released.**
-What works, and what doesn't yet, is in the [README](README.md)'s status.
-The accepted decisions are in [docs/decisions/](docs/decisions/).
-Update this section as soon as that stops being true.
+**Current status: released.** The [README](README.md) says what works and what doesn't yet.
 
 ## Read before you change anything
 
@@ -35,155 +32,62 @@ Update this section as soon as that stops being true.
 | `src/evidence.rs`, `src/reviews.rs`, `src/markers.rs` | [walk-report](docs/decisions/walk-report.md); the record [walk-document-reports](docs/decisions/walk-document-reports.md); and the requirements in [walk-documents](docs/specs/walk-documents.md) |
 | `.github/workflows/release.yml`, `action.yml`, `.github/scripts/`, `.github/estate.txt`, or how Hedgewitch is released | [releases](docs/decisions/releases.md) and [github-action](docs/decisions/github-action.md) |
 | Any user-facing text, command output, or wording a model reads | The [Theme rules](#theme-rules) below and [.assets/BRAND.md](.assets/BRAND.md) |
+| Commits, branches, or pull requests | [CONTRIBUTING.md](CONTRIBUTING.md#version-control) |
 
 Add a row whenever a decision record governs a specific area of the code.
 
 ## Document hierarchy
 
-Documents are layered; derived documents must never contradict their sources.
+Documents are layered, and a derived document never contradicts its source.
 
-1. `docs/decisions/<topic>.md`, and the estate-wide records in Muniment: design decisions, recorded only above the threshold in Muniment's [decision-records](https://github.com/vixygrey/muniment/blob/main/docs/decisions/decision-records.md).
-   **A changed decision is rewritten in place**, after the maintainer approves its decision paragraph in the issue, with a dated History line that links the last commit holding the old text.
-   Requirements, where a spec needs them, live in `docs/specs/<spec>.md` (Muniment's [specs](https://github.com/vixygrey/muniment/blob/main/docs/decisions/specs.md)).
-2. Everything else: the other documents and the code.
+1. `docs/decisions/<topic>.md`, and the estate-wide records in Muniment: the decisions, recorded only above the threshold in Muniment's [decision-records](https://github.com/vixygrey/muniment/blob/main/docs/decisions/decision-records.md), and rewritten in place with a dated History line once the issue approves the new text.
+2. `docs/specs/<spec>.md`: each requirement with the test or check that shows it, in Muniment's [specs](https://github.com/vixygrey/muniment/blob/main/docs/decisions/specs.md) format.
+3. Everything else, the code included.
 
-Behavior changes start in the documents. Code follows.
-When you change a source document, update every derived document **in the same change**.
+Change the source first, and every derived document in the same change.
+Write as [CONTRIBUTING.md](CONTRIBUTING.md#writing-style) says, with one sentence per line.
 
-## Writing style
+## What a change needs
 
-- **One sentence per line** in prose, so diffs stay readable.
-- State targets as targets and measurements as measurements. Never present an unmeasured figure as a result.
-- Put costs and limitations next to the feature they belong to. Be candid about weak spots.
-- Plain, direct language. Avoid "magic", "seamless", "simply", "just", and "AI-powered".
-- Every themed word has a plain meaning nearby, and the [Theme rules](#theme-rules) below decide where the theme may appear.
+| Change | What it needs |
+| :--- | :--- |
+| Wording that changes no meaning, or a dependency or tool update | A pull request |
+| A fix or refactor that keeps the intended behavior | A pull request, after an issue only if it needs discussion |
+| A new or changed requirement or decision record | An issue, its text approved there, then the pull request |
+
+This is Muniment's [approval](https://github.com/vixygrey/muniment/blob/main/docs/decisions/approval.md) record.
+File an issue with the form that fits: Grievance (bug report), Petition (feature request), or Writ (planned work), and put proposed record or requirement text in its "Proposed decision and requirement changes" field.
+Start no code before an approval the change needs.
 
 ## Theme rules
 
 Hedgewitch is a room in the estate, the shared theme across [vixygrey](https://github.com/vixygrey)'s repositories; each repository is a room in it.
-Where the theme may and may not appear is set once for every room, in the [Theme rules](https://github.com/vixygrey/vixygrey/blob/main/.assets/BRAND.md#theme-rules) of the estate's master guide.
+Where the theme may and may not appear is set once for every room, in the [Theme rules](https://github.com/vixygrey/muniment/blob/main/.assets/BRAND.md#theme-rules) of the estate's master guide, which Muniment keeps (Muniment's [brand-guide](https://github.com/vixygrey/muniment/blob/main/docs/decisions/brand-guide.md)).
 Follow them, and change them in the master guide, never with a copy here.
 If Hedgewitch adopts stricter rules of its own, record them in a decision record and list them here.
 
 ## Do it right the first time
 
-Quality is not traded for speed or effort in this repository.
-The correct solution is the only acceptable solution, however much work it takes.
+The correct solution is the only acceptable one, however much work it takes.
 
-- **No hacks, workarounds, or shortcuts.** Fix the root cause, not the symptom.
-- **No deferred correctness.** Do not leave `TODO`, `FIXME`, or "temporary" code that papers over a known problem. If something is out of scope, it gets its own issue, and the current change stays correct without it.
-- **Never silence a signal.** Do not disable, skip, or weaken tests, lints, CI checks, or compiler warnings to get a change through. A suppressed lint needs a comment explaining why the lint is wrong in that exact place.
-- **Never swallow errors.** No ignored results, empty catch-alls, or fallbacks that hide a failure.
-- **No special cases to pass a test.** Tests verify behavior; code never detects or bends around them.
-- **Fix the design when the design is wrong.** If the right solution conflicts with a decision record, stop, change the record first, then implement.
-- **If the right fix is bigger than the task, say so.** Stop, explain what the correct solution requires, and get agreement to widen the scope. Do not ship a smaller workaround in its place.
-- Effort, time, and the size of a diff are never reasons to choose a lesser solution. When in doubt, ask rather than compromise.
+- Fix the root cause. No hacks, workarounds, or `TODO` that papers over a known problem; out-of-scope work gets its own issue.
+- Never silence a signal: no skipped or weakened tests, lints, CI checks, or compiler warnings. A suppressed lint says why the lint is wrong in that place.
+- Never swallow an error.
+- Code never detects or bends around a test.
+- If the right fix conflicts with a decision record, stop, propose the record's new text in the issue, and wait for approval.
+- If the right fix is bigger than the task, say so and get agreement, rather than ship a smaller workaround.
 
 ## Version control
 
-Use `git`, and no other version control tool.
+[CONTRIBUTING.md](CONTRIBUTING.md#version-control) has the full rules. The ones agents break most:
 
-### Commands
+- Branch from the latest `origin/main` as `<type>/<issue-number>-<short-slug>`, and rebase on it; never merge `main` into a branch, or use GitHub's **Update branch** button.
+- Sign every commit, and never skip the hooks with `--no-verify`.
+- One logical change per commit, each one building and passing on its own, as a [Conventional Commit](https://www.conventionalcommits.org/en/v1.0.0/) with a `Refs: #N` footer when there is an issue.
+- Never commit secrets, credentials, or build output.
+- A pull request's body follows the template, with "None." under a heading rather than deleting it. The maintainer merges.
 
-| Step | Command |
-| :--- | :--- |
-| Start work from the latest `main` | `git fetch`, then `git switch -c <branch> --no-track origin/main` |
-| Commit | Stage the change, then `git commit` |
-| Stay current with `main` | `git fetch`, then `git rebase origin/main` |
-| Fold a fix into an earlier commit | `git commit --fixup <commit>`, then `git rebase --autosquash origin/main` |
-| Push the branch | `git push -u origin <branch>` |
-| Push it again after a rebase | `git push --force-with-lease` |
-| Find the commit that broke something | `git bisect start <bad> <good>`, then `git bisect run <test command>` |
-
-Every commit must be signed, so set up signing once on each machine (`git config --global --edit`):
-
-```gitconfig
-[user]
-    name = Your Name
-    email = you@example.com  # the email GitHub verifies your signatures against
-    signingkey = /path/to/your-signing-key.pub
-
-[gpg]
-    format = ssh  # or "openpgp"
-
-[commit]
-    gpgsign = true
-
-[tag]
-    gpgsign = true
-```
-
-Install the hooks once in each clone, before the first commit: `pre-commit install --hook-type pre-commit --hook-type pre-push`.
-They scan staged changes before each commit, and the commits being pushed before each push, for secrets with gitleaks.
-Cloning doesn't install them, and without them nothing scans on your machine.
-Never skip them with `--no-verify`.
-
-### Trunk-based development
-
-- `main` is the trunk. It is always releasable: it builds, every test passes, and the docs are consistent.
-- All work happens on short-lived branches cut from the latest `main`, merged back within a day or two.
-- Name branches `<type>/<issue-number>-<short-slug>`, for example `feat/12-config-loader` or `docs/15-install-guide`.
-- Rebase on `main` to stay current; never merge `main` into a branch.
-- Every change lands through a pull request, without squashing, so each atomic commit reaches `main` intact.
-  It lands as a merge commit of a branch that is up to date with `main`, as [Pull requests](#pull-requests) describes.
-- Every commit is signed with a key on its author's GitHub account.
-- Unfinished capabilities stay unwired from user-facing surfaces (not registered as commands, tools, or config keys) until they are done.
-
-### Issue before code
-
-Every change, including documentation, starts with a GitHub issue.
-
-1. **Open or find the issue first.** File it with the form that fits: Grievance (bug report), Petition (feature request), or Writ (planned work). It states the problem, why it matters, the acceptance criteria, and the decision records it touches.
-2. **Agree on the approach** in the issue when the change involves a design choice, before writing code.
-3. **Branch from `main`** using the issue number in the branch name.
-4. **Link everything back:** commits reference the issue in a `Refs: #N` footer, and the pull request closes it with `Closes #N`.
-
-If you cannot create or find an issue, stop and ask a human to create one. Do not start the work without it.
-The one exception is Dependabot's update pull requests, which describe themselves.
-
-### Atomic commits
-
-- One logical change per commit. Every commit builds, passes lint, and passes all tests on its own, so bisecting always works.
-- Documents and the code that implements them go in the same commit when they change together.
-- Separate refactors from behavior changes: the refactor commit first, then the change.
-- Fold fixes into the commit they belong to before opening a pull request, so no `wip` or `address review` commits reach `main`.
-- Never commit secrets, credentials, or generated build output.
-
-### Conventional Commits
-
-Follow [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/):
-
-```text
-<type>(<optional scope>): <imperative summary, lowercase, no period>
-
-<body: what changed and why, wrapped at 72 columns>
-
-Refs: #<issue>
-```
-
-- **Types:** `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `build`, `ci`, `chore`, `revert`, and `sec` for a change made for security, such as a fix for a vulnerability or a hardening.
-- **Scopes:** a package or component, or a document area such as `adr` or `docs`.
-- **Breaking changes:** add `!` after the type or scope, and a `BREAKING CHANGE:` footer describing the migration.
-- **Merge commits** keep GitHub's default message, "Merge pull request #N from <branch>", and are the one exception: changelog tools skip them, so each change is counted once, from its own commits.
-
-### Pull requests
-
-- **Title:** a Conventional Commit summary.
-- **Body:** `Closes #N`; what changed and why; the decision records affected; the requirements affected, with the cold-read note, or "None." rather than a deleted heading; how it was verified (tests, lint, manual checks); any follow-up issues opened. The pull request template has a heading for each.
-- **Size:** small enough to review in one sitting.
-- **Land** with GitHub's **Create a merge commit** button, the only merge method the repository allows:
-  1. Rebase the branch on the current `main`, so the merge commit holds the same files CI tested.
-     Never use the **Update branch** button to merge `main` into the branch.
-  2. Wait for every required check to pass on the head commit.
-  3. The maintainer merges it, with GitHub's default message.
-     The branch's commits land unchanged, with their hashes and their authors' signatures, and GitHub signs the merge commit.
-- **Why merge commits.** GitHub's "Rebase and merge" rewrites each commit and can't sign the result, and "Squash and merge" signs with GitHub's key and lands one commit in place of the atomic ones.
-  A merge commit keeps both, with no bypass of the rules on `main`, so GitHub enforces every one of them.
-- **The cost.** History on `main` isn't linear.
-  Use `git log --first-parent` to see one line for each pull request, and `git bisect --first-parent` to find the pull request that broke something before the commit.
-  The rules on `main` can't refuse merge commits, so the `Checks` job refuses a pull request that contains one.
-
-### GitHub CLI
+## GitHub CLI
 
 These `gh` commands run without asking first:
 
