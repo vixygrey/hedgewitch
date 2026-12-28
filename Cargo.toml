@@ -24,4 +24,4 @@ pulldown-cmark = { version = "0.13", default-features = false }
 [dev-dependencies]
 # Validates walk --json against its checked-in JSON Schema in tests, with no schema
 # fetched over the network (decisions/walk-report.md).
-jsonschema = { version = "0.66", default-features = false }
+jsonschema = { version = "0.67", default-features = false }
