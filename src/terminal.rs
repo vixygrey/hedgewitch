@@ -2,8 +2,9 @@
 //!
 //! It follows the estate's Theme rules: every finding is a plain sentence saying what is
 //! wrong and what to do, each themed label is explained above the findings, and colour is
-//! decoration only. The one colour is the estate palette's Crimson accent, on the labels,
-//! because the palette's pale tones can't be read on a light terminal; repository names
+//! decoration only. The labels are the estate palette's Leaf accent: Ink text on a Leaf
+//! background, because Leaf is a light colour and Leaf text alone can't be read on a light
+//! terminal, while Ink on Leaf carries its own contrast on any background. Repository names
 //! are bold. Colour is used only when [`use_colour`] says so.
 
 use std::fmt;
@@ -13,11 +14,15 @@ use crate::report::{
     OverdueReview, ReleaseEvidence, RepoReport, Report, SharedState, StaleMarker, UnusedMethod,
 };
 
-/// The estate palette's Crimson, `#C2185B`.
-const CRIMSON_RGB: (u8, u8, u8) = (0xC2, 0x18, 0x5B);
-/// The nearest of the 256 xterm colours to Crimson, `#D7005F`, for terminals without
-/// 24-bit colour.
-const CRIMSON_256: u8 = 161;
+/// The estate palette's Leaf, `#A8E88F`, its one saturated accent: the labels' background.
+const LEAF_RGB: (u8, u8, u8) = (0xA8, 0xE8, 0x8F);
+/// The nearest of the 256 xterm colours to Leaf, `#AFD787`, for terminals without 24-bit
+/// colour.
+const LEAF_256: u8 = 150;
+/// The estate palette's Ink, `#161A19`: the labels' text, dark enough to read on Leaf.
+const INK_RGB: (u8, u8, u8) = (0x16, 0x1A, 0x19);
+/// The nearest of the 256 xterm colours to Ink, `#1C1C1C`.
+const INK_256: u8 = 234;
 
 /// How the report may use colour.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -464,12 +469,16 @@ impl Style {
         }
     }
 
+    /// Ink text on a Leaf background.
     fn accent(&self, text: &str) -> String {
-        let (r, g, b) = CRIMSON_RGB;
+        let (fr, fg, fb) = INK_RGB;
+        let (br, bg, bb) = LEAF_RGB;
         match self.0 {
             Colour::None => text.to_string(),
-            Colour::Ansi256 => format!("\x1b[38;5;{CRIMSON_256}m{text}\x1b[0m"),
-            Colour::TrueColour => format!("\x1b[38;2;{r};{g};{b}m{text}\x1b[0m"),
+            Colour::Ansi256 => format!("\x1b[38;5;{INK_256};48;5;{LEAF_256}m{text}\x1b[0m"),
+            Colour::TrueColour => {
+                format!("\x1b[38;2;{fr};{fg};{fb};48;2;{br};{bg};{bb}m{text}\x1b[0m")
+            }
         }
     }
 }
@@ -603,8 +612,16 @@ gone
             let stripped = strip_escapes(&coloured);
             assert_eq!(stripped, plain, "colour changed the words");
         }
-        assert!(render(&every_kind(), Colour::TrueColour).contains("\x1b[38;2;194;24;91m"));
-        assert!(render(&every_kind(), Colour::Ansi256).contains("\x1b[38;5;161m"));
+        assert!(
+            render(&every_kind(), Colour::TrueColour)
+                .contains("\x1b[38;2;22;26;25;48;2;168;232;143mleavings\x1b[0m"),
+            "labels are Ink on Leaf in 24-bit colour"
+        );
+        assert!(
+            render(&every_kind(), Colour::Ansi256)
+                .contains("\x1b[38;5;234;48;5;150mleavings\x1b[0m"),
+            "labels are xterm 234 on xterm 150 in 256 colours"
+        );
     }
 
     fn strip_escapes(text: &str) -> String {
