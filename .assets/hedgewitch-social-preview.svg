@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" role="img" aria-labelledby="title">
+<!-- Drawn by gildframe frame with the `hedgewitch` motif, the `estate` palette and seed 11556376520246978017. -->
+<title id="title">Hedgewitch, the grounds</title>
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1F2423"/><stop offset="1" stop-color="#41504A"/></linearGradient>
+<radialGradient id="moon" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#F8F8F2"/><stop offset=".7" stop-color="#F8F8F2"/><stop offset="1" stop-color="#F8F8F2" stop-opacity="0"/></radialGradient>
+<path id="petal" d="M0 -10 C7 -10 10 -3 0 10 C-10 -3 -7 -10 0 -10 Z" fill="#FFC2EC"/>
+<filter id="glow" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="4"/></filter>
+<filter id="mist" x="0" y="0" width="1" height="1"><feTurbulence type="fractalNoise" baseFrequency="0.0026666666666666666 0.02" numOctaves="3" seed="507"/><feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.6 -0.75" result="wisps"/><feFlood flood-color="#D5ECDC"/><feComposite in2="wisps" operator="in"/></filter>
+<filter id="grain" x="0" y="0" width="1" height="1"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" seed="9678"/><feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -2.2 1.25" result="specks"/><feFlood flood-color="#F8F8F2"/><feComposite in2="specks" operator="in"/></filter>
+<linearGradient id="mist-down" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F8F8F2" stop-opacity="0"/><stop offset="1" stop-color="#F8F8F2"/></linearGradient>
+<linearGradient id="mist-across" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#F8F8F2" stop-opacity="0"/><stop offset=".3" stop-color="#F8F8F2"/></linearGradient>
+<mask id="mist-fade"><rect x="828.1" y="455" width="451.9" height="135" fill="url(#mist-down)"/></mask>
+<mask id="mist-edge"><rect x="828.1" y="455" width="451.9" height="135" fill="url(#mist-across)"/></mask>
+</defs>
+<rect width="1280" height="640" fill="url(#sky)"/>
+<path d="M0 590 L0 495.8 L36 477.1 L72 471.7 L108 489.2 L144 496.1 L180 507.9 L216 502.8 L252 523.5 L288 523.5 L324 512.4 L360 498.9 L396 482 L432 490.6 L468 489.4 L504 482.3 L540 494.3 L576 516.2 L612 537 L648 518.6 L684 500.4 L720 504.9 L756 492.5 L792 495.5 L828 472.3 L864 478.8 L900 491.9 L936 513.6 L972 518.9 L1008 520.9 L1044 514.6 L1080 507.6 L1116 499.5 L1152 489.2 L1188 469.7 L1224 476 L1260 497.9 L1280 501.8 L1280 590 Z" fill="#161A19" opacity=".28"/>
+<path d="M0 590 L0 545.2 L24 544.7 L48 541.3 L72 536.2 L96 541 L120 549.5 L144 560.8 L168 562 L192 562.4 L216 562 L240 560.5 L264 560.2 L288 563.2 L312 561.6 L336 562 L360 554.5 L384 544.4 L408 543.1 L432 543.2 L456 536.2 L480 544.3 L504 551 L528 548.7 L552 548.7 L576 555 L600 556.2 L624 559.4 L648 562.6 L672 571.5 L696 568.6 L720 560.8 L744 563.2 L768 552.1 L792 549.4 L816 547.4 L840 542.4 L864 542.7 L888 549.8 L912 543.8 L936 540.7 L960 542.1 L984 543.9 L1008 553.8 L1032 567.3 L1056 567.7 L1080 564.1 L1104 567.5 L1128 562.9 L1152 551.2 L1176 551.6 L1200 554.8 L1224 551.6 L1248 545 L1272 546.4 L1280 541.6 L1280 590 Z" fill="#161A19" opacity=".55"/>
+<rect y="590" width="1280" height="50" fill="#161A19"/>
+<g id="motif-hedgewitch" transform="translate(1010 590) scale(1.5238)">
+<path d="M-48 -196 A24 24 0 1 1 -48 -148 A30 30 0 0 0 -48 -196 Z" fill="#F8F8F2"/>
+<path d="M-102 0 V-40 C-100 -58 -86 -64 -72 -60 C-66 -78 -46 -82 -34 -70 C-24 -88 0 -90 12 -74 C24 -86 46 -84 52 -68 C66 -76 86 -70 90 -56 C100 -54 104 -46 102 -38 V0 Z" fill="#161A19" stroke="#F8F8F2" stroke-opacity=".5"/>
+<path d="M-2 0 L0 -6 L2 0 Z" transform="translate(-90 -50) rotate(-30)" fill="#F8F8F2" opacity=".8"/>
+<path d="M-2 0 L0 -6 L2 0 Z" transform="translate(-60 -70) rotate(10)" fill="#F8F8F2" opacity=".8"/>
+<path d="M-2 0 L0 -6 L2 0 Z" transform="translate(-30 -78) rotate(-20)" fill="#F8F8F2" opacity=".8"/>
+<path d="M-2 0 L0 -6 L2 0 Z" transform="translate(0 -84) rotate(0)" fill="#F8F8F2" opacity=".8"/>
+<path d="M-2 0 L0 -6 L2 0 Z" transform="translate(30 -80) rotate(15)" fill="#F8F8F2" opacity=".8"/>
+<path d="M-2 0 L0 -6 L2 0 Z" transform="translate(60 -70) rotate(30)" fill="#F8F8F2" opacity=".8"/>
+<path d="M-2 0 L0 -6 L2 0 Z" transform="translate(88 -60) rotate(40)" fill="#F8F8F2" opacity=".8"/>
+<g transform="translate(10 -96) rotate(-14)" fill="none" stroke="#F8F8F2" stroke-width="2" stroke-linecap="round">
+<path d="M0 0 L-58 -6 L-62 -2 Z M0 0 L-58 8 L-62 4 Z" fill="#F8F8F2"/>
+<circle r="2.2" fill="#F8F8F2"/>
+<ellipse cx="22" cy="-8" rx="13" ry="8"/><ellipse cx="22" cy="10" rx="13" ry="8"/>
+<path d="M0 0 L10 -5 M0 0 L10 6"/>
+</g>
+<g fill="#FFC2EC"><circle cx="40" cy="-45.4" r="4.8"/><circle cx="45.2" cy="-41.7" r="4.8"/><circle cx="43.2" cy="-35.6" r="4.8"/><circle cx="36.8" cy="-35.6" r="4.8"/><circle cx="34.8" cy="-41.7" r="4.8"/></g>
+<circle cx="40" cy="-40" r="2.1" fill="#F8F8F2"/>
+</g>
+<g mask="url(#mist-edge)"><rect x="828.1" y="455" width="451.9" height="135" filter="url(#mist)" mask="url(#mist-fade)" opacity=".35"/></g>
+<use href="#petal" transform="translate(144.4 74.9) rotate(222.7) scale(2.4)" opacity="0.8"/>
+<use href="#petal" transform="translate(434.6 168.2) rotate(289.4) scale(1.8)" opacity="0.8"/>
+<use href="#petal" transform="translate(802 68.6) rotate(291.9) scale(2.5)" opacity="0.8"/>
+<use href="#petal" transform="translate(301.3 151.1) rotate(71.6) scale(1.8)" opacity="0.9"/>
+<use href="#petal" transform="translate(476 77.9) rotate(137.9) scale(2.4)" opacity="0.8"/>
+<use href="#petal" transform="translate(751.6 132) rotate(171.6) scale(1.8)" opacity="0.9"/>
+<rect width="1280" height="640" filter="url(#grain)" opacity=".08"/>
+<text x="90" y="300" font-family="Liberation Serif, serif" font-size="112" letter-spacing="3" fill="#F8F8F2">Hedgewitch</text>
+<text x="96" y="362" font-family="Liberation Serif, serif" font-size="34" font-style="italic" letter-spacing="4" fill="#FFC2EC">the grounds</text>
+<line x1="96" y1="395" x2="783.1" y2="395" stroke="#A8E88F" stroke-width="3"/>
+<text x="96" y="445" font-family="Liberation Sans, sans-serif" font-size="26" fill="#D5ECDC">Tend what grows. Prune what&apos;s dead. Press what mattered.</text>
+</svg>

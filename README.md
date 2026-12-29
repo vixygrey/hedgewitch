@@ -2,8 +2,7 @@
 <!-- MD033 and MD041 are off: the masthead and title are centered with HTML, which Markdown can't do, so the file starts with a <div>, not a heading. -->
 <div align="center">
 
-<!-- masthead: painted by Gildframe once it can hold a brush -->
-<!-- <img src=".assets/hedgewitch-masthead.png" alt="Hedgewitch — the grounds" width="100%" /> -->
+<img src=".assets/hedgewitch-masthead.png" alt="Hedgewitch, the grounds: a masthead Gildframe drew, with a rounded briar hedge in dark ink, thorned along its crown, standing on dark ground under a crescent moon in a deep sage-green night sky, a pair of pale shears resting open on top and one pressed pink blossom on its face, petals drifting, and the tagline: Tend what grows. Prune what's dead. Press what mattered." width="100%" />
 
 # 🌿 Hedgewitch
 
