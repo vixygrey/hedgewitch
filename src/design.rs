@@ -29,7 +29,8 @@ const MARKER: &str = "> **Target design, not built:**";
 const STATUSES: [&str; 3] = ["built", "partly-built", "planned"];
 /// The frontmatter's keys (DESIGN-5).
 const KEYS: [&str; 3] = ["status", "decisions", "specs"];
-/// The key `specs` was before v0.6.0, read in its place until v0.7.0 (DESIGN-13).
+/// The key `specs` was before v0.6.0, still read in its place, but failing from v0.7.0
+/// (DESIGN-13).
 const OLD_SPECS: &str = "areas";
 
 /// What the index needs from one design file.
@@ -46,7 +47,6 @@ pub(crate) fn check(
     root: &Path,
     files: &[String],
     problems: &mut Vec<Problem>,
-    warnings: &mut Vec<Problem>,
 ) -> Result<(), Error> {
     let mut found: Vec<(String, usize, String)> = Vec::new();
     let paths = design_paths(files);
@@ -65,13 +65,11 @@ pub(crate) fn check(
         let text = read(root, path)?;
         let (design, problems) = parse(root, path, &text);
         if let Some(line) = old_specs_line(&text) {
-            warnings.push(Problem {
-                path: path.clone(),
+            found.push((
+                path.clone(),
                 line,
-                message: crate::tend::staged(format!(
-                    "`{OLD_SPECS}` becomes `specs`; rename the key."
-                )),
-            });
+                format!("`{OLD_SPECS}` becomes `specs`; rename the key."),
+            ));
         }
         found.extend(
             problems
@@ -536,16 +534,9 @@ How the vault syncs.
 
     fn findings(dir: &Path) -> Vec<String> {
         let files = crate::tend::files(dir).unwrap();
-        let (mut problems, mut warnings) = (Vec::new(), Vec::new());
-        check(dir, &files, &mut problems, &mut warnings).unwrap();
-        let warnings = warnings
-            .iter()
-            .map(|w| format!("{}:{}: warning: {}", w.path, w.line, w.message));
-        problems
-            .iter()
-            .map(|p| p.to_string())
-            .chain(warnings)
-            .collect()
+        let mut problems = Vec::new();
+        check(dir, &files, &mut problems).unwrap();
+        problems.iter().map(|p| p.to_string()).collect()
     }
 
     /// The findings for one design file in ¦docs/design/¦, with its index current.
@@ -635,13 +626,10 @@ How the vault syncs.
 
     #[test]
     fn an_areas_key_warns_until_v0_7_0() {
-        // `areas` stands in for `specs`, its names checked the same way, with a warning.
+        // `areas` stands in for `specs`, its names checked the same way, and fails from v0.7.0.
         assert_eq!(
             one(&DESIGN.replace("specs: []", "areas: [vault]")),
-            [
-                "docs/design/sync.md:4: warning: `areas` becomes `specs`; rename the key. This \
-              warns until v0.7.0, then fails."
-            ]
+            ["docs/design/sync.md:4: `areas` becomes `specs`; rename the key."]
         );
         let missing = one(&DESIGN.replace("specs: []", "areas: [nowhere]"));
         assert!(

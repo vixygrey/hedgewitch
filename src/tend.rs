@@ -190,7 +190,7 @@ pub fn check(root: &Path, inputs: &Inputs) -> Result<Outcome, Error> {
     )?;
     crate::status::check(root, &repository.files, &mut problems)?;
     crate::placement::check(root, &mut warnings)?;
-    crate::design::check(root, &repository.files, &mut problems, &mut warnings)?;
+    crate::design::check(root, &repository.files, &mut problems)?;
     for path in repository.markdown() {
         let text = read(root, path)?;
         problems.extend(link_problems(root, path, &text));
@@ -846,15 +846,6 @@ pub fn count_words(text: &str) -> usize {
         .count()
 }
 
-/// The release from which a rule made stricter in this one fails; until then it warns
-/// (TEND-15).
-pub(crate) const STRICT_FROM: &str = "v0.7.0";
-
-/// A stricter rule's message, as the warning it is until [`STRICT_FROM`].
-pub(crate) fn staged(message: String) -> String {
-    format!("{message} This warns until {STRICT_FROM}, then fails.")
-}
-
 /// Whether `text` is a real date, written `YYYY-MM-DD`.
 pub(crate) fn is_date(text: &str) -> bool {
     let bytes = text.as_bytes();
@@ -1075,8 +1066,8 @@ fn index_problems(index: &Index, records: &[Record], is_muniment: bool) -> Vec<P
     problems
 }
 
-/// The links in the Markdown file `path` that point into `docs/decisions/` or `docs/specs/`,
-/// or `docs/requirements/` until v0.7.0, at nothing.
+/// The links in the Markdown file `path` that point into `docs/decisions/`, `docs/specs/`, or
+/// `docs/requirements/` at nothing.
 fn link_problems(root: &Path, path: &str, text: &str) -> Vec<Problem> {
     let mut problems = Vec::new();
     for (event, range) in parser(text).into_offset_iter() {
