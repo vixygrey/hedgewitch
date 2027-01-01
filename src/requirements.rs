@@ -563,6 +563,8 @@ fn parse_area(
     let mut anchored = None;
     let mut kind = None;
     let mut sources = None;
+    // VECTORS-16 reads `formats`; here it is only allowed, and set once (AREAS-2).
+    let mut formats = None;
     for (offset, line) in front.lines().enumerate() {
         let number = offset + 2;
         let Some((key, value)) = line.split_once(':') else {
@@ -580,12 +582,13 @@ fn parse_area(
             "anchored" => &mut anchored,
             "type" => &mut kind,
             "sources" => &mut sources,
+            "formats" => &mut formats,
             _ => {
                 problem(
                     number,
                     format!(
                         "frontmatter has no key {key:?}; the keys are spec, paths, anchored, \
-                         type, and sources."
+                         type, sources, and formats."
                     ),
                 );
                 continue;
@@ -1546,6 +1549,15 @@ The vault keeps secrets.
         assert!(found[1].starts_with("docs/specs/vault.md:3: frontmatter has no key \"owner\""));
         assert!(found[2].starts_with("docs/specs/vault.md:4: paths is \"[src/vault/**, ]\""));
         assert!(found[3].starts_with("docs/specs/vault.md:5: anchored is \"yes\""));
+        // `formats` is allowed here; VECTORS-16 checks its value.
+        let found = problems(
+            "formats",
+            &AREA.replace("anchored: false", "anchored: false\nformats: [vault]"),
+        );
+        assert!(
+            !found.iter().any(|f| f.contains("frontmatter has no key")),
+            "{found:#?}"
+        );
         assert_one(
             &problems(
                 "no-paths",
@@ -2567,9 +2579,11 @@ The vault keeps secrets.
         assert_ne!(cited, AREA);
         let found = problems("vector-lines", &cited);
         assert!(
-            found.iter().all(|w| w.contains("which has no manifest")),
+            found.iter().all(|w| w.contains(": the citation ")),
             "only the citations' own findings: {found:#?}"
         );
-        assert_eq!(found.len(), 2, "{found:#?}");
+        // Each citation names a format with no manifest (VECTORS-12), outside a format spec
+        // (VECTORS-17).
+        assert_eq!(found.len(), 4, "{found:#?}");
     }
 }
