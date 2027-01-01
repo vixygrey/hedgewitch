@@ -184,74 +184,162 @@ fn says_must_refuse(text: &str) -> bool {
     })
 }
 
-/// Checks each `Vector:` citation in the areas against `manifests`, each `MUST refuse`
-/// requirement for a citation, and each refused entry for one (VECTORS-11 to VECTORS-14).
+/// A spec's `formats` when the spec is a format spec: a non-empty `[a, b]` list whose every
+/// format has a manifest VECTORS-1 checks. Anything else fails, naming the key or each format
+/// without a manifest, and the spec isn't a format spec (VECTORS-16).
+fn format_spec(
+    path: &str,
+    text: &str,
+    manifests: &[(String, String, Vec<Entry>)],
+    problems: &mut Vec<Problem>,
+) -> Option<Vec<String>> {
+    let (front, _, _) = crate::tend::split_frontmatter(text)?;
+    let (line, value) = front.lines().enumerate().find_map(|(offset, line)| {
+        line.split_once(':')
+            .filter(|(key, _)| *key == "formats")
+            .map(|(_, value)| (offset + 2, value.trim()))
+    })?;
+    let mut problem = |message: String| {
+        problems.push(Problem {
+            path: path.to_string(),
+            line,
+            message,
+        });
+    };
+    let Some(formats) = crate::requirements::parse_list(value).filter(|list| !list.is_empty())
+    else {
+        problem(format!(
+            "formats is {value:?}; it is a non-empty list of the formats this spec's reader \
+             reads, such as [vault-v2], or leave the key out."
+        ));
+        return None;
+    };
+    let mut passes = true;
+    for format in &formats {
+        if !manifests.iter().any(|(known, _, _)| known == format) {
+            passes = false;
+            problem(format!(
+                "formats lists {format:?}, which has no {VECTORS}/{format}/{MANIFEST}; add the \
+                 manifest, or take the format out of formats."
+            ));
+        }
+    }
+    passes.then_some(formats)
+}
+
+/// Checks each `Vector:` citation in the specs against `manifests` and its spec's `formats`,
+/// each format spec's `MUST refuse` requirement for a citation, and each refused entry for
+/// one (VECTORS-11 to VECTORS-14, VECTORS-16, VECTORS-17).
 fn citations(
     root: &Path,
     files: &[String],
     manifests: &[(String, String, Vec<Entry>)],
     problems: &mut Vec<Problem>,
 ) {
-    let mut requirements = Vec::new();
+    let mut specs = Vec::new();
     for path in files
         .iter()
         .filter(|path| crate::requirements::is_area_path(path))
     {
         if let Ok(text) = std::fs::read_to_string(root.join(path)) {
-            requirements.extend(requirements_in(path, &text));
+            let formats = format_spec(path, &text, manifests, problems);
+            specs.push((formats, requirements_in(path, &text)));
         }
     }
     let mut cited: Vec<(usize, usize)> = Vec::new();
-    for requirement in &requirements {
-        let mut passes = false;
-        for (line, citation) in &requirement.citations {
-            let problem = match citation.split_once('/') {
-                None => Some(format!(
-                    "the citation {citation:?} has no `/`; write `Vector: <format>/<name>`."
-                )),
-                Some((format, name)) => match manifests.iter().position(|(f, _, _)| f == format) {
-                    None => Some(format!(
-                        "the citation names the format {format:?}, which has no manifest in {VECTORS}."
+    for (formats, requirements) in &specs {
+        for requirement in requirements {
+            let refusal = says_must_refuse(&requirement.text);
+            let mut passes = false;
+            for (line, citation) in &requirement.citations {
+                let mut found = Vec::new();
+                // VECTORS-12: the citation names a refused entry.
+                let mut named = None;
+                match citation.split_once('/') {
+                    None => found.push(format!(
+                        "the citation {citation:?} has no `/`; write `Vector: <format>/<name>`."
                     )),
-                    Some(at) => {
-                        let (_, manifest, entries) = &manifests[at];
-                        match entries
-                            .iter()
-                            .position(|entry| entry.name.as_deref() == Some(name))
-                        {
-                            None => Some(format!("no entry in {manifest} is named {name:?}.")),
-                            Some(index) if !entries[index].refused => Some(format!(
-                                "the entry {name:?} in {manifest} isn't refused; cite a refused vector."
+                    Some((format, name)) => {
+                        match manifests.iter().position(|(f, _, _)| f == format) {
+                            None => found.push(format!(
+                                "the citation names the format {format:?}, which has no manifest \
+                                 in {VECTORS}."
                             )),
-                            Some(index) => {
-                                cited.push((at, index));
-                                None
+                            Some(at) => {
+                                let (_, manifest, entries) = &manifests[at];
+                                match entries
+                                    .iter()
+                                    .position(|entry| entry.name.as_deref() == Some(name))
+                                {
+                                    None => found
+                                        .push(format!("no entry in {manifest} is named {name:?}.")),
+                                    Some(index) if !entries[index].refused => {
+                                        found.push(format!(
+                                            "the entry {name:?} in {manifest} isn't refused; cite \
+                                             a refused vector."
+                                        ));
+                                    }
+                                    Some(index) => named = Some((at, index)),
+                                }
                             }
                         }
                     }
-                },
-            };
-            match problem {
-                Some(message) => problems.push(Problem {
+                }
+                // VECTORS-17: the citation sits under a format spec's refusal, naming a format
+                // its spec lists. `<format>` is the whole citation when there is no `/`
+                // (VECTORS-11).
+                let format = citation
+                    .split_once('/')
+                    .map_or(citation.as_str(), |(f, _)| f);
+                match formats {
+                    None => found.push(
+                        "the citation isn't in a format spec; only a requirement saying MUST \
+                         refuse in a spec whose `formats` lists the format cites a vector. List \
+                         the format in the spec's `formats`, or take the line out."
+                            .to_string(),
+                    ),
+                    Some(_) if !refusal => found.push(
+                        "the citation is under a requirement that doesn't say MUST refuse; \
+                         cite vectors only under a format spec's refusal, or take the line out."
+                            .to_string(),
+                    ),
+                    Some(listed) if !listed.iter().any(|item| item == format) => {
+                        found.push(format!(
+                            "the citation names the format {format:?}, which this spec's \
+                             `formats` doesn't list; cite a format it lists, or add this one."
+                        ));
+                    }
+                    Some(_) => {}
+                }
+                if found.is_empty()
+                    && let Some(entry) = named
+                {
+                    cited.push(entry);
+                    passes = true;
+                }
+                for message in found {
+                    problems.push(Problem {
+                        path: requirement.path.clone(),
+                        line: *line,
+                        message,
+                    });
+                }
+            }
+            // VECTORS-13: a format spec's refusal cites a refused vector.
+            if formats.is_some() && refusal && !passes {
+                problems.push(Problem {
                     path: requirement.path.clone(),
-                    line: *line,
-                    message,
-                }),
-                None => passes = true,
+                    line: requirement.line,
+                    message: "the requirement says MUST refuse but cites no refused vector; add a \
+                              line `Vector: <format>/<name>` below it, naming a format in the \
+                              spec's `formats`, or, if what refuses isn't this format's reader \
+                              refusing a file, word it another way, such as `MUST NOT write`."
+                        .to_string(),
+                });
             }
         }
-        if !manifests.is_empty() && !passes && says_must_refuse(&requirement.text) {
-            problems.push(Problem {
-                path: requirement.path.clone(),
-                line: requirement.line,
-                message:
-                    "the requirement says MUST refuse but cites no refused vector; add a line \
-                     `Vector: <format>/<name>` below it."
-                        .to_string(),
-            });
-        }
     }
-    for (at, (_, manifest, entries)) in manifests.iter().enumerate() {
+    for (at, (format, manifest, entries)) in manifests.iter().enumerate() {
         for (index, entry) in entries.iter().enumerate() {
             if entry.refused && !cited.contains(&(at, index)) {
                 let label = match &entry.name {
@@ -262,8 +350,9 @@ fn citations(
                     path: manifest.clone(),
                     line: entry.line,
                     message: format!(
-                        "{label}: no requirement cites this refused vector; cite it on a \
-                         `Vector:` line."
+                        "{label}: no format spec's MUST refuse requirement cites this refused \
+                         vector; cite it on a `Vector:` line under one, in a spec whose \
+                         `formats` lists {format:?}."
                     ),
                 });
             }
@@ -470,10 +559,7 @@ mod tests {
         // the citation tests below cover (VECTORS-14).
         warnings
             .iter()
-            .filter(|w| {
-                !w.message
-                    .contains("no requirement cites this refused vector")
-            })
+            .filter(|w| !w.message.contains("cites this refused vector"))
             .map(|w| w.to_string())
             .collect()
     }
@@ -509,7 +595,8 @@ mod tests {
         assert!(
             outcome.problems.iter().any(|p| p.to_string()
                 == "docs/formats/vectors/vault/manifest.json:5: entry \"truncated-header\": no \
-                    requirement cites this refused vector; cite it on a `Vector:` line."),
+                    format spec's MUST refuse requirement cites this refused vector; cite it on \
+                    a `Vector:` line under one, in a spec whose `formats` lists \"vault\"."),
             "{:#?}",
             outcome.problems
         );
@@ -729,7 +816,10 @@ mod tests {
         warnings.iter().map(|w| w.to_string()).collect()
     }
 
-    const CITING: &str = "## Requirements\n\n\
+    /// The frontmatter of a format spec listing the vault format.
+    const FORMAT_SPEC: &str = "---\nformats: [vault]\n---\n";
+
+    const CITING: &str = "---\nformats: [vault]\n---\n## Requirements\n\n\
         - **VAULT-1:** If a header is short, the reader MUST refuse the vault.\n\
         \x20 Vector: vault/truncated-header\n\
         \x20 Test: `reads::short`\n";
@@ -750,12 +840,16 @@ mod tests {
 
     #[test]
     fn citations_name_refused_entries() {
-        let area = |line: &str| format!("- **VAULT-1:** Read.\n  {line}\n  Test: `t`\n");
+        let area = |line: &str| {
+            format!(
+                "{FORMAT_SPEC}- **VAULT-1:** The reader MUST refuse it.\n  {line}\n  Test: `t`\n"
+            )
+        };
         assert!(
             cited("cite-slash", true, &area("Vector: truncated-header"))
                 .iter()
                 .any(|f| f.contains(
-                    "docs/specs/vault.md:2: the citation \"truncated-header\" has no `/`"
+                    "docs/specs/vault.md:5: the citation \"truncated-header\" has no `/`"
                 )),
         );
         assert!(
@@ -776,8 +870,12 @@ mod tests {
                 .any(|f| f.contains("the entry \"empty-vault\" in docs/formats/vectors/vault/manifest.json isn't refused")),
         );
         let without = cited("cite-none", false, &area("Vector: vault/truncated-header"));
-        assert_eq!(without.len(), 1, "{without:#?}");
-        assert!(without[0].contains("which has no manifest"));
+        assert!(
+            without.iter().any(|f| f.contains(
+                "docs/specs/vault.md:5: the citation names the format \"vault\", which has no manifest"
+            )),
+            "{without:#?}"
+        );
     }
 
     #[test]
@@ -785,22 +883,19 @@ mod tests {
         let uncited = CITING.replace("  Vector: vault/truncated-header\n", "");
         let found = cited("refuse-uncited", true, &uncited);
         assert!(
-            found.iter().any(|f| f.contains("docs/specs/vault.md:3: the requirement says MUST refuse but cites no refused vector")),
+            found.iter().any(|f| f.contains("docs/specs/vault.md:6: the requirement says MUST refuse but cites no refused vector")),
             "{found:#?}"
-        );
-        // Without a manifest, a refusal needs no citation.
-        assert_eq!(
-            cited("refuse-no-vectors", false, &uncited),
-            Vec::<String>::new()
         );
         assert!(says_must_refuse("the reader MUST\n  refuse it"));
         assert!(!says_must_refuse("the reader MUST refuses it"));
         assert!(!says_must_refuse("the reader must refuse it"));
         assert!(!says_must_refuse("quoted `MUST refuse` only"));
         assert!(!says_must_refuse("MUSTrefuse"));
-        let labelled = "- **VAULT-1:** Read.\n  Example: it MUST refuse x.\n  Test: `t`\n";
+        let labelled = format!(
+            "{FORMAT_SPEC}- **VAULT-1:** Read.\n  Example: it MUST refuse x.\n  Test: `t`\n"
+        );
         assert!(
-            !cited("refuse-labelled", true, labelled)
+            !cited("refuse-labelled", true, &labelled)
                 .iter()
                 .any(|f| f.contains("says MUST refuse")),
         );
@@ -816,9 +911,157 @@ mod tests {
         assert_eq!(
             found,
             [
-                "docs/formats/vectors/vault/manifest.json:5: entry \"truncated-header\": no requirement \
-              cites this refused vector; cite it on a `Vector:` line."
+                "docs/formats/vectors/vault/manifest.json:5: entry \"truncated-header\": no format \
+              spec's MUST refuse requirement cites this refused vector; cite it on a `Vector:` \
+              line under one, in a spec whose `formats` lists \"vault\"."
             ]
+        );
+    }
+
+    #[test]
+    fn a_refusal_outside_a_format_spec_needs_no_vector() {
+        let refusal = "- **VAULT-1:** The tool MUST refuse a dirty checkout.\n  Test: `t`\n";
+        for (name, front) in [
+            ("outside-none", ""),
+            ("outside-empty", "---\nformats: []\n---\n"),
+            ("outside-unknown", "---\nformats: [other]\n---\n"),
+        ] {
+            let found = cited(name, true, &format!("{front}{refusal}"));
+            assert!(
+                !found.iter().any(|f| f.contains("says MUST refuse")),
+                "{found:#?}"
+            );
+        }
+        let found = cited("inside", true, &format!("{FORMAT_SPEC}{refusal}"));
+        assert!(
+            found.iter().any(|f| f
+                .contains("docs/specs/vault.md:4: the requirement says MUST refuse")
+                && f.contains("word it another way, such as `MUST NOT write`")),
+            "{found:#?}"
+        );
+    }
+
+    #[test]
+    fn a_format_spec_lists_formats_with_manifests() {
+        let requirement = "- **VAULT-1:** Read.\n  Test: `t`\n";
+        let spec = |formats: &str| format!("---\nspec: vault\n{formats}\n---\n{requirement}");
+        let passing = cited("formats-ok", true, &spec("formats: [vault]"));
+        assert!(
+            !passing
+                .iter()
+                .any(|f| f.contains("formats") && !f.contains("cites this refused vector")),
+            "{passing:#?}"
+        );
+        for (name, formats) in [
+            ("formats-empty", "formats: []"),
+            ("formats-blank", "formats:"),
+            ("formats-scalar", "formats: vault"),
+            ("formats-block", "formats:\n  - vault"),
+            ("formats-gap", "formats: [vault, ]"),
+        ] {
+            let found = cited(name, true, &spec(formats));
+            assert!(
+                found
+                    .iter()
+                    .any(|f| f.starts_with("docs/specs/vault.md:3: formats is ")),
+                "{name}: {found:#?}"
+            );
+        }
+        let found = cited(
+            "formats-missing",
+            true,
+            &spec("formats: [vault, other, gone]"),
+        );
+        for format in ["other", "gone"] {
+            assert!(
+                found.iter().any(|f| f.starts_with(&format!(
+                    "docs/specs/vault.md:3: formats lists \"{format}\", which has no \
+                     docs/formats/vectors/{format}/manifest.json"
+                ))),
+                "{found:#?}"
+            );
+        }
+        assert!(!found.iter().any(|f| f.contains("formats lists \"vault\"")));
+    }
+
+    #[test]
+    fn a_citation_outside_a_format_spec_does_not_count() {
+        let found = cited(
+            "outside-cites",
+            true,
+            "- **VAULT-1:** The reader MUST refuse a short header.\n  \
+             Vector: vault/truncated-header\n  Test: `t`\n",
+        );
+        assert!(
+            found.iter().any(
+                |f| f.starts_with("docs/specs/vault.md:2: the citation isn't in a format spec")
+            ),
+            "{found:#?}"
+        );
+        assert!(
+            found.iter().any(|f| f.starts_with(
+                "docs/formats/vectors/vault/manifest.json:5: entry \"truncated-header\": no \
+                 format spec's MUST refuse requirement cites this refused vector"
+            )),
+            "{found:#?}"
+        );
+    }
+
+    #[test]
+    fn a_citation_sits_only_under_a_format_spec_refusal() {
+        let other = MANIFEST_TEXT.replace("vault", "other");
+        let files = [
+            ("docs/formats/vectors/vault/manifest.json", MANIFEST_TEXT),
+            ("docs/formats/vectors/vault/empty.bin", ""),
+            ("docs/formats/vectors/vault/bad/truncated.bin", ""),
+            ("docs/formats/vectors/other/manifest.json", other.as_str()),
+            ("docs/formats/vectors/other/empty.bin", ""),
+            ("docs/formats/vectors/other/bad/truncated.bin", ""),
+            (
+                "docs/specs/vault.md",
+                "---\nformats: [vault]\n---\n\
+                 - **VAULT-1:** The reader MUST refuse a short header.\n  \
+                 Vector: vault/truncated-header\n  Test: `t`\n\
+                 - **VAULT-2:** The reader reads a header.\n  \
+                 Vector: vault/truncated-header\n  Test: `t`\n\
+                 - **VAULT-3:** The reader MUST refuse a long header.\n  \
+                 Vector: other/truncated-header\n  Test: `t`\n\
+                 - **VAULT-4:** The reader MUST refuse a bad header.\n  \
+                 Vector: Vault/truncated-header\n  Test: `t`\n",
+            ),
+            (
+                "docs/specs/tool.md",
+                "- **TOOL-1:** The tool MUST refuse a dirty checkout.\n  \
+                 Vector: other/truncated-header\n  Test: `t`\n",
+            ),
+        ];
+        let dir = repository("placed", &files);
+        let listed: Vec<String> = files.iter().map(|(path, _)| path.to_string()).collect();
+        let mut warnings = Vec::new();
+        let mut problems = Vec::new();
+        check(&dir, &listed, &mut problems, &mut warnings);
+        let found: Vec<String> = problems.iter().map(ToString::to_string).collect();
+        for wanted in [
+            "docs/specs/vault.md:8: the citation is under a requirement that doesn't say MUST refuse",
+            "docs/specs/vault.md:11: the citation names the format \"other\", which this spec's \
+             `formats` doesn't list",
+            "docs/specs/vault.md:10: the requirement says MUST refuse but cites no refused vector",
+            "docs/specs/vault.md:14: the citation names the format \"Vault\", which this spec's \
+             `formats` doesn't list",
+            "docs/specs/tool.md:2: the citation isn't in a format spec",
+            "docs/formats/vectors/other/manifest.json:5: entry \"truncated-header\": no format \
+             spec's MUST refuse requirement cites this refused vector",
+        ] {
+            assert!(
+                found.iter().any(|f| f.starts_with(wanted)),
+                "wanted {wanted:?} in {found:#?}"
+            );
+        }
+        assert!(
+            !found.iter().any(|f| f.starts_with("docs/specs/vault.md:5:")
+                || f.starts_with("docs/specs/vault.md:4:")
+                || f.starts_with("docs/formats/vectors/vault/")),
+            "{found:#?}"
         );
     }
 }

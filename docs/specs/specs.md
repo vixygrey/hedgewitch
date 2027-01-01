@@ -20,7 +20,7 @@ Specs still in `docs/requirements/`, or with `area` for `spec`, warn until v0.7.
 - **AREAS-1:** `tend` MUST check every `docs/specs/*.md` but `README.md` and `_template.md` as a spec, and fail one not named in lowercase words joined by hyphens.
   Test: `requirements::tests::an_area_in_the_format_passes`
   Why: [spec-checks](../decisions/spec-checks.md)
-- **AREAS-2:** The frontmatter of a spec MUST hold `spec` (the file's name), `paths` (a non-empty `[a, b]` list), and `anchored` (`true` or `false`), and MAY also hold either or both of `type` and `sources` ([META-1](requirement-metadata.md)), and nothing else but `area` as AREAS-19 reads it.
+- **AREAS-2:** The frontmatter of a spec MUST hold `spec` (the file's name), `paths` (a non-empty `[a, b]` list), and `anchored` (`true` or `false`), and MAY also hold any of `type` and `sources` ([META-1](requirement-metadata.md)) and `formats` ([VECTORS-16](vectors.md)), and nothing else but `area` as AREAS-19 reads it.
   Test: `requirements::tests::frontmatter_names_the_area_its_paths_and_whether_it_is_anchored`
   Why: [spec-checks](../decisions/spec-checks.md)
 - **AREAS-3:** `tend` MUST require of each spec one `#` title and the sections `Purpose`, `Requirements`, `Non-goals`, and `Related decisions`, in order, with one list under `Requirements`; the History section after them, which [LINES-2](history-lines.md) asks for, follows [IDS-1](requirement-ids.md).
@@ -84,3 +84,4 @@ Specs still in `docs/requirements/`, or with `area` for `spec`, warn until v0.7.
 - 2026-12-25: retired AREAS-10, now ANCHORED-3, for the same reason (#144); [the old text](https://github.com/vixygrey/hedgewitch/blob/9c056c4bf60acb7928d8d8bc3f3b5911aebdeb9c/docs/requirements/requirement-areas.md).
 - 2026-12-25: retired AREAS-11, now ANCHORED-4 and AREAS-16, for the same reason (#144); [the old text](https://github.com/vixygrey/hedgewitch/blob/9c056c4bf60acb7928d8d8bc3f3b5911aebdeb9c/docs/requirements/requirement-areas.md).
 - 2026-12-25: requirement areas become specs, in `docs/specs/` with a `spec` key, and AREAS-17 to AREAS-19 let the old directory and key warn until v0.7.0, because Muniment's specs record renames them (#144); [the old text](https://github.com/vixygrey/hedgewitch/blob/9c056c4bf60acb7928d8d8bc3f3b5911aebdeb9c/docs/requirements/requirement-areas.md).
+- 2027-01-01: AREAS-2 accepts `formats`, because Muniment's formats-and-vectors gives a format spec a `formats` key (vixygrey/muniment#85, #166); [the old text](https://github.com/vixygrey/hedgewitch/blob/23b2dc0792c9893d9704e2fd61336875f5d78023/docs/specs/specs.md).
