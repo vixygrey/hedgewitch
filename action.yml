@@ -33,9 +33,9 @@ runs:
         # The release this commit installs, and its binaries' SHA-256. A release pull request
         # sets all three, and the release workflow refuses a tag whose builds don't reproduce
         # them.
-        HEDGEWITCH_VERSION: "0.6.1"
-        HEDGEWITCH_SHA256_X86_64: "a6f7418fbc1db1950780497f46deb6d09688d329bcf742bfd3469cdf974aac48"
-        HEDGEWITCH_SHA256_AARCH64: "155f93dae405be21c04dfb5656e6e2050ae8f66898f2b310bc346c085fe56d28"
+        HEDGEWITCH_VERSION: "0.7.0"
+        HEDGEWITCH_SHA256_X86_64: "f9875b1373d32857868780d2923cedd27f50b98d8f8b25065bd9224b19a0520f"
+        HEDGEWITCH_SHA256_AARCH64: "336d40d05f702aa97a425bcde9649408216c6c4f0ba9c7af4a605b11d65141b4"
         RUNNER_OS_NAME: ${{ runner.os }}
         RUNNER_ARCH_NAME: ${{ runner.arch }}
       run: |

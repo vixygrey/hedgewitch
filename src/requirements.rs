@@ -5,8 +5,8 @@
 //! it is anchored; four sections and an optional History, whose lines retire IDs; and at
 //! most 800 words outside the History. An anchored spec is also checked against the
 //! repository's test list and, given a base commit, against git's diff and the change's
-//! `Spec-unchanged:` trailers. Until v0.7.0, `docs/requirements/` and `area` are read
-//! with a warning.
+//! `Spec-unchanged:` trailers. `docs/requirements/` and `area` are still read, but fail
+//! from v0.7.0.
 
 use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
@@ -22,7 +22,7 @@ use crate::tend::{
 
 /// Where specs live, from the repository's root.
 pub const SPECS: &str = "docs/specs";
-/// Where specs lived before v0.6.0, read with a warning until v0.7.0 (AREAS-17).
+/// Where specs lived before v0.6.0, still read, but failing from v0.7.0 (AREAS-17).
 pub const LEGACY_SPECS: &str = "docs/requirements";
 /// Both places a spec may be, the current one first.
 pub const SPEC_DIRS: [&str; 2] = [SPECS, LEGACY_SPECS];
@@ -122,9 +122,9 @@ pub fn specs_dir(paths: &[String]) -> &'static str {
     }
 }
 
-/// The problem or warning with where the specs in `paths` are: both directories fail
-/// (AREAS-18), and the old one alone warns until v0.7.0 (AREAS-17).
-fn directory_problems(paths: &[String], problems: &mut Vec<Problem>, warnings: &mut Vec<Problem>) {
+/// The problem with where the specs in `paths` are: both directories fail (AREAS-18), and
+/// from v0.7.0 so does the old one alone (AREAS-17).
+fn directory_problems(paths: &[String], problems: &mut Vec<Problem>) {
     let first = |dir: &str| paths.iter().find(|path| in_spec_dir(path, dir));
     match (first(SPECS), first(LEGACY_SPECS)) {
         (Some(_), Some(old)) => problems.push(Problem {
@@ -134,13 +134,13 @@ fn directory_problems(paths: &[String], problems: &mut Vec<Problem>, warnings: &
                 "specs are in both {SPECS}/ and {LEGACY_SPECS}/; move every spec into {SPECS}/."
             ),
         }),
-        (None, Some(old)) => warnings.push(Problem {
+        (None, Some(old)) => problems.push(Problem {
             path: old.clone(),
             line: 1,
-            message: crate::tend::staged(format!(
+            message: format!(
                 "specs live in {SPECS}/ now; move {LEGACY_SPECS}/ there, as \
                  `git mv {LEGACY_SPECS} {SPECS}` does."
-            )),
+            ),
         }),
         _ => {}
     }
@@ -185,8 +185,8 @@ pub struct Inputs {
 }
 
 /// Whether `path` is a spec: a Markdown file directly in `docs/specs/`, or in
-/// `docs/requirements/` until v0.7.0, other than a README and the template (AREAS-1,
-/// AREAS-17).
+/// `docs/requirements/`, which fails from v0.7.0, other than a README and the template
+/// (AREAS-1, AREAS-17).
 pub fn is_area_path(path: &str) -> bool {
     SPEC_DIRS.iter().any(|dir| in_spec_dir(path, dir))
 }
@@ -233,7 +233,7 @@ pub(crate) fn check(
     notes: &mut Vec<Problem>,
     profile: &crate::audited::Profile,
 ) -> Result<Vec<crate::threats::KnownArea>, Error> {
-    directory_problems(paths, problems, warnings);
+    directory_problems(paths, problems);
     let vague = vague_words(root, specs_dir(paths))?;
     let mut areas = Vec::new();
     for path in paths {
@@ -600,16 +600,17 @@ fn parse_area(
         }
         *slot = Some((number, value.to_string()));
     }
-    // `area` is read as `spec` until v0.7.0, and the two together fail (AREAS-18, AREAS-19).
+    // `area` is read as `spec`, failing from v0.7.0, and the two together fail (AREAS-18,
+    // AREAS-19).
     match (&area, old_area) {
         (Some(_), Some((line, _))) => problem(
             line,
             "frontmatter holds both spec and area; keep spec, which area became.".to_string(),
         ),
         (None, Some((line, value))) => {
-            warning(
+            problem(
                 line,
-                crate::tend::staged("frontmatter's area becomes spec; rename the key.".to_string()),
+                "frontmatter's area becomes spec; rename the key.".to_string(),
             );
             area = Some((line, value));
         }
@@ -1792,26 +1793,27 @@ The vault keeps secrets.
                 ("docs/requirements/vague-words.txt", "idle\n"),
             ],
         );
+        // The specs are still read there, and their place fails from v0.7.0.
         let outcome = outcome(&dir, &Inputs::default());
-        assert_eq!(outcome.problems, []);
+        assert_eq!(
+            strings(&outcome.problems),
+            [
+                "docs/requirements/vault.md:1: specs live in docs/specs/ now; move \
+                 docs/requirements/ there, as `git mv docs/requirements docs/specs` does."
+            ]
+        );
         assert_eq!(outcome.areas, 1);
         let warnings = without_metadata(&outcome.warnings);
-        assert_eq!(warnings.len(), 2, "{warnings:#?}");
-        assert_eq!(
-            warnings[0],
-            "docs/requirements/vault.md:1: specs live in docs/specs/ now; move docs/requirements/ \
-             there, as `git mv docs/requirements docs/specs` does. This warns until v0.7.0, then \
-             fails."
-        );
+        assert_eq!(warnings.len(), 1, "{warnings:#?}");
         assert!(
-            warnings[1].contains("VAULT-2 says \"idle\""),
+            warnings[0].contains("VAULT-2 says \"idle\""),
             "{warnings:#?}"
         );
         // A vague-words file in docs/specs/ is not read while the specs are elsewhere.
         write(&dir, "docs/specs/vague-words.txt", "refuse\n");
         assert_eq!(
             without_metadata(&tend::check(&dir, &Inputs::default()).unwrap().warnings).len(),
-            2
+            1
         );
     }
 
@@ -1845,12 +1847,10 @@ The vault keeps secrets.
 
     #[test]
     fn an_area_key_warns_until_v0_7_0() {
+        // `area` is still read as `spec`, and fails from v0.7.0.
         assert_eq!(
-            warnings_only("area-key", &AREA.replace("spec: vault", "area: vault")),
-            [
-                "docs/specs/vault.md:2: frontmatter's area becomes spec; rename the key. This \
-                 warns until v0.7.0, then fails."
-            ]
+            problems("area-key", &AREA.replace("spec: vault", "area: vault")),
+            ["docs/specs/vault.md:2: frontmatter's area becomes spec; rename the key."]
         );
     }
 
